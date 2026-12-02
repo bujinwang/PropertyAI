@@ -10,6 +10,7 @@ import {
   Platform,
   Alert,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { NavigationProps } from '../navigation/types';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -113,7 +114,9 @@ export function CommunicationHubScreen({ navigation }: CommunicationHubScreenPro
   const [messages, setMessages] = useState<Message[]>(mockMessages);
   const [newMessage, setNewMessage] = useState('');
   const [showNewMessage, setShowNewMessage] = useState(false);
-  const scrollViewRef = useRef<ScrollView>(null);
+  // RN 0.88: `ScrollView` is a function component, so it is no longer usable as
+  // a ref type. The imperative instance type is `ScrollViewInstance`.
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
 
   const formatTime = (timestamp: string) => {
     const date = new Date(timestamp);

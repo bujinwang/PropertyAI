@@ -10,6 +10,7 @@ import {
 } from '../types/emergency-response';
 
 import api from './api';
+import { fromWireAlert, fromWireContact } from './emergencyResponseWire';
 
 // The alert/contact shapes live in `../types/emergency-response` — that is the
 // model the components are written against. This module used to declare its own
@@ -369,47 +370,63 @@ class EmergencyResponseService {
       params.append('sortDirection', sort.direction);
     }
 
+    if (filters?.propertyId) {
+      params.append('rentalId', filters.propertyId);
+    }
+
     const response = await api.get(`/emergency-response/alerts?${params.toString()}`);
-    return response.data;
+    return (response.data as any[]).map(fromWireAlert);
   }
 
   async getAlert(alertId: string): Promise<EmergencyAlert> {
     const response = await api.get(`/emergency-response/alerts/${alertId}`);
-    return response.data;
+    return fromWireAlert(response.data);
   }
 
   async updateAlertStatus(alertId: string, status: EmergencyAlert['status'], message?: string): Promise<EmergencyAlert> {
     const response = await api.patch(`/emergency-response/alerts/${alertId}/status`, {
-      status,
+      status: status.toUpperCase(),
       message
     });
-    return response.data;
+    return fromWireAlert(response.data);
   }
 
   async assignAlert(alertId: string, assigneeId: string): Promise<EmergencyAlert> {
     const response = await api.patch(`/emergency-response/alerts/${alertId}/assign`, {
       assigneeId
     });
-    return response.data;
+    return fromWireAlert(response.data);
   }
 
   // Emergency contacts
-  async getEmergencyContacts(search?: string): Promise<EmergencyContact[]> {
+  async getEmergencyContacts(searchOrRentalId?: string, maybeSearch?: string): Promise<EmergencyContact[]> {
     const params = new URLSearchParams();
-    if (search) params.append('search', search);
+    // Backward-compatible: callers that passed search positionally still work,
+    // but the backend now requires rentalId for tenancy scoping.
+    const rentalId = maybeSearch !== undefined ? searchOrRentalId : undefined;
+    const search = maybeSearch !== undefined ? maybeSearch : searchOrRentalId;
+    if (rentalId) params.append('rentalId', rentalId);
+    if (search && search !== rentalId) params.append('search', search);
 
     const response = await api.get(`/emergency-response/contacts?${params.toString()}`);
-    return response.data;
+    return (response.data as any[]).map(fromWireContact);
   }
 
-  async createEmergencyContact(contact: Omit<EmergencyContact, 'id'>): Promise<EmergencyContact> {
-    const response = await api.post('/emergency-response/contacts', contact);
-    return response.data;
+  async createEmergencyContact(contact: Omit<EmergencyContact, 'id'>, rentalId?: string): Promise<EmergencyContact> {
+    const resolvedRentalId = rentalId ?? (contact as any).rentalId;
+    const response = await api.post('/emergency-response/contacts', {
+      ...contact,
+      ...(resolvedRentalId ? { rentalId: resolvedRentalId } : {}),
+    });
+    return fromWireContact(response.data);
   }
 
-  async updateEmergencyContact(id: string, contact: Partial<EmergencyContact>): Promise<EmergencyContact> {
-    const response = await api.patch(`/emergency-response/contacts/${id}`, contact);
-    return response.data;
+  async updateEmergencyContact(id: string, contact: Partial<EmergencyContact>, rentalId?: string): Promise<EmergencyContact> {
+    const response = await api.patch(`/emergency-response/contacts/${id}`, {
+      ...contact,
+      ...(rentalId ? { rentalId } : {}),
+    });
+    return fromWireContact(response.data);
   }
 
   async deleteEmergencyContact(id: string): Promise<void> {

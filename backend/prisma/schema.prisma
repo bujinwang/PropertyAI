@@ -65,7 +65,7 @@ model Application {
   notes           String?
   appliedDate     DateTime          @default(now())
   createdAt       DateTime          @default(now())
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime          @updatedAt
   User            User              @relation(fields: [applicantId], references: [id])
   Rental          Rental            @relation(fields: [rentalId], references: [id])
   BackgroundCheck BackgroundCheck?
@@ -77,19 +77,19 @@ model Application {
 }
 
 model AuditEntry {
-  id         String   @id @default(cuid())
-  userId     String?
-  action     String
-  timestamp  DateTime @default(now())
-  details    Json?
-  entityId   String
-  entityType String
-  ipAddress  String?
-  userAgent  String?
-  sessionId  String?
+  id             String          @id @default(cuid())
+  userId         String?
+  action         String
+  timestamp      DateTime        @default(now())
+  details        Json?
+  entityId       String
+  entityType     String
+  ipAddress      String?
+  userAgent      String?
+  sessionId      String?
   complianceType ComplianceType?
-  severity   AuditSeverity @default(INFO)
-  User       User?    @relation(fields: [userId], references: [id])
+  severity       AuditSeverity   @default(INFO)
+  User           User?           @relation(fields: [userId], references: [id])
 
   @@index([entityId])
   @@index([entityType])
@@ -105,7 +105,7 @@ model BackgroundCheck {
   reportUrl   String?
   applicantId String      @unique
   createdAt   DateTime    @default(now())
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime    @updatedAt
   Application Application @relation(fields: [applicantId], references: [id])
 
   @@index([applicantId])
@@ -144,7 +144,7 @@ model CostEstimation {
   estimatedCost Float
   createdAt     DateTime  @default(now())
   details       String?
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime  @updatedAt
   WorkOrder     WorkOrder @relation(fields: [workOrderId], references: [id])
 }
 
@@ -169,7 +169,7 @@ model Document {
   type                 DocumentType
   url                  String
   uploadedAt           DateTime            @default(now())
-  updatedAt            DateTime @updatedAt
+  updatedAt            DateTime            @updatedAt
   description          String?
   rentalId             String?
   leaseId              String?
@@ -189,14 +189,15 @@ model Document {
 }
 
 model EmergencyProtocol {
-  id           String   @id @default(cuid())
+  id           String                  @id @default(cuid())
   rentalId     String
   description  String
   name         String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime                @default(now())
   instructions Json?
-  updatedAt    DateTime @updatedAt
-  Rental       Rental   @relation(fields: [rentalId], references: [id])
+  updatedAt    DateTime                @updatedAt
+  steps        EmergencyProtocolStep[]
+  Rental       Rental                  @relation(fields: [rentalId], references: [id])
 }
 
 model EmergencyRoutingRule {
@@ -210,13 +211,295 @@ model EmergencyRoutingRule {
   @@index([vendorId])
 }
 
+// Emergency response persistence. Each record is scoped to a Rental, which is
+// the tenancy boundary used everywhere else in this schema. Writes are restricted
+// to the rental's manager/owner (or an admin); residents may read alerts for a
+// rental they lease and post communications on those alerts.
+model EmergencyAlert {
+  id                   String                 @id @default(cuid())
+  rentalId             String
+  maintenanceRequestId String?                @unique
+  type                 EmergencyAlertType     @default(OTHER)
+  title                String
+  description          String
+  priority             EmergencyAlertPriority @default(MEDIUM)
+  status               EmergencyAlertStatus   @default(ACTIVE)
+  reportedById         String
+  assignedToId         String?
+  estimatedResolution  DateTime?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  Rental             Rental                    @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  MaintenanceRequest MaintenanceRequest?       @relation(fields: [maintenanceRequestId], references: [id], onDelete: SetNull)
+  ReportedBy         User                      @relation("EmergencyAlertReportedBy", fields: [reportedById], references: [id])
+  AssignedTo         User?                     @relation("EmergencyAlertAssignedTo", fields: [assignedToId], references: [id])
+  Updates            EmergencyAlertUpdate[]
+  ChatMessages       EmergencyChatMessage[]
+  VoiceNotes         EmergencyVoiceNote[]
+  IncidentReports    EmergencyIncidentReport[]
+  ServicesReports    EmergencyServicesReport[]
+
+  @@index([rentalId])
+  @@index([status])
+  @@index([priority])
+  @@index([createdAt])
+}
+
+model EmergencyAlertUpdate {
+  id          String                @id @default(cuid())
+  alertId     String
+  message     String
+  status      EmergencyAlertStatus?
+  updatedById String
+  createdAt   DateTime              @default(now())
+
+  Alert     EmergencyAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  UpdatedBy User           @relation("EmergencyAlertUpdateUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([alertId])
+}
+
+model EmergencyContact {
+  id             String   @id @default(cuid())
+  rentalId       String
+  name           String
+  role           String
+  department     String?
+  phone          String
+  email          String?
+  alternatePhone String?
+  availability   Json?
+  specialties    Json?
+  priority       Int      @default(1)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  Rental Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+
+  @@index([rentalId])
+  @@index([isActive])
+}
+
+model EmergencyProtocolStep {
+  id            String    @id @default(cuid())
+  protocolId    String
+  order         Int
+  title         String
+  description   String?
+  required      Boolean   @default(true)
+  completed     Boolean   @default(false)
+  completedById String?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  Protocol    EmergencyProtocol @relation(fields: [protocolId], references: [id], onDelete: Cascade)
+  CompletedBy User?             @relation("EmergencyProtocolStepCompletedBy", fields: [completedById], references: [id])
+
+  @@unique([protocolId, order])
+  @@index([protocolId])
+}
+
+model EmergencyIncidentReport {
+  id           String                  @id @default(cuid())
+  rentalId     String
+  alertId      String?
+  title        String
+  description  String
+  details      Json?
+  status       EmergencyIncidentStatus @default(PENDING)
+  reportedById String
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  Rental     Rental          @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  Alert      EmergencyAlert? @relation(fields: [alertId], references: [id], onDelete: SetNull)
+  ReportedBy User            @relation("EmergencyIncidentReportedBy", fields: [reportedById], references: [id])
+
+  @@index([rentalId])
+  @@index([alertId])
+}
+
+model EmergencyServicesReport {
+  id                  String                        @id @default(cuid())
+  rentalId            String
+  alertId             String?
+  serviceType         EmergencyServiceType
+  status              EmergencyServicesReportStatus @default(PENDING)
+  details             Json?
+  reportedById        String
+  referenceNumber     String?
+  communicationStatus Json?
+  reportedAt          DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+
+  Rental         Rental                           @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  Alert          EmergencyAlert?                  @relation(fields: [alertId], references: [id], onDelete: SetNull)
+  ReportedBy     User                             @relation("EmergencyServicesReportReportedBy", fields: [reportedById], references: [id])
+  Updates        EmergencyServicesUpdate[]
+  Communications EmergencyServicesCommunication[]
+
+  @@index([rentalId])
+  @@index([alertId])
+}
+
+model EmergencyServicesUpdate {
+  id        String                      @id @default(cuid())
+  reportId  String
+  type      EmergencyServicesUpdateType
+  message   String
+  sourceId  String?
+  createdAt DateTime                    @default(now())
+
+  Report EmergencyServicesReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+}
+
+model EmergencyServicesCommunication {
+  id         String                     @id @default(cuid())
+  reportId   String
+  type       EmergencyCommunicationType
+  message    String
+  operatorId String?
+  duration   Int?
+  createdAt  DateTime                   @default(now())
+
+  Report EmergencyServicesReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+}
+
+model EmergencyChatMessage {
+  id          String            @id @default(cuid())
+  alertId     String
+  senderId    String
+  message     String
+  type        EmergencyChatType @default(TEXT)
+  attachments Json?
+  readBy      Json?
+  createdAt   DateTime          @default(now())
+
+  Alert  EmergencyAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  Sender User           @relation("EmergencyChatSender", fields: [senderId], references: [id])
+
+  @@index([alertId])
+  @@index([createdAt])
+}
+
+model EmergencyVoiceNote {
+  id            String   @id @default(cuid())
+  alertId       String
+  senderId      String
+  audioUrl      String
+  duration      Int
+  transcription String?
+  createdAt     DateTime @default(now())
+
+  Alert  EmergencyAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  Sender User           @relation("EmergencyVoiceSender", fields: [senderId], references: [id])
+
+  @@index([alertId])
+}
+
+model EmergencyNotificationConfig {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  alertTypes Json?
+  priorities Json?
+  properties Json?
+  methods    Json?
+  schedule   Json?
+  escalation Json?
+  enabled    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  User User @relation("EmergencyNotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum EmergencyAlertType {
+  FIRE
+  MEDICAL
+  SECURITY
+  MAINTENANCE
+  WEATHER
+  OTHER
+}
+
+enum EmergencyAlertPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum EmergencyAlertStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum EmergencyIncidentStatus {
+  PENDING
+  SUBMITTED
+  ACKNOWLEDGED
+  CLOSED
+}
+
+enum EmergencyServiceType {
+  CALL_911
+  FIRE
+  POLICE
+  MEDICAL
+  UTILITY
+  OTHER
+}
+
+enum EmergencyServicesReportStatus {
+  PENDING
+  DISPATCHED
+  EN_ROUTE
+  ON_SCENE
+  RESOLVED
+  CANCELLED
+}
+
+enum EmergencyServicesUpdateType {
+  DISPATCH
+  EN_ROUTE
+  ARRIVAL
+  STATUS_CHANGE
+  COMPLETION
+}
+
+enum EmergencyCommunicationType {
+  CALL_INITIATED
+  CALL_CONNECTED
+  INFORMATION_PROVIDED
+  CALLBACK_RECEIVED
+  STATUS_UPDATE
+  CALL_ENDED
+}
+
+enum EmergencyChatType {
+  TEXT
+  VOICE
+  IMAGE
+  LOCATION
+  QUICK_RESPONSE
+}
+
 model EscalationPolicy {
   id                   String                 @id @default(cuid())
   name                 String
   description          String?
   rentalId             String
   createdAt            DateTime               @default(now())
-  updatedAt            DateTime @updatedAt
+  updatedAt            DateTime               @updatedAt
   Rental               Rental                 @relation(fields: [rentalId], references: [id])
   EscalationPolicyRule EscalationPolicyRule[]
 }
@@ -225,7 +508,7 @@ model EscalationPolicyRule {
   id               String           @id @default(cuid())
   policyId         String
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime         @updatedAt
   order            Int
   action           String
   assignedToUserId String?
@@ -276,7 +559,7 @@ model Lease {
   status          LeaseStatus    @default(ACTIVE)
   signedDate      DateTime       @default(now())
   createdAt       DateTime       @default(now())
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime       @updatedAt
   rentalId        String         @unique
   renewalDate     DateTime?
   tenantId        String
@@ -294,7 +577,7 @@ model MaintenanceRequest {
   status                     MaintenanceStatus           @default(OPEN)
   priority                   Priority                    @default(MEDIUM)
   createdAt                  DateTime                    @default(now())
-  updatedAt                  DateTime @updatedAt
+  updatedAt                  DateTime                    @updatedAt
   scheduledDate              DateTime?
   completedDate              DateTime?
   notes                      String?
@@ -311,6 +594,7 @@ model MaintenanceRequest {
   Message                    Message[]
   PhotoAnalysis              PhotoAnalysis?
   WorkOrder                  WorkOrder?
+  EmergencyAlerts            EmergencyAlert[]
 
   @@index([priority])
   @@index([rentalId])
@@ -322,7 +606,7 @@ model MaintenanceRequestCategory {
   name               String               @unique
   description        String?
   createdAt          DateTime             @default(now())
-  updatedAt          DateTime @updatedAt
+  updatedAt          DateTime             @updatedAt
   MaintenanceRequest MaintenanceRequest[]
 }
 
@@ -331,7 +615,7 @@ model MaintenanceResponseTime {
   maintenanceRequestId String             @unique
   createdAt            DateTime           @default(now())
   responseTime         Int
-  updatedAt            DateTime @updatedAt
+  updatedAt            DateTime           @updatedAt
   MaintenanceRequest   MaintenanceRequest @relation(fields: [maintenanceRequestId], references: [id])
 }
 
@@ -359,8 +643,8 @@ model Message {
   receiverId                    String
   sentAt                        DateTime            @default(now())
   sentiment                     Sentiment?          @default(NEUTRAL)
-  sentimentScore                Float?              // -1.0 to 1.0 sentiment score
-  category                      String?             // Issue category for analytics
+  sentimentScore                Float? // -1.0 to 1.0 sentiment score
+  category                      String? // Issue category for analytics
   isEarlyWarning                Boolean             @default(false)
   FollowUp                      FollowUp?
   MaintenanceRequest            MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id])
@@ -407,7 +691,7 @@ model OAuthConnection {
   provider     String
   createdAt    DateTime  @default(now())
   expiresAt    DateTime?
-  updatedAt    DateTime @updatedAt
+  updatedAt    DateTime  @updatedAt
   User         User      @relation(fields: [userId], references: [id])
 
   @@unique([provider, providerId])
@@ -421,7 +705,7 @@ model OnCallRotation {
   startDate      DateTime
   endDate        DateTime
   createdAt      DateTime       @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime       @updatedAt
   OnCallSchedule OnCallSchedule @relation(fields: [scheduleId], references: [id])
   User           User           @relation(fields: [userId], references: [id])
 }
@@ -432,7 +716,7 @@ model OnCallSchedule {
   description    String?
   rentalId       String
   createdAt      DateTime         @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime         @updatedAt
   OnCallRotation OnCallRotation[]
   Rental         Rental           @relation(fields: [rentalId], references: [id])
 }
@@ -460,7 +744,7 @@ model PhotoAnalysis {
   maintenanceRequestId String             @unique
   analysisResult       Json?
   createdAt            DateTime           @default(now())
-  updatedAt            DateTime @updatedAt
+  updatedAt            DateTime           @updatedAt
   MaintenanceRequest   MaintenanceRequest @relation(fields: [maintenanceRequestId], references: [id])
 }
 
@@ -476,16 +760,16 @@ model PredictiveMaintenance {
 }
 
 model AlertGroup {
-  id         String        @id @default(cuid())
+  id         String         @id @default(cuid())
   groupType  AlertGroupType
   priority   AlertPriority
   propertyId String
-  alertCount Int           @default(0)
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  alertCount Int            @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
 
   // Relations
-  property   Rental        @relation(fields: [propertyId], references: [id])
+  property Rental @relation(fields: [propertyId], references: [id])
 
   @@unique([groupType, priority, propertyId])
   @@index([propertyId])
@@ -503,7 +787,7 @@ model UserTemplate {
   updatedAt    DateTime @updatedAt
 
   // Relations
-  user         User     @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id])
 
   @@unique([userId, templateName])
   @@index([role])
@@ -547,20 +831,24 @@ model Rental {
   updatedAt          DateTime      @updatedAt
 
   // Relations
-  Appliances             Appliance[]
-  Applications           Application[]
-  BusinessHours          BusinessHours[]
-  Deliveries             Delivery[]
-  Documents              Document[]
-  EmergencyProtocols     EmergencyProtocol[]
-  EscalationPolicies     EscalationPolicy[]
-  Leases                 Lease[]
-  MaintenanceRequests    MaintenanceRequest[]
-  OnCallSchedules        OnCallSchedule[]
-  PredictiveMaintenances PredictiveMaintenance[]
-  RentalImages           RentalImage[]
-  Visitors               Visitor[]
-  WhiteLabelConfigs      WhiteLabelConfig[]      @relation("RentalWhiteLabelConfigs")
+  Appliances               Appliance[]
+  Applications             Application[]
+  BusinessHours            BusinessHours[]
+  Deliveries               Delivery[]
+  Documents                Document[]
+  EmergencyAlerts          EmergencyAlert[]
+  EmergencyContacts        EmergencyContact[]
+  EmergencyIncidentReports EmergencyIncidentReport[]
+  EmergencyProtocols       EmergencyProtocol[]
+  EmergencyServicesReports EmergencyServicesReport[]
+  EscalationPolicies       EscalationPolicy[]
+  Leases                   Lease[]
+  MaintenanceRequests      MaintenanceRequest[]
+  OnCallSchedules          OnCallSchedule[]
+  PredictiveMaintenances   PredictiveMaintenance[]
+  RentalImages             RentalImage[]
+  Visitors                 Visitor[]
+  WhiteLabelConfigs        WhiteLabelConfig[]        @relation("RentalWhiteLabelConfigs")
 
   // Relations to User
   Manager          User              @relation("RentalManager", fields: [managerId], references: [id])
@@ -569,12 +857,12 @@ model Rental {
   WhiteLabelConfig WhiteLabelConfig? @relation(fields: [whiteLabelConfigId], references: [id])
 
   // IoT Relations for Epic 15
-  IoTDevices       IoTDevice[]
-  DeviceGroups     DeviceGroup[]
-  AnalyticsRules   AnalyticsRule[]
+  IoTDevices     IoTDevice[]
+  DeviceGroups   DeviceGroup[]
+  AnalyticsRules AnalyticsRule[]
 
   // Alert Groups for Epic 23
-  AlertGroups      AlertGroup[]
+  AlertGroups AlertGroup[]
 
   @@index([city])
   @@index([state])
@@ -612,7 +900,7 @@ model RiskAssessment {
   score         Float
   details       Json?
   createdAt     DateTime    @default(now())
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime    @updatedAt
   Application   Application @relation(fields: [applicationId], references: [id])
 
   @@index([applicationId])
@@ -622,7 +910,7 @@ model Role {
   id         String       @id @default(cuid())
   name       String       @unique
   createdAt  DateTime     @default(now())
-  updatedAt  DateTime @updatedAt
+  updatedAt  DateTime     @updatedAt
   Permission Permission[]
   User       User[]
 }
@@ -636,7 +924,7 @@ model ScheduledEvent {
   title       String
   createdAt   DateTime  @default(now())
   location    String?
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime  @updatedAt
   WorkOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
 }
 
@@ -646,7 +934,7 @@ model Screening {
   createdAt     DateTime    @default(now())
   reportUrl     String?
   status        String
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime    @updatedAt
   Application   Application @relation(fields: [applicationId], references: [id])
 
   @@index([applicationId])
@@ -660,7 +948,7 @@ model TenantIssuePrediction {
   issueType   String
   likelihood  Float
   resolvedAt  DateTime?
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime  @updatedAt
   User        User      @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
@@ -699,7 +987,7 @@ model Transaction {
   leaseId         String
   approvedById    String?
   transactionDate DateTime          @default(now())
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime          @updatedAt
   User            User?             @relation(fields: [approvedById], references: [id])
   Lease           Lease             @relation(fields: [leaseId], references: [id])
 
@@ -717,7 +1005,7 @@ model UXReview {
   componentType      UXComponentType
   reviewerId         String
   createdAt          DateTime             @default(now())
-  updatedAt          DateTime @updatedAt
+  updatedAt          DateTime             @updatedAt
   User               User                 @relation(fields: [reviewerId], references: [id])
   UXReviewAssignment UXReviewAssignment[]
   UXReviewComment    UXReviewComment[]
@@ -734,7 +1022,7 @@ model UXReviewAssignment {
   assigneeId String
   status     UXReviewAssignmentStatus @default(PENDING)
   createdAt  DateTime                 @default(now())
-  updatedAt  DateTime @updatedAt
+  updatedAt  DateTime                 @updatedAt
   User       User                     @relation(fields: [assigneeId], references: [id])
   UXReview   UXReview                 @relation(fields: [reviewId], references: [id])
 
@@ -764,7 +1052,7 @@ model UXSurvey {
   status           SurveyStatus       @default(DRAFT)
   createdById      String
   createdAt        DateTime           @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime           @updatedAt
   User             User               @relation(fields: [createdById], references: [id])
   UXSurveyQuestion UXSurveyQuestion[]
   UXSurveyResponse UXSurveyResponse[]
@@ -779,7 +1067,7 @@ model UXSurveyAnswer {
   questionId       String
   value            String
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime         @updatedAt
   UXSurveyQuestion UXSurveyQuestion @relation(fields: [questionId], references: [id])
   UXSurveyResponse UXSurveyResponse @relation(fields: [responseId], references: [id])
 
@@ -794,7 +1082,7 @@ model UXSurveyQuestion {
   options        Json?
   order          Int
   createdAt      DateTime         @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime         @updatedAt
   UXSurveyAnswer UXSurveyAnswer[]
   UXSurvey       UXSurvey         @relation(fields: [surveyId], references: [id])
 
@@ -807,7 +1095,7 @@ model UXSurveyResponse {
   respondentId   String
   submittedAt    DateTime         @default(now())
   createdAt      DateTime         @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime         @updatedAt
   UXSurveyAnswer UXSurveyAnswer[]
   User           User             @relation(fields: [respondentId], references: [id])
   UXSurvey       UXSurvey         @relation(fields: [surveyId], references: [id])
@@ -902,7 +1190,18 @@ model User {
   Session                                  Session[]
 
   // User Templates for Epic 23
-  UserTemplates                            UserTemplate[]
+  UserTemplates UserTemplate[]
+
+  // Emergency response (relations named explicitly; multiple FKs to User)
+  EmergencyAlertReported           EmergencyAlert[]             @relation("EmergencyAlertReportedBy")
+  EmergencyAlertAssigned           EmergencyAlert[]             @relation("EmergencyAlertAssignedTo")
+  EmergencyAlertUpdates            EmergencyAlertUpdate[]       @relation("EmergencyAlertUpdateUpdatedBy")
+  EmergencyProtocolStepCompletions EmergencyProtocolStep[]      @relation("EmergencyProtocolStepCompletedBy")
+  EmergencyIncidentReports         EmergencyIncidentReport[]    @relation("EmergencyIncidentReportedBy")
+  EmergencyServicesReports         EmergencyServicesReport[]    @relation("EmergencyServicesReportReportedBy")
+  EmergencyChatMessages            EmergencyChatMessage[]       @relation("EmergencyChatSender")
+  EmergencyVoiceNotes              EmergencyVoiceNote[]         @relation("EmergencyVoiceSender")
+  EmergencyNotificationConfig      EmergencyNotificationConfig? @relation("EmergencyNotificationUser")
 
   @@index([email])
   @@index([isActive])
@@ -918,7 +1217,7 @@ model Vendor {
   address                 String
   specialty               String
   createdAt               DateTime                  @default(now())
-  updatedAt               DateTime @updatedAt
+  updatedAt               DateTime                  @updatedAt
   certifications          String[]
   hourlyRate              Float?
   serviceAreas            String[]
@@ -944,7 +1243,7 @@ model VendorPayment {
   vendorId      String
   transactionId String?
   createdAt     DateTime      @default(now())
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime      @updatedAt
   approvedById  String?
   paymentDate   DateTime      @default(now())
   User          User?         @relation(fields: [approvedById], references: [id])
@@ -964,7 +1263,7 @@ model VendorPerformanceRating {
   comment     String?
   createdAt   DateTime  @default(now())
   rating      Int
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime  @updatedAt
   User        User      @relation(fields: [ratedById], references: [id])
   Vendor      Vendor    @relation(fields: [vendorId], references: [id])
   WorkOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
@@ -999,7 +1298,7 @@ model WorkOrder {
   status                  WorkOrderStatus           @default(OPEN)
   priority                Priority
   createdAt               DateTime                  @default(now())
-  updatedAt               DateTime @updatedAt
+  updatedAt               DateTime                  @updatedAt
   completedAt             DateTime?
   maintenanceRequestId    String                    @unique
   CostEstimation          CostEstimation?
@@ -1029,7 +1328,7 @@ model WorkOrderQuote {
   details     String?
   status      QuoteStatus @default(PENDING)
   createdAt   DateTime    @default(now())
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime    @updatedAt
   Vendor      Vendor      @relation(fields: [vendorId], references: [id])
   WorkOrder   WorkOrder   @relation(fields: [workOrderId], references: [id])
 }
@@ -1275,34 +1574,34 @@ enum IncidentStatus {
 }
 
 model Visitor {
-  id               String        @id @default(cuid())
-  name             String
-  email            String?
-  phone            String?
-  visitDate        DateTime
-  visitTime        String?
-  purpose          String
-  status           VisitorStatus @default(PENDING)
-  accessCode       String?       @unique
-  qrCode           String?
-  notes            String?
-  photoUrl         String?
-  requestedById    String
-  rentalId         String
-  approvedById     String?
-  approvedAt       DateTime?
-  deniedAt         DateTime?
-  deniedReason     String?
-  completedAt      DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  
+  id            String        @id @default(cuid())
+  name          String
+  email         String?
+  phone         String?
+  visitDate     DateTime
+  visitTime     String?
+  purpose       String
+  status        VisitorStatus @default(PENDING)
+  accessCode    String?       @unique
+  qrCode        String?
+  notes         String?
+  photoUrl      String?
+  requestedById String
+  rentalId      String
+  approvedById  String?
+  approvedAt    DateTime?
+  deniedAt      DateTime?
+  deniedReason  String?
+  completedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
   // Relations
-  requestedBy      User          @relation("VisitorRequestedBy", fields: [requestedById], references: [id])
-  approvedBy       User?         @relation("VisitorApprovedBy", fields: [approvedById], references: [id])
-  rental           Rental        @relation(fields: [rentalId], references: [id])
+  requestedBy      User               @relation("VisitorRequestedBy", fields: [requestedById], references: [id])
+  approvedBy       User?              @relation("VisitorApprovedBy", fields: [approvedById], references: [id])
+  rental           Rental             @relation(fields: [rentalId], references: [id])
   visitorAccessLog VisitorAccessLog[]
-  
+
   @@index([rentalId])
   @@index([requestedById])
   @@index([status])
@@ -1331,12 +1630,12 @@ model Delivery {
   pickedUpById   String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
-  
+
   // Relations
-  rental         Rental         @relation(fields: [rentalId], references: [id])
-  pickedUpBy     User?          @relation("DeliveryPickedUpBy", fields: [pickedUpById], references: [id])
+  rental            Rental              @relation(fields: [rentalId], references: [id])
+  pickedUpBy        User?               @relation("DeliveryPickedUpBy", fields: [pickedUpById], references: [id])
   deliveryAccessLog DeliveryAccessLog[]
-  
+
   @@index([rentalId])
   @@index([status])
   @@index([trackingNumber])
@@ -1344,34 +1643,34 @@ model Delivery {
 }
 
 model VisitorAccessLog {
-  id          String    @id @default(cuid())
-  visitorId   String
-  accessTime  DateTime  @default(now())
-  accessType  String    // "ENTRY" or "EXIT"
-  location    String?
-  verifiedBy  String?   // QR code, manual, etc.
-  notes       String?
-  createdAt   DateTime  @default(now())
-  
+  id         String   @id @default(cuid())
+  visitorId  String
+  accessTime DateTime @default(now())
+  accessType String // "ENTRY" or "EXIT"
+  location   String?
+  verifiedBy String? // QR code, manual, etc.
+  notes      String?
+  createdAt  DateTime @default(now())
+
   // Relations
-  visitor     Visitor   @relation(fields: [visitorId], references: [id])
-  
+  visitor Visitor @relation(fields: [visitorId], references: [id])
+
   @@index([visitorId])
   @@index([accessTime])
 }
 
 model DeliveryAccessLog {
-  id          String    @id @default(cuid())
-  deliveryId  String
-  accessTime  DateTime  @default(now())
-  accessType  String    // "DELIVERED" or "PICKED_UP"
-  location    String?
-  verifiedBy  String?   // QR code, manual, etc.
-  notes       String?
-  createdAt   DateTime  @default(now())
+  id         String   @id @default(cuid())
+  deliveryId String
+  accessTime DateTime @default(now())
+  accessType String // "DELIVERED" or "PICKED_UP"
+  location   String?
+  verifiedBy String? // QR code, manual, etc.
+  notes      String?
+  createdAt  DateTime @default(now())
 
   // Relations
-  delivery    Delivery  @relation(fields: [deliveryId], references: [id])
+  delivery Delivery @relation(fields: [deliveryId], references: [id])
 
   @@index([deliveryId])
   @@index([accessTime])
@@ -1380,72 +1679,72 @@ model DeliveryAccessLog {
 // Enhanced Security Models for Epic 14
 
 model SecuritySettings {
-  id                    String   @id @default(cuid())
-  userId                String   @unique
-  passwordMinLength     Int      @default(8)
-  passwordRequireUpper  Boolean  @default(true)
-  passwordRequireLower  Boolean  @default(true)
-  passwordRequireNumber Boolean  @default(true)
-  passwordRequireSpecial Boolean @default(true)
-  sessionTimeout        Int      @default(3600000) // 1 hour
-  maxLoginAttempts      Int      @default(5)
-  lockoutDuration       Int      @default(900000) // 15 minutes
-  requireMFA            Boolean  @default(false)
-  allowBiometric        Boolean  @default(true)
-  allowSSO              Boolean  @default(true)
-  ipWhitelist           String[] // Array of allowed IP addresses
-  geoBlocking           Boolean  @default(false)
-  allowedCountries      String[]
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                     String   @id @default(cuid())
+  userId                 String   @unique
+  passwordMinLength      Int      @default(8)
+  passwordRequireUpper   Boolean  @default(true)
+  passwordRequireLower   Boolean  @default(true)
+  passwordRequireNumber  Boolean  @default(true)
+  passwordRequireSpecial Boolean  @default(true)
+  sessionTimeout         Int      @default(3600000) // 1 hour
+  maxLoginAttempts       Int      @default(5)
+  lockoutDuration        Int      @default(900000) // 15 minutes
+  requireMFA             Boolean  @default(false)
+  allowBiometric         Boolean  @default(true)
+  allowSSO               Boolean  @default(true)
+  ipWhitelist            String[] // Array of allowed IP addresses
+  geoBlocking            Boolean  @default(false)
+  allowedCountries       String[]
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   User User @relation(fields: [userId], references: [id])
 }
 
 model BiometricAuth {
-  id             String   @id @default(cuid())
-  userId         String
-  credentialId   String   @unique
-  publicKey      String
-  deviceType     String   // "fingerprint", "face", "touch"
-  deviceModel    String?
-  lastUsed       DateTime?
-  createdAt      DateTime @default(now())
-  isActive       Boolean  @default(true)
+  id           String    @id @default(cuid())
+  userId       String
+  credentialId String    @unique
+  publicKey    String
+  deviceType   String // "fingerprint", "face", "touch"
+  deviceModel  String?
+  lastUsed     DateTime?
+  createdAt    DateTime  @default(now())
+  isActive     Boolean   @default(true)
 
   User User @relation(fields: [userId], references: [id])
 
-  @@index([userId])
   @@unique([userId, credentialId])
+  @@index([userId])
 }
 
 model SSOConfig {
-  id                String   @id @default(cuid())
-  provider          String   // "google", "microsoft", "saml", etc.
-  providerId        String?
-  clientId          String
-  clientSecret      String
-  redirectUri       String
-  scopes            String[]
-  isActive          Boolean  @default(true)
-  metadataUrl       String?
-  certificate       String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id           String   @id @default(cuid())
+  provider     String // "google", "microsoft", "saml", etc.
+  providerId   String?
+  clientId     String
+  clientSecret String
+  redirectUri  String
+  scopes       String[]
+  isActive     Boolean  @default(true)
+  metadataUrl  String?
+  certificate  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@unique([provider, providerId])
 }
 
 model ComplianceReport {
-  id              String   @id @default(cuid())
-  type            ComplianceType
-  reportData      Json
-  generatedAt     DateTime @default(now())
-  generatedById   String
-  validUntil      DateTime?
-  status          ReportStatus @default(GENERATED)
-  fileUrl         String?
-  checksum        String?
+  id            String         @id @default(cuid())
+  type          ComplianceType
+  reportData    Json
+  generatedAt   DateTime       @default(now())
+  generatedById String
+  validUntil    DateTime?
+  status        ReportStatus   @default(GENERATED)
+  fileUrl       String?
+  checksum      String?
 
   generatedBy User @relation(fields: [generatedById], references: [id])
 
@@ -1455,22 +1754,22 @@ model ComplianceReport {
 }
 
 model SecurityIncident {
-  id            String   @id @default(cuid())
-  type          IncidentType
-  severity      IncidentSeverity
-  description   String
-  detectedAt    DateTime @default(now())
-  resolvedAt    DateTime?
-  status        IncidentStatus @default(OPEN)
-  userId        String?
-  ipAddress     String?
-  userAgent     String?
-  details       Json?
-  resolution    String?
-  resolvedById  String?
+  id           String           @id @default(cuid())
+  type         IncidentType
+  severity     IncidentSeverity
+  description  String
+  detectedAt   DateTime         @default(now())
+  resolvedAt   DateTime?
+  status       IncidentStatus   @default(OPEN)
+  userId       String?
+  ipAddress    String?
+  userAgent    String?
+  details      Json?
+  resolution   String?
+  resolvedById String?
 
-  user        User? @relation("SecurityIncidentUser", fields: [userId], references: [id])
-  resolvedBy  User? @relation("SecurityIncidentResolvedBy", fields: [resolvedById], references: [id])
+  user       User? @relation("SecurityIncidentUser", fields: [userId], references: [id])
+  resolvedBy User? @relation("SecurityIncidentResolvedBy", fields: [resolvedById], references: [id])
 
   @@index([type])
   @@index([severity])
@@ -1479,16 +1778,16 @@ model SecurityIncident {
 }
 
 model DataRetentionPolicy {
-  id              String   @id @default(cuid())
+  id              String          @id @default(cuid())
   name            String
   description     String?
-  dataType        String   // "user_data", "audit_logs", "financial_data", etc.
-  retentionPeriod Int      // Days
-  autoDelete      Boolean  @default(true)
+  dataType        String // "user_data", "audit_logs", "financial_data", etc.
+  retentionPeriod Int // Days
+  autoDelete      Boolean         @default(true)
   complianceType  ComplianceType?
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   @@index([dataType])
   @@index([complianceType])
@@ -1597,30 +1896,30 @@ enum AlertPriority {
 }
 
 model IoTDevice {
-  id            String      @id @default(cuid())
-  name          String
-  type          DeviceType
-  protocol      ProtocolType
-  deviceId      String      @unique
-  macAddress    String?
-  ipAddress     String?
+  id              String       @id @default(cuid())
+  name            String
+  type            DeviceType
+  protocol        ProtocolType
+  deviceId        String       @unique
+  macAddress      String?
+  ipAddress       String?
   firmwareVersion String?
-  lastSeen      DateTime?
-  isOnline      Boolean     @default(false)
-  batteryLevel  Float?
-  signalStrength Int?
-  propertyId    String
-  unitId        String?
-  groupId       String?
-  capabilities  Json
-  metadata      Json
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  lastSeen        DateTime?
+  isOnline        Boolean      @default(false)
+  batteryLevel    Float?
+  signalStrength  Int?
+  propertyId      String
+  unitId          String?
+  groupId         String?
+  capabilities    Json
+  metadata        Json
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
-  property      Rental      @relation(fields: [propertyId], references: [id])
-  group         DeviceGroup? @relation(fields: [groupId], references: [id])
-  sensors       IoTSensor[]
-  events        DeviceEvent[]
+  property Rental        @relation(fields: [propertyId], references: [id])
+  group    DeviceGroup?  @relation(fields: [groupId], references: [id])
+  sensors  IoTSensor[]
+  events   DeviceEvent[]
 
   @@index([propertyId])
   @@index([unitId])
@@ -1631,25 +1930,25 @@ model IoTDevice {
 }
 
 model DeviceGroup {
-  id          String     @id @default(cuid())
+  id          String      @id @default(cuid())
   name        String
   description String?
   propertyId  String
   devices     IoTDevice[]
-  property    Rental     @relation(fields: [propertyId], references: [id])
+  property    Rental      @relation(fields: [propertyId], references: [id])
 
   @@index([propertyId])
 }
 
 model DeviceEvent {
-  id          String   @id @default(cuid())
-  deviceId    String
-  eventType   String
-  eventData   Json
-  timestamp   DateTime @default(now())
-  severity    AlertSeverity @default(LOW)
+  id        String        @id @default(cuid())
+  deviceId  String
+  eventType String
+  eventData Json
+  timestamp DateTime      @default(now())
+  severity  AlertSeverity @default(LOW)
 
-  device      IoTDevice @relation(fields: [deviceId], references: [id])
+  device IoTDevice @relation(fields: [deviceId], references: [id])
 
   @@index([deviceId])
   @@index([eventType])
@@ -1658,22 +1957,22 @@ model DeviceEvent {
 }
 
 model IoTSensor {
-  id            String     @id @default(cuid())
-  deviceId      String
-  sensorType    SensorType
-  name          String
-  unit          String
-  minValue      Float?
-  maxValue      Float?
-  precision     Int       @default(2)
-  isActive      Boolean   @default(true)
-  metadata      Json
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id         String     @id @default(cuid())
+  deviceId   String
+  sensorType SensorType
+  name       String
+  unit       String
+  minValue   Float?
+  maxValue   Float?
+  precision  Int        @default(2)
+  isActive   Boolean    @default(true)
+  metadata   Json
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
 
-  device        IoTDevice     @relation(fields: [deviceId], references: [id])
-  readings      SensorReading[]
-  alerts        SensorAlert[]
+  device   IoTDevice       @relation(fields: [deviceId], references: [id])
+  readings SensorReading[]
+  alerts   SensorAlert[]
 
   @@index([deviceId])
   @@index([sensorType])
@@ -1687,28 +1986,28 @@ model SensorReading {
   timestamp DateTime @default(now())
   quality   Int      @default(100) // 0-100 quality score
 
-  sensor    IoTSensor @relation(fields: [sensorId], references: [id])
+  sensor IoTSensor @relation(fields: [sensorId], references: [id])
 
   @@index([sensorId])
   @@index([timestamp])
 }
 
 model SensorAlert {
-  id          String        @id @default(cuid())
-  sensorId    String
-  alertType   AlertType
-  severity    AlertSeverity
-  message     String
-  threshold   Float?
-  value       Float
-  timestamp   DateTime      @default(now())
-  acknowledged Boolean      @default(false)
+  id             String        @id @default(cuid())
+  sensorId       String
+  alertType      AlertType
+  severity       AlertSeverity
+  message        String
+  threshold      Float?
+  value          Float
+  timestamp      DateTime      @default(now())
+  acknowledged   Boolean       @default(false)
   acknowledgedBy String?
   acknowledgedAt DateTime?
-  resolved    Boolean      @default(false)
-  resolvedAt  DateTime?
+  resolved       Boolean       @default(false)
+  resolvedAt     DateTime?
 
-  sensor      IoTSensor @relation(fields: [sensorId], references: [id])
+  sensor IoTSensor @relation(fields: [sensorId], references: [id])
 
   @@index([sensorId])
   @@index([alertType])
@@ -1719,20 +2018,20 @@ model SensorAlert {
 }
 
 model AnalyticsRule {
-  id            String   @id @default(cuid())
-  name          String
-  description   String?
-  sensorType    SensorType?
-  condition     Json     // Rule condition logic
-  threshold     Float?
-  timeWindow    Int?     // Time window in minutes
-  severity      AlertSeverity @default(MEDIUM)
-  isActive      Boolean  @default(true)
-  propertyId    String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  sensorType  SensorType?
+  condition   Json // Rule condition logic
+  threshold   Float?
+  timeWindow  Int? // Time window in minutes
+  severity    AlertSeverity @default(MEDIUM)
+  isActive    Boolean       @default(true)
+  propertyId  String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
-  property      Rental   @relation(fields: [propertyId], references: [id])
+  property Rental @relation(fields: [propertyId], references: [id])
 
   @@index([propertyId])
   @@index([sensorType])
@@ -1780,54 +2079,54 @@ enum ApprovalActionType {
 }
 
 model ApprovalWorkflow {
-  id            String   @id @default(cuid())
-  name          String
-  description   String?
-  requestType   RequestType
-  isActive      Boolean  @default(true)
+  id                String      @id @default(cuid())
+  name              String
+  description       String?
+  requestType       RequestType
+  isActive          Boolean     @default(true)
   autoApprovalRules Json?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
-  steps         ApprovalStep[]
-  instances     ApprovalInstance[]
+  steps     ApprovalStep[]
+  instances ApprovalInstance[]
 
   @@index([requestType])
   @@index([isActive])
 }
 
 model ApprovalStep {
-  id            String   @id @default(cuid())
-  workflowId    String
-  stepNumber    Int
-  stepType      StepType // APPROVAL, AUTO_APPROVE, NOTIFICATION
-  approverRole  String?
+  id             String   @id @default(cuid())
+  workflowId     String
+  stepNumber     Int
+  stepType       StepType // APPROVAL, AUTO_APPROVE, NOTIFICATION
+  approverRole   String?
   approverUserId String?
-  conditions    Json?    // Conditional logic for step execution
-  timeoutHours  Int      @default(24)
+  conditions     Json? // Conditional logic for step execution
+  timeoutHours   Int      @default(24)
   escalationRole String?
-  isParallel    Boolean  @default(false)
+  isParallel     Boolean  @default(false)
 
-  workflow      ApprovalWorkflow @relation(fields: [workflowId], references: [id])
+  workflow ApprovalWorkflow @relation(fields: [workflowId], references: [id])
 
   @@index([workflowId])
   @@index([stepNumber])
 }
 
 model ApprovalInstance {
-  id            String   @id @default(cuid())
-  workflowId    String
-  requestId     String   // Reference to the original request
-  requestType   RequestType
-  status        ApprovalStatus @default(PENDING)
-  currentStep   Int     @default(1)
-  initiatedBy   String
-  initiatedAt   DateTime @default(now())
-  completedAt   DateTime?
-  metadata      Json     // Request-specific data
+  id          String         @id @default(cuid())
+  workflowId  String
+  requestId   String // Reference to the original request
+  requestType RequestType
+  status      ApprovalStatus @default(PENDING)
+  currentStep Int            @default(1)
+  initiatedBy String
+  initiatedAt DateTime       @default(now())
+  completedAt DateTime?
+  metadata    Json // Request-specific data
 
-  workflow      ApprovalWorkflow @relation(fields: [workflowId], references: [id])
-  approvals     ApprovalAction[]
+  workflow  ApprovalWorkflow @relation(fields: [workflowId], references: [id])
+  approvals ApprovalAction[]
 
   @@index([workflowId])
   @@index([requestId])
@@ -1836,16 +2135,16 @@ model ApprovalInstance {
 }
 
 model ApprovalAction {
-  id            String   @id @default(cuid())
-  instanceId    String
-  stepNumber    Int
-  approverId    String
-  action        ApprovalActionType
-  comments      String?
-  approvedAt    DateTime @default(now())
-  metadata      Json?
+  id         String             @id @default(cuid())
+  instanceId String
+  stepNumber Int
+  approverId String
+  action     ApprovalActionType
+  comments   String?
+  approvedAt DateTime           @default(now())
+  metadata   Json?
 
-  instance      ApprovalInstance @relation(fields: [instanceId], references: [id])
+  instance ApprovalInstance @relation(fields: [instanceId], references: [id])
 
   @@index([instanceId])
   @@index([approverId])
@@ -1881,21 +2180,21 @@ enum IntegrationType {
 }
 
 model WorkflowDefinition {
-  id            String   @id @default(cuid())
-  name          String
-  description   String?
-  category      String
-  version       String   @default("1.0")
-  isActive      Boolean  @default(true)
-  isTemplate    Boolean  @default(false)
-  definition    Json     // Workflow definition in JSON format
-  metadata      Json     // Additional workflow metadata
-  createdBy     String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  category    String
+  version     String   @default("1.0")
+  isActive    Boolean  @default(true)
+  isTemplate  Boolean  @default(false)
+  definition  Json // Workflow definition in JSON format
+  metadata    Json // Additional workflow metadata
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  instances     WorkflowInstance[]
-  steps         WorkflowStep[]
+  instances WorkflowInstance[]
+  steps     WorkflowStep[]
 
   @@index([category])
   @@index([isActive])
@@ -1904,36 +2203,36 @@ model WorkflowDefinition {
 }
 
 model WorkflowStep {
-  id            String   @id @default(cuid())
-  definitionId  String
-  stepId        String   // Unique identifier within workflow
-  name          String
-  type          String   // TASK, DECISION, INTEGRATION, TIMER, etc.
-  config        Json     // Step-specific configuration
-  position      Json     // Visual position in designer
-  connections   Json     // Step connections and flow logic
+  id           String @id @default(cuid())
+  definitionId String
+  stepId       String // Unique identifier within workflow
+  name         String
+  type         String // TASK, DECISION, INTEGRATION, TIMER, etc.
+  config       Json // Step-specific configuration
+  position     Json // Visual position in designer
+  connections  Json // Step connections and flow logic
 
-  definition    WorkflowDefinition @relation(fields: [definitionId], references: [id])
+  definition WorkflowDefinition @relation(fields: [definitionId], references: [id])
 
   @@index([definitionId])
   @@index([stepId])
 }
 
 model WorkflowInstance {
-  id            String   @id @default(cuid())
-  definitionId  String
-  status        InstanceStatus @default(RUNNING)
-  currentStep   String?
-  variables     Json     // Workflow variables and data
-  context       Json     // Execution context and metadata
-  initiatedBy   String
-  initiatedAt   DateTime @default(now())
-  completedAt   DateTime?
-  duration      Int?     // Execution duration in seconds
+  id           String         @id @default(cuid())
+  definitionId String
+  status       InstanceStatus @default(RUNNING)
+  currentStep  String?
+  variables    Json // Workflow variables and data
+  context      Json // Execution context and metadata
+  initiatedBy  String
+  initiatedAt  DateTime       @default(now())
+  completedAt  DateTime?
+  duration     Int? // Execution duration in seconds
 
-  definition    WorkflowDefinition @relation(fields: [definitionId], references: [id])
-  executions    WorkflowExecution[]
-  events        WorkflowEvent[]
+  definition WorkflowDefinition  @relation(fields: [definitionId], references: [id])
+  executions WorkflowExecution[]
+  events     WorkflowEvent[]
 
   @@index([definitionId])
   @@index([status])
@@ -1942,17 +2241,17 @@ model WorkflowInstance {
 }
 
 model WorkflowExecution {
-  id            String   @id @default(cuid())
-  instanceId    String
-  stepId        String
-  status        ExecutionStatus
-  input         Json?
-  output        Json?
-  error         String?
-  startedAt     DateTime @default(now())
-  completedAt   DateTime?
+  id          String          @id @default(cuid())
+  instanceId  String
+  stepId      String
+  status      ExecutionStatus
+  input       Json?
+  output      Json?
+  error       String?
+  startedAt   DateTime        @default(now())
+  completedAt DateTime?
 
-  instance      WorkflowInstance @relation(fields: [instanceId], references: [id])
+  instance WorkflowInstance @relation(fields: [instanceId], references: [id])
 
   @@index([instanceId])
   @@index([stepId])
@@ -1960,13 +2259,13 @@ model WorkflowExecution {
 }
 
 model WorkflowEvent {
-  id            String   @id @default(cuid())
-  instanceId    String
-  eventType     String
-  eventData     Json
-  timestamp     DateTime @default(now())
+  id         String   @id @default(cuid())
+  instanceId String
+  eventType  String
+  eventData  Json
+  timestamp  DateTime @default(now())
 
-  instance      WorkflowInstance @relation(fields: [instanceId], references: [id])
+  instance WorkflowInstance @relation(fields: [instanceId], references: [id])
 
   @@index([instanceId])
   @@index([eventType])
@@ -1974,13 +2273,13 @@ model WorkflowEvent {
 }
 
 model WorkflowIntegration {
-  id            String   @id @default(cuid())
-  name          String
-  type          IntegrationType // WEBHOOK, API, EMAIL, SMS, etc.
-  config        Json     // Integration-specific configuration
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id        String          @id @default(cuid())
+  name      String
+  type      IntegrationType // WEBHOOK, API, EMAIL, SMS, etc.
+  config    Json // Integration-specific configuration
+  isActive  Boolean         @default(true)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
 
   @@index([type])
   @@index([isActive])
@@ -2035,21 +2334,21 @@ enum SyndicationStatus {
 }
 
 model MarketingCampaign {
-  id          String         @id @default(cuid())
-  name        String
-  type        CampaignType
-  status      CampaignStatus @default(DRAFT)
-  budget      Float
-  spent       Float         @default(0)
-  impressions Int           @default(0)
-  clicks      Int           @default(0)
-  leads       Int           @default(0)
-  startDate   DateTime
-  endDate     DateTime
-  description String?
+  id             String         @id @default(cuid())
+  name           String
+  type           CampaignType
+  status         CampaignStatus @default(DRAFT)
+  budget         Float
+  spent          Float          @default(0)
+  impressions    Int            @default(0)
+  clicks         Int            @default(0)
+  leads          Int            @default(0)
+  startDate      DateTime
+  endDate        DateTime
+  description    String?
   targetAudience Json?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   @@index([status])
   @@index([type])
@@ -2058,22 +2357,22 @@ model MarketingCampaign {
 }
 
 model Promotion {
-  id            String         @id @default(cuid())
-  name          String
-  type          PromotionType
-  status        PromotionStatus @default(DRAFT)
-  code          String         @unique
-  discountType  DiscountType
-  discountValue Float
-  description   String?
-  startDate     DateTime
-  endDate       DateTime
-  usageLimit    Int?
-  usageCount    Int           @default(0)
-  terms         String?
-  applicableProperties Json?  // Array of property IDs
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id                   String          @id @default(cuid())
+  name                 String
+  type                 PromotionType
+  status               PromotionStatus @default(DRAFT)
+  code                 String          @unique
+  discountType         DiscountType
+  discountValue        Float
+  description          String?
+  startDate            DateTime
+  endDate              DateTime
+  usageLimit           Int?
+  usageCount           Int             @default(0)
+  terms                String?
+  applicableProperties Json? // Array of property IDs
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   @@index([status])
   @@index([code])
@@ -2082,35 +2381,35 @@ model Promotion {
 }
 
 model SyndicationPlatform {
-  id              String            @id @default(cuid())
-  name            String            @unique
-  enabled         Boolean           @default(true)
-  status          SyndicationStatus @default(DISCONNECTED)
-  lastSync        DateTime?
-  totalListings   Int              @default(0)
-  activeListings  Int              @default(0)
-  monthlyFee      Float?
-  apiKey          String?
-  apiSecret       String?
-  config          Json?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  
-  syncActivity    SyncActivity[]
+  id             String            @id @default(cuid())
+  name           String            @unique
+  enabled        Boolean           @default(true)
+  status         SyndicationStatus @default(DISCONNECTED)
+  lastSync       DateTime?
+  totalListings  Int               @default(0)
+  activeListings Int               @default(0)
+  monthlyFee     Float?
+  apiKey         String?
+  apiSecret      String?
+  config         Json?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  syncActivity SyncActivity[]
 
   @@index([status])
   @@index([enabled])
 }
 
 model SyncActivity {
-  id         String              @id @default(cuid())
+  id         String   @id @default(cuid())
   platformId String
   action     String
   status     String
   details    String?
-  timestamp  DateTime            @default(now())
-  
-  platform   SyndicationPlatform @relation(fields: [platformId], references: [id])
+  timestamp  DateTime @default(now())
+
+  platform SyndicationPlatform @relation(fields: [platformId], references: [id])
 
   @@index([platformId])
   @@index([timestamp])

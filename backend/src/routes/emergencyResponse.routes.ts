@@ -1,13 +1,16 @@
 import express from 'express';
+import multer from 'multer';
 import * as emergencyResponseController from '../controllers/emergencyResponse.controller';
 
 const router = express.Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 // Note: WebSocket endpoint is handled by EmergencyWebSocketService, not Express routes
 // The WebSocket server is available at /api/emergency-response/ws
 
 // Alert management routes
 router.get('/alerts', emergencyResponseController.getAlerts);
+router.post('/alerts', emergencyResponseController.createAlert);
 router.get('/alerts/:id', emergencyResponseController.getAlert);
 router.patch('/alerts/:id/status', emergencyResponseController.updateAlertStatus);
 router.patch('/alerts/:id/assign', emergencyResponseController.assignAlert);
@@ -34,7 +37,7 @@ router.post('/emergency-services/report/:reportId/communication', emergencyRespo
 // Communication routes
 router.get('/alerts/:alertId/chat', emergencyResponseController.getChatMessages);
 router.post('/alerts/:alertId/chat', emergencyResponseController.sendChatMessage);
-router.post('/alerts/:alertId/voice', emergencyResponseController.uploadVoiceNote);
+router.post('/alerts/:alertId/voice', upload.single('audio') as any, emergencyResponseController.uploadVoiceNote);
 
 // Notification configuration routes
 router.put('/notifications/config', emergencyResponseController.updateNotificationConfig);

@@ -14,7 +14,10 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProviders>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+        {/* Expo SDK 58 / RN 0.88 dropped `backgroundColor` from StatusBar:
+            Android is edge-to-edge now and the bar background comes from the
+            theme, not a prop. Passing it is a type error and a no-op. */}
+        <StatusBar barStyle="dark-content" />
         <RootNavigator />
       </AppProviders>
     </SafeAreaProvider>

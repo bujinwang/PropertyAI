@@ -17,9 +17,8 @@ config.resolver.alias = {
 // Ensure proper handling of web extensions
 config.resolver.sourceExts = [...config.resolver.sourceExts, 'web.js', 'web.ts', 'web.tsx'];
 
-// Add resolver for node modules
-config.resolver.nodeModulesPaths = [
-  path.resolve(__dirname, 'node_modules'),
-];
+// Keep Expo's default nodeModulesPaths (project + monorepo root). Overriding it with
+// only the project path hid the hoisted root packages from Metro and broke
+// SDK 58 autolinking.
 
 module.exports = config;

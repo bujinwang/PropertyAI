@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { InteractionManager, AppState, AppStateStatus } from 'react-native';
+import { AppState, AppStateStatus } from 'react-native';
 
 // Performance monitoring utilities
 export class PerformanceMonitor {
@@ -112,7 +112,12 @@ export const NetworkConfig = {
 // Performance hooks
 export const usePerformanceOptimization = () => {
   const [appState, setAppState] = useState(AppState.currentState);
-  const interactionHandle = useRef<number | null>(null);
+  // React Native 0.88 removed `InteractionManager` from core entirely (it now
+  // throws on access, directing callers to `requestIdleCallback`). The old code
+  // held an interaction handle to mark "work in progress"; we instead track
+  // whether a deferred task is already queued, which is what the handle was
+  // actually used for here.
+  const idleCallbackRef = useRef<number | null>(null);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
@@ -132,17 +137,16 @@ export const usePerformanceOptimization = () => {
   }, []);
 
   const runAfterInteractions = useCallback((callback: () => void) => {
-    if (interactionHandle.current) {
-      InteractionManager.clearInteractionHandle(interactionHandle.current);
+    // Cancel any previously queued deferred task so only the latest one runs —
+    // the same "only the most recent interaction counts" behaviour the old
+    // handle provided.
+    if (idleCallbackRef.current !== null) {
+      cancelIdleCallback(idleCallbackRef.current);
+      idleCallbackRef.current = null;
     }
-    
-    interactionHandle.current = InteractionManager.createInteractionHandle();
-    
-    InteractionManager.runAfterInteractions(() => {
-      if (interactionHandle.current) {
-        InteractionManager.clearInteractionHandle(interactionHandle.current);
-        interactionHandle.current = null;
-      }
+
+    idleCallbackRef.current = requestIdleCallback(() => {
+      idleCallbackRef.current = null;
       callback();
     });
   }, []);

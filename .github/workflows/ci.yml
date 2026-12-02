@@ -5,6 +5,10 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  # Allows manually starting CI when webhook-delivered events are delayed
+  # (e.g. during a GitHub Actions/Webhooks incident). Does not replace the
+  # push/PR triggers above.
+  workflow_dispatch:
 
 env:
   # Pin to an active LTS. Node 20.x is deprecated on GitHub-hosted runners and
@@ -313,10 +317,21 @@ jobs:
       # This job did not exist before 2026-12-02: propertyapp's Jest suite was
       # never executed by CI, so its 3 failing tests (a hoisted react-native
       # version conflict) went unnoticed indefinitely. The suite is green now,
-      # so this is a hard gate with no baseline.
+      # so this is a hard gate with no baseline. The Expo 58 upgrade added 4
+      # config regression tests that assert the React/RN pins survive.
       run: |
         cd propertyapp
         timeout --kill-after=30s 600 npm test -- --watchAll=false
+
+    - name: Check Expo SDK 58 dependency alignment
+      # The SDK 58 upgrade moved react-native-reanimated 4.x to an explicit
+      # react-native-worklets peer, and bumped metro-runtime / notifications /
+      # pager-view. `expo install --check` is the authoritative version check
+      # and exits non-zero on drift, so it is a hard gate: a mismatched native
+      # module can crash a release build even when Jest and tsc are green.
+      run: |
+        cd propertyapp
+        npx expo install --check
 
   lint-and-format:
     name: Code Quality
@@ -369,11 +384,15 @@ jobs:
       #   Nothing imported the service's duplicates and no component read any of
       #   their extra fields, so the service now re-exports the canonical model
       #   instead of casting at 8 call sites. The whole monorepo is at 0.
-      #   Never raise this number.
+      #   The Expo SDK 58 upgrade (2026-12-02) fixed propertyapp's last 5
+      #   errors, caused by the hoisted React 18 `@types/react` winning over
+      #   the workspace's React 19 types for react-native-tab-view. Pinning
+      #   `paths.react` in propertyapp/tsconfig.json keeps all four workspaces
+      #   at 0. Never raise this number.
       run: |
         BASELINE=0
         total=0
-        for w in backend dashboard ContractorApp; do
+        for w in backend dashboard ContractorApp propertyapp; do
           out=$( (cd "$w" && npx tsc --noEmit) 2>&1 || true )
           n=$(printf '%s\n' "$out" | grep -c "error TS" || true)
           echo "$w: $n type errors"
@@ -407,15 +426,17 @@ jobs:
       # actually indicates a regression, while tolerating the two known
       # unfixable ones.
       #
-      # Why 2 criticals are tolerated (see docs/KNOWN_LIMITATIONS.md §4):
-      #   * proxy-addr@2.0.7 — no patched release exists at all; express 4.22.3
-      #     still pins ~2.0.7. Only exploitable when `trust proxy` is set with an
-      #     over-broad subnet, and this backend never sets `trust proxy`.
+      # Why 1 critical is tolerated (see docs/KNOWN_LIMITATIONS.md §4):
       #   * tar — needs >=8.0.2, which requires Node >=22 and cannot be satisfied
-      #     against @expo/cli's nested tar 7.x (npm leaves `invalid` entries).
-      #     tar runs at install time, never on a request path.
-      # Both are transitive. Closing them needs an Expo SDK major upgrade, which
-      # is a planned migration, not a CI tweak. NEVER raise this baseline.
+      #     against @expo/cli 0.22's pinned tar ^6.2.1. It is now reached ONLY
+      #     through ContractorApp's expo@52; propertyapp's Expo 58 CLI depends on
+      #     `multitars` instead, and the backend no longer pulls tar at all
+      #     (bcrypt 6 dropped @mapbox/node-pre-gyp). tar runs at install time,
+      #     never on a request path. Closing it needs the ContractorApp Expo 58
+      #     migration.
+      # The second historical critical, proxy-addr, was cleared on 2026-12-02 by
+      # overriding to 2.0.8, which express 4's `~2.0.7` range already accepts.
+      # NEVER raise this baseline.
       #
       # The root lockfile is the only one in the repo, so the first audit covers
       # every workspace; the per-workspace calls are kept so a future split
@@ -427,7 +448,7 @@ jobs:
       # explicit --registry below.
       run: |
         set -o pipefail
-        BASELINE_CRITICAL=2
+        BASELINE_CRITICAL=1
 
         npm audit --json --registry=https://registry.npmjs.org > /tmp/audit.json 2>/dev/null || true
         if [ ! -s /tmp/audit.json ]; then
