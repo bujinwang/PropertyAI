@@ -11,101 +11,27 @@ import {
 
 import api from './api';
 
-export interface EmergencyAlert {
-  id: string;
-  type: 'fire' | 'medical' | 'security' | 'weather' | 'evacuation' | 'other';
-  priority: 'low' | 'medium' | 'high' | 'critical';
-  status: 'active' | 'acknowledged' | 'in_progress' | 'resolved' | 'cancelled';
-  title: string;
-  description: string;
-  location: {
-    building?: string;
-    floor?: string;
-    room?: string;
-    coordinates?: {
-      lat: number;
-      lng: number;
-    };
-  };
-  affectedAreas: string[];
-  estimatedAffectedPeople: number;
-  reportedBy: {
-    id: string;
-    name: string;
-    role: string;
-    contactInfo: string;
-  };
-  assignedTo?: {
-    id: string;
-    name: string;
-    role: string;
-    contactInfo: string;
-  };
-  responseTeam: Array<{
-    id: string;
-    name: string;
-    role: string;
-    status: 'assigned' | 'en_route' | 'on_scene' | 'available';
-    contactInfo: string;
-  }>;
-  timeline: Array<{
-    timestamp: Date;
-    action: string;
-    performedBy: string;
-    details?: string;
-  }>;
-  resources: Array<{
-    type: string;
-    quantity: number;
-    status: 'requested' | 'dispatched' | 'on_scene' | 'deployed';
-  }>;
-  communicationLog: Array<{
-    timestamp: Date;
-    type: 'internal' | 'external' | 'public';
-    message: string;
-    sender: string;
-    recipients: string[];
-  }>;
-  attachments: Array<{
-    id: string;
-    name: string;
-    type: string;
-    url: string;
-    uploadedBy: string;
-    uploadedAt: Date;
-  }>;
-  createdAt: Date;
-  updatedAt: Date;
-  resolvedAt?: Date;
-  estimatedResolutionTime?: Date;
-  updates: Array<{
-    id: string;
-    timestamp: Date;
-    message: string;
-    userId: string;
-    type: 'status_change' | 'assignment' | 'comment' | 'escalation';
-  }>;
-}
+// The alert/contact shapes live in `../types/emergency-response` — that is the
+// model the components are written against. This module used to declare its own
+// competing `EmergencyAlert` / `EmergencyContact` interfaces (with
+// `primaryPhone` / `specializations` / `availability.schedule` instead of
+// `phone` / `specialties` / `availability.hours`), which made every call site
+// that passed a service result into a component a type error — 8 of them, all
+// in this module's own consumers.
+//
+// Nothing imported these duplicate types, and no component read any of the
+// service-only fields (`affectedAreas`, `responseTeam`, `communicationLog`,
+// `primaryPhone`, `specializations`, `isActive`, ...): they were speculative
+// scaffolding. Re-exporting the canonical model instead keeps one shape for the
+// client and removes the mismatch at its source rather than casting at each call
+// site. NOTE: the backend handlers for these endpoints are 501 stubs, so the
+// wire format is not yet pinned by a server — see docs/KNOWN_LIMITATIONS.md §1.
+import type {
+  EmergencyAlert,
+  EmergencyContact,
+} from '../types/emergency-response';
 
-export interface EmergencyContact {
-  id: string;
-  name: string;
-  role: string;
-  department: string;
-  primaryPhone: string;
-  secondaryPhone?: string;
-  email: string;
-  availability: {
-    schedule: string;
-    currentStatus: 'available' | 'busy' | 'off_duty' | 'emergency_only';
-  };
-  specializations: string[];
-  location: string;
-  priority: number;
-  isActive: boolean;
-  lastContacted?: Date;
-  responseTime?: number; // in minutes
-}
+export type { EmergencyAlert, EmergencyContact };
 
 export interface ResponseProtocol {
   id: string;

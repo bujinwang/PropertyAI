@@ -2,11 +2,8 @@ import React from 'react';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { render } from '../../utils/test-utils';
 import { ContactManagementModal } from './ContactManagementModal';
-import {
-  emergencyResponseService,
-  EmergencyContact as ServiceEmergencyContact,
-} from '../../services/emergencyResponseService';
-import { EmergencyContact as TypesEmergencyContact } from '../../types/emergency-response';
+import { emergencyResponseService } from '../../services/emergencyResponseService';
+import { EmergencyContact } from '../../types/emergency-response';
 
 // The backend emergency-response endpoints are 501 stubs, so the service is
 // mocked in full. The mock keeps the real exported method names and signatures.
@@ -22,23 +19,12 @@ jest.mock('../../services/emergencyResponseService', () => ({
 const createMock = jest.mocked(emergencyResponseService.createEmergencyContact);
 const updateMock = jest.mocked(emergencyResponseService.updateEmergencyContact);
 
-const serviceContact: ServiceEmergencyContact = {
-  id: 'c-1',
-  name: 'Jane Doe',
-  role: 'Property Manager',
-  department: 'Operations',
-  primaryPhone: '+15551234567',
-  email: 'jane@example.com',
-  availability: { schedule: '9:00-17:00', currentStatus: 'available' },
-  specializations: ['Fire Safety'],
-  location: 'Building A',
-  priority: 3,
-  isActive: true,
-};
-
-// The component's prop type is the older types/ model; supply a fully typed
-// instance of it for the edit-mode test (no casts needed).
-const editContact: TypesEmergencyContact = {
+// One canonical contact. The service used to declare a *second*, incompatible
+// `EmergencyContact` (`primaryPhone` / `specializations` / `availability.schedule`)
+// while the components were typed against `types/emergency-response`
+// (`phone` / `specialties` / `availability.hours`). Those duplicates are gone —
+// the service now re-exports the types/ model — so a single fixture serves both.
+const editContact: EmergencyContact = {
   id: 'c-1',
   name: 'Jane Doe',
   role: 'Property Manager',
@@ -76,8 +62,8 @@ const fillRequiredFields = () => {
 describe('ContactManagementModal', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    createMock.mockResolvedValue(serviceContact);
-    updateMock.mockResolvedValue(serviceContact);
+    createMock.mockResolvedValue(editContact);
+    updateMock.mockResolvedValue(editContact);
   });
 
   it('renders the add-contact form with its main fields and sections', () => {

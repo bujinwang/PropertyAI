@@ -359,11 +359,19 @@ jobs:
       #   Ratcheted 11 -> 8 on 2026-12-01: ContractorApp went 3 -> 0 (a stale
       #   `../navigation/types` import on an unmounted screen, and two
       #   `navigate()` calls checked against `never` because the navigators
-      #   were created without param-list generics). The remaining 8 are all in
-      #   dashboard/components/emergency-response, whose backend endpoints are
-      #   501 stubs and whose two client models disagree. Never raise this number.
+      #   were created without param-list generics).
+      #   Ratcheted 8 -> 0 on 2026-12-01: the last 8 were the
+      #   dashboard/components/emergency-response module, which had TWO
+      #   incompatible client models. The service declared its own
+      #   `EmergencyContact`/`EmergencyAlert` (primaryPhone, specializations,
+      #   availability.schedule) while the components were typed against
+      #   `types/emergency-response` (phone, specialties, availability.hours).
+      #   Nothing imported the service's duplicates and no component read any of
+      #   their extra fields, so the service now re-exports the canonical model
+      #   instead of casting at 8 call sites. The whole monorepo is at 0.
+      #   Never raise this number.
       run: |
-        BASELINE=8
+        BASELINE=0
         total=0
         for w in backend dashboard ContractorApp; do
           out=$( (cd "$w" && npx tsc --noEmit) 2>&1 || true )
