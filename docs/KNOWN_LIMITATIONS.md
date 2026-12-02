@@ -137,8 +137,8 @@ reduced criticals 8 → 1 and highs 91 → 27, but it rewrote 13k lockfile lines
 package-lock.json` + reinstall); the targeted mongoose patch was kept. Do not
 re-run a blanket `npm audit fix` without re-verifying all four workspaces.
 
-**What remains.** Measured against `registry.npmjs.org` after the mongoose fix
-(the default mirror `registry.npmmirror.com` does not implement the audit
+**What remains.** Measured against `registry.npmjs.org` after both upgrade
+rounds (the default mirror `registry.npmmirror.com` does not implement the audit
 endpoint, so `npm audit` cannot run locally without `--registry`):
 
 | Severity | Count |
@@ -149,17 +149,25 @@ endpoint, so `npm audit` cannot run locally without `--registry`):
 | low | 6 |
 | **total** | **166** |
 
-The single remaining critical is `tar@6.2.1`, pulled in transitively by
-`@mapbox/node-pre-gyp` (a `bcrypt` build dependency) and `@expo/cli`. Its
-`fixAvailable` is `expo@58.1.0`, a **semver-major** Expo upgrade. `tar` is used
-only at install time (prebuild extraction), not on a request path. Closing it
-means an Expo SDK upgrade, which is a separate, planned migration — not a
-patch-level bump.
+**All 8 remaining criticals are transitive — none is a direct dependency.**
+They are: `cross-spawn`, `fast-xml-parser`, `handlebars`, `protobufjs`,
+`proxy-addr`, `shell-quote`, `tar`, `websocket-driver`. Each one's only offered
+remedy is a semver-major bump of some *other* package (`expo`, `@aws-sdk/*`,
+`@opentelemetry/*`, `firebase-admin`, …), which is why they cannot be closed by
+in-range upgrades.
 
-`proxy-addr@2.0.7` (critical, IP-spoofing via IPv4-mapped IPv6) has no patched
-release: express 4.22.3 still pins `~2.0.7`. It is only exploitable when
-`trust proxy` is enabled with an over-broad subnet, and this backend never sets
-`trust proxy`, so it is not reachable here.
+Reachability of the two that would otherwise look alarming:
+- `tar@6.2.1` arrives via `@mapbox/node-pre-gyp` (a `bcrypt` **build**
+  dependency) and `@expo/cli`. It runs at install time (prebuild extraction), not
+  on a request path. Its `fixAvailable` is `expo@58.1.0` — an Expo SDK upgrade.
+- `proxy-addr@2.0.7` (IP spoofing via IPv4-mapped IPv6) has **no patched
+  release**: express 4.22.3 still pins `~2.0.7`. It is only exploitable when
+  `trust proxy` is enabled with an over-broad subnet, and this backend never sets
+  `trust proxy`, so it is not reachable here.
+- `handlebars` is pulled in by `ts-jest` only — test-time, never shipped.
+- `protobufjs` arrives via `firebase-admin`'s gRPC stack; the advisories are
+  denial-of-service on descriptor parsing from untrusted `.proto` input, which
+  this app does not accept at runtime.
 
 **To make this a hard gate**, the tree needs a dedicated dependency-upgrade pass
 (major bumps across Expo, OpenTelemetry, react-navigation, aws-sdk) with the four
