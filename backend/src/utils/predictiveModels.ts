@@ -1,5 +1,6 @@
 import { User, MaintenanceRequest, Transaction } from '@prisma/client';
 import axios from 'axios';
+import { prisma } from '../config/database';
 
 interface TenantData {
   maintenanceRequests: MaintenanceRequest[];
@@ -38,17 +39,34 @@ export const predictTenantIssue = async (tenant: User & TenantData): Promise<any
   const missedPayments = 0;
   const totalPayments = payments.length;
 
-  const requestData = {
+  // Rent is real data: take it from the tenant's active lease. The schema has
+  // no credit-score column and no screening score is stored per tenant, so
+  // `credit_score` is omitted entirely rather than sent as an invented constant
+  // — the ML API applies its own documented default for a missing field.
+  const activeLease = await prisma.lease
+    .findFirst({
+      where: { tenantId: tenant.id, status: 'ACTIVE' },
+      orderBy: { startDate: 'desc' },
+      select: { rentAmount: true },
+    })
+    // A failed lookup must not break prediction: fall back to "rent unknown".
+    .catch(() => null);
+
+  const requestData: Record<string, unknown> = {
     tenant_id: tenant.id,
     maintenance_requests: maintenanceRequests.length,
     late_payments: latePayments,
     missed_payments: missedPayments,
     total_payments: totalPayments,
-    complaint_messages: 0, // Could be enhanced with actual message data
+    complaint_messages: 0, // No message source is modelled yet; the API treats this as 0.
     months_as_tenant: calculateMonthsSince(tenant.createdAt),
-    credit_score: 650, // Placeholder - could be from tenant profile
-    rent_amount: 1500, // Placeholder - could be from lease data
   };
+
+  // Only include rent when it is actually known: sending JSON null would
+  // override the API's default (api.py: data.get('rent_amount', 1500)).
+  if (activeLease?.rentAmount != null) {
+    requestData.rent_amount = activeLease.rentAmount;
+  }
 
   try {
     // Call ML API for prediction
