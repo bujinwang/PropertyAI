@@ -21,6 +21,8 @@ import {
 } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, useNavigation } from '@react-navigation/native';
+import type { StackNavigationProp } from '@react-navigation/stack';
+import type { RootStackParamList } from '../../App';
 import { WorkOrder, WorkOrderStatus } from '../types';
 import { apiService } from '../services/api';
 
@@ -38,7 +40,7 @@ const WorkOrderDetailScreen: React.FC = () => {
   const [quoteDetails, setQuoteDetails] = useState('');
 
   const route = useRoute();
-  const navigation = useNavigation();
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const { id } = route.params as RouteParams;
 
   useEffect(() => {

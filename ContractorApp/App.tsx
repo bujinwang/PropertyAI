@@ -11,11 +11,30 @@ import { notificationService } from './src/services/notifications';
 import LoginScreen from './src/screens/LoginScreen';
 import WorkOrdersScreen from './src/screens/WorkOrdersScreen';
 import WorkOrderDetailScreen from './src/screens/WorkOrderDetailScreen';
+import MessagesScreen from './src/screens/MessagesScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import { ActivityIndicator, View } from 'react-native';
 
-const Stack = createStackNavigator();
-const Tab = createBottomTabNavigator();
+/**
+ * Route param lists. The navigators used to be created with no generic
+ * parameters, so `createStackNavigator()` typed the route map as `{}` and every
+ * `navigation.navigate(name, params)` call was checked against `never`. Declaring
+ * the maps here gives the screens real, checked navigation contracts.
+ */
+export type RootStackParamList = {
+  Main: undefined;
+  WorkOrderDetail: { id: string };
+  Messages: { workOrderId: string };
+  Login: undefined;
+};
+
+export type MainTabParamList = {
+  WorkOrders: undefined;
+  Profile: undefined;
+};
+
+const Stack = createStackNavigator<RootStackParamList>();
+const Tab = createBottomTabNavigator<MainTabParamList>();
 
 // Tab Navigator for authenticated users
 function MainTabs() {
@@ -86,6 +105,11 @@ function AppNavigator() {
               name="WorkOrderDetail" 
               component={WorkOrderDetailScreen}
               options={{ title: 'Work Order Details' }}
+            />
+            <Stack.Screen 
+              name="Messages" 
+              component={MessagesScreen}
+              options={{ title: 'Messages' }}
             />
           </>
         ) : (

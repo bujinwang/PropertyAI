@@ -13,6 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { WorkOrder, WorkOrderStatus } from '../types';
 import { apiService } from '../services/api';
 import { useNavigation } from '@react-navigation/native';
+import type { StackNavigationProp } from '@react-navigation/stack';
+import type { RootStackParamList } from '../../App';
 
 const WorkOrdersScreen: React.FC = () => {
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -22,7 +24,7 @@ const WorkOrdersScreen: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<WorkOrderStatus | 'ALL'>('ALL');
   
-  const navigation = useNavigation();
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
 
   const fetchWorkOrders = async () => {
     try {

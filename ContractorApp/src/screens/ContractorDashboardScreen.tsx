@@ -9,10 +9,19 @@ import {
   Platform,
   Alert,
 } from 'react-native';
-import { NavigationProps } from '../navigation/types';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type ContractorDashboardScreenProps = NavigationProps<'WorkOrders'>;
+/**
+ * This screen is not mounted by `App.tsx` and never was: nothing imports it, it
+ * renders hardcoded `mockWorkOrders` / `mockMetrics` instead of calling
+ * `apiService`, and it navigates nowhere. Its only live contract was an import
+ * of `../navigation/types`, a module that does not exist in this app.
+ *
+ * It is kept as a standalone, self-contained component (no navigation prop)
+ * because it is a design reference for a future dashboard tab, not because it
+ * is wired in. If that tab is built, add the route and replace the mock data
+ * with `apiService.getWorkOrders()`.
+ */
 
 interface WorkOrder {
   id: string;
@@ -100,7 +109,7 @@ const mockMetrics: PerformanceMetric[] = [
   },
 ];
 
-export function ContractorDashboardScreen({ navigation }: ContractorDashboardScreenProps) {
+export function ContractorDashboardScreen() {
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>(mockWorkOrders);
   const [metrics] = useState<PerformanceMetric[]>(mockMetrics);
   const [todayOrders, setTodayOrders] = useState<WorkOrder[]>([]);

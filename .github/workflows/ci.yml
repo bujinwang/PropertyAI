@@ -299,12 +299,15 @@ jobs:
       # thing that actually indicates a regression, while tolerating the known
       # baseline. Lower the number as debt is paid down.
       #   Ratcheted 740 -> 11 on 2026-12-01 after the backend P0 sweep
-      #   (18 -> 0) and the dashboard type sweep (719 -> 8). The remaining 8
-      #   are all in dashboard/components/emergency-response, whose backend
-      #   endpoints are 501 stubs and whose two client models disagree; the
-      #   rest is ContractorApp (3). Never raise this number.
+      #   (18 -> 0) and the dashboard type sweep (719 -> 8).
+      #   Ratcheted 11 -> 8 on 2026-12-01: ContractorApp went 3 -> 0 (a stale
+      #   `../navigation/types` import on an unmounted screen, and two
+      #   `navigate()` calls checked against `never` because the navigators
+      #   were created without param-list generics). The remaining 8 are all in
+      #   dashboard/components/emergency-response, whose backend endpoints are
+      #   501 stubs and whose two client models disagree. Never raise this number.
       run: |
-        BASELINE=11
+        BASELINE=8
         total=0
         for w in backend dashboard ContractorApp; do
           out=$( (cd "$w" && npx tsc --noEmit) 2>&1 || true )
