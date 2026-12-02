@@ -7,10 +7,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../config/queryClient';
 import { documentVerificationService } from '../services/documentVerificationService';
 import type {
-  VerificationStatus,
+  VerificationState,
   VerificationDocument,
-  RequiredAction,
-  VerificationStep
+  DocumentType
 } from '../types/document-verification';
 
 // ============================================================================
@@ -43,7 +42,7 @@ export const useUploadDocument = () => {
     mutationFn: ({ userId, file, documentType }: { 
       userId: string; 
       file: File; 
-      documentType: string;
+      documentType: DocumentType;
     }) => documentVerificationService.uploadDocument(userId, file, documentType),
     onMutate: async ({ userId, file, documentType }) => {
       // Cancel outgoing queries
@@ -145,7 +144,7 @@ export const useSubmitForVerification = () => {
       // Optimistically update status
       queryClient.setQueryData(
         queryKeys.documentVerification.status(userId),
-        (old: VerificationStatus | undefined) => {
+        (old: VerificationState | undefined) => {
           if (!old) return old;
           return {
             ...old,
@@ -180,7 +179,7 @@ export const useCompleteRequiredAction = () => {
       // Optimistically mark action as completed
       queryClient.setQueryData(
         queryKeys.documentVerification.status(userId),
-        (old: VerificationStatus | undefined) => {
+        (old: VerificationState | undefined) => {
           if (!old) return old;
           return {
             ...old,

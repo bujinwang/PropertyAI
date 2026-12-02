@@ -5,6 +5,25 @@ import { ThemeProvider } from '@mui/material/styles';
 import theme from '../design-system/theme';
 import MaintenanceRequestsList from './MaintenanceRequestsList';
 import { dashboardService } from '../services/dashboardService';
+import type { MaintenanceRequest } from '../services/dashboardService';
+
+type MaintenanceRequestFixture = Pick<
+  MaintenanceRequest,
+  'id' | 'unitId' | 'title' | 'description' | 'status' | 'priority'
+> &
+  Partial<MaintenanceRequest> & { createdAt?: string };
+
+/** Wraps fixtures in the service's paginated envelope and fills required fields. */
+const toListResponse = (requests: MaintenanceRequestFixture[]) => ({
+  data: requests.map((request) => ({
+    tenantId: 'tenant-1',
+    propertyId: 'property-1',
+    submittedAt: request.createdAt ?? request.updatedAt ?? '2024-01-01',
+    updatedAt: request.createdAt ?? '2024-01-01',
+    ...request,
+  })),
+  total: requests.length,
+});
 
 // Mock the dashboard service
 jest.mock('../services/dashboardService', () => ({
@@ -64,7 +83,7 @@ describe('MaintenanceRequestsList', () => {
   });
 
   it('renders empty state when no maintenance requests', async () => {
-    mockGetMaintenanceRequests.mockResolvedValue([]);
+    mockGetMaintenanceRequests.mockResolvedValue({ data: [], total: 0 });
 
     renderWithProviders(<MaintenanceRequestsList />);
 
@@ -100,7 +119,7 @@ describe('MaintenanceRequestsList', () => {
         tenantName: 'Jane Smith',
       },
     ];
-    mockGetMaintenanceRequests.mockResolvedValue(mockRequests);
+    mockGetMaintenanceRequests.mockResolvedValue(toListResponse(mockRequests));
 
     renderWithProviders(<MaintenanceRequestsList />);
 
@@ -150,7 +169,7 @@ describe('MaintenanceRequestsList', () => {
         tenantName: 'Jane Smith',
       },
     ];
-    mockGetMaintenanceRequests.mockResolvedValue(mockRequests);
+    mockGetMaintenanceRequests.mockResolvedValue(toListResponse(mockRequests));
 
     renderWithProviders(<MaintenanceRequestsList />);
 
@@ -178,7 +197,7 @@ describe('MaintenanceRequestsList', () => {
       updatedAt: '2024-01-01',
       tenantName: `Tenant ${i}`,
     }));
-    mockGetMaintenanceRequests.mockResolvedValue(manyRequests);
+    mockGetMaintenanceRequests.mockResolvedValue(toListResponse(manyRequests));
 
     renderWithProviders(<MaintenanceRequestsList />);
 
@@ -205,7 +224,7 @@ describe('MaintenanceRequestsList', () => {
         tenantName: 'John Doe',
       },
     ];
-    mockGetMaintenanceRequests.mockResolvedValue(mockRequests);
+    mockGetMaintenanceRequests.mockResolvedValue(toListResponse(mockRequests));
 
     renderWithProviders(<MaintenanceRequestsList />);
 
@@ -233,7 +252,7 @@ describe('MaintenanceRequestsList', () => {
         tenantName: 'John Doe',
       },
     ];
-    mockGetMaintenanceRequests.mockResolvedValue(mockRequests);
+    mockGetMaintenanceRequests.mockResolvedValue(toListResponse(mockRequests));
 
     renderWithProviders(<MaintenanceRequestsList />);
 

@@ -25,7 +25,7 @@ import {
  Settings,
  Info,
 } from '@mui/icons-material';
-import { PersonalizationDashboardProps, PersonalizationState, RecommendationFeedback } from '../../types/personalization';
+import { PersonalizationDashboardProps, PersonalizationExplanation, PersonalizationState, RecommendationFeedback } from '../../types/personalization';
 import RecommendationCategorySection from './RecommendationCategorySection';
 import { personalizationService } from '../../services/personalizationService';
 import LoadingStateIndicator from '../../design-system/components/ai/LoadingStateIndicator';
@@ -117,7 +117,7 @@ const AIPersonalizationDashboard: React.FC<PersonalizationDashboardProps> = ({
     throw new Error('Item not found');
    }
 
-   const mockExplanation = {
+   const mockExplanation: PersonalizationExplanation = {
     itemId,
     reasons: [
      {
@@ -139,7 +139,10 @@ const AIPersonalizationDashboard: React.FC<PersonalizationDashboardProps> = ({
       dataSource: 'behavior' as const,
      },
     ],
-    confidence: item.confidence,
+    confidence: {
+     value: item.confidence,
+     level: item.confidence >= 80 ? 'high' : item.confidence >= 50 ? 'medium' : 'low',
+    },
     dataPoints: [
      'Your location preferences',
      'Similar user behavior patterns',

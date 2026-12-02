@@ -1,4 +1,5 @@
 import api from './api';
+import authService from './authService';
 
 // Interfaces for dashboard data (inferred from standard property models)
 export interface VacantUnit {

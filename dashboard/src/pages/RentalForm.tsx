@@ -347,7 +347,6 @@ const RentalForm: React.FC = () => {
            fullWidth
            label="Bathrooms"
            type="number"
-           step="0.5"
            value={formData.bathrooms || ''}
            onChange={(e) => handleChange('bathrooms', e.target.value ? Number(e.target.value) : undefined)}
           />

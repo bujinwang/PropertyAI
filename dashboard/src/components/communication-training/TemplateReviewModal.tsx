@@ -140,7 +140,6 @@ const TemplateReviewModal: React.FC<TemplateReviewModalProps> = ({
             </Typography>
             <ConfidenceIndicator 
               confidence={template.confidence}
-              showLabel
               explanation="This score indicates how confident the AI is in the quality and appropriateness of this template."
             />
           </Box>

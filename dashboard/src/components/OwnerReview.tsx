@@ -2,10 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { List, ListItem, Button, Typography, Box } from '@mui/material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
+interface PendingApplication {
+  id: string;
+  tenant: { name: string };
+  property: { address: string };
+}
+
+interface PendingApplicationsResponse {
+  applications: PendingApplication[];
+}
+
 const OwnerReview = () => {
   const queryClient = useQueryClient();
 
-  const { data: pendingApplications, refetch: refetchApplications } = useQuery({
+  const { data: pendingApplications, refetch: refetchApplications } = useQuery<PendingApplicationsResponse>({
     queryKey: ['pendingApplications'],
     queryFn: async () => {
       const response = await fetch('/api/marketplace/applications/pending', {
@@ -16,7 +26,7 @@ const OwnerReview = () => {
   });
 
   const approveMutation = useMutation({
-    mutationFn: async (applicationId) => {
+    mutationFn: async (applicationId: string) => {
       const response = await fetch(`/api/marketplace/application/${applicationId}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -25,12 +35,12 @@ const OwnerReview = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['pendingApplications']);
+      queryClient.invalidateQueries({ queryKey: ['pendingApplications'] });
     },
   });
 
   const rejectMutation = useMutation({
-    mutationFn: async (applicationId) => {
+    mutationFn: async (applicationId: string) => {
       const response = await fetch(`/api/marketplace/application/${applicationId}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -39,15 +49,15 @@ const OwnerReview = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['pendingApplications']);
+      queryClient.invalidateQueries({ queryKey: ['pendingApplications'] });
     },
   });
 
-  const handleApprove = (applicationId) => {
+  const handleApprove = (applicationId: string) => {
     approveMutation.mutate(applicationId);
   };
 
-  const handleReject = (applicationId) => {
+  const handleReject = (applicationId: string) => {
     rejectMutation.mutate(applicationId);
   };
 

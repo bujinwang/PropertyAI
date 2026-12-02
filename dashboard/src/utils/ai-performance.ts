@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo, useCallback, useRef, useEffect } from 'react';
-import { debounce, throttle } from 'lodash-es';
+import { debounce, throttle } from 'lodash';
 
 // Performance monitoring types
 export interface AIPerformanceMetrics {
@@ -212,6 +212,30 @@ export const useOptimizedAIProps = <T extends Record<string, any>>(props: T): T 
   }, [JSON.stringify(props)]);
 };
 
+// Upper bound used for the cache statistics reported to callers/tests.
+const AI_CACHE_LIMIT = 100;
+
+/**
+ * Clear every entry from the AI calculation cache.
+ */
+export const clearAICache = () => {
+  Object.keys(aiCalculationCache).forEach(key => {
+    delete aiCalculationCache[key];
+  });
+};
+
+/**
+ * Snapshot of the AI calculation cache for diagnostics.
+ */
+export const getAICacheStats = () => {
+  const size = Object.keys(aiCalculationCache).length;
+  return {
+    size,
+    limit: AI_CACHE_LIMIT,
+    usage: size / AI_CACHE_LIMIT,
+  };
+};
+
 /**
  * Cache cleanup utility
  */
@@ -236,20 +260,33 @@ export const initializeAICacheCleanup = () => {
 
 /**
  * Lazy loading utility for AI components
+ *
+ * The overload preserves the generic prop typing for callers; the
+ * implementation is typed against `React.ComponentType<any>` because
+ * `createElement` cannot resolve `CustomComponentPropsWithRef` for an
+ * unresolved generic component type.
  */
-export const createLazyAIComponent = <T extends React.ComponentType<any>>(
+export function createLazyAIComponent<T extends React.ComponentType<any>>(
   importFn: () => Promise<{ default: T }>,
   fallback?: React.ComponentType
-) => {
+): React.ForwardRefExoticComponent<
+  React.PropsWithoutRef<React.ComponentProps<T>> & React.RefAttributes<any>
+>;
+export function createLazyAIComponent(
+  importFn: () => Promise<{ default: React.ComponentType<any> }>,
+  fallback?: React.ComponentType
+) {
   const LazyComponent = React.lazy(importFn);
-  
-  return React.forwardRef<any, React.ComponentProps<T>>(function LazyAIComponent(props, ref) {
-    const fallbackElement = fallback ? React.createElement(fallback) : React.createElement('div', {}, 'Loading...');
-    
-    return React.createElement(
-      React.Suspense,
-      { fallback: fallbackElement },
-      React.createElement(LazyComponent, { ...props, ref })
-    );
-  });
-};
+
+  return React.forwardRef<any, React.ComponentProps<React.ComponentType<any>>>(
+    function LazyAIComponent(props, ref) {
+      const fallbackElement = fallback ? React.createElement(fallback) : React.createElement('div', {}, 'Loading...');
+
+      return React.createElement(
+        React.Suspense,
+        { fallback: fallbackElement },
+        React.createElement(LazyComponent, { ...props, ref })
+      );
+    }
+  );
+}

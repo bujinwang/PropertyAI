@@ -44,6 +44,14 @@ const StyledListItemButton = styled(ListItemButton, {
   variant: NavigationItemProps['variant']; 
   isActive: boolean;
   collapsed?: boolean;
+  // MUI's styled() drops the polymorphic `component` prop (and the extra
+  // router props that come with it) from OverridableComponents, so declare
+  // the props this item actually forwards to the underlying button.
+  component?: React.ElementType;
+  to?: string;
+  href?: string;
+  target?: string;
+  rel?: string;
 }>(({ theme, variant, isActive, collapsed }) => {
   const getVariantStyles = () => {
     switch (variant) {

@@ -33,7 +33,7 @@ import {
   Send as SendIcon,
   Email as EmailIcon,
 } from '@mui/icons-material';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import {
@@ -443,7 +443,7 @@ const ReportGenerator: React.FC<ReportGeneratorProps> = ({ onReportGenerated }) 
 
               {/* Time Selection */}
               <Grid item xs={12} sm={6}>
-                <DatePicker
+                <TimePicker
                   label="Time"
                   value={scheduleTime}
                   onChange={(newValue) => newValue && setScheduleTime(newValue)}

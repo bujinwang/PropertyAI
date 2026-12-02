@@ -28,6 +28,11 @@ const templatesApi = {
   }
 };
 
+interface TemplateLayoutItem {
+  type: string;
+  position?: string;
+}
+
 interface TemplateApplierProps {
   children: React.ReactNode;
   templateId?: string; // If specific template
@@ -38,7 +43,7 @@ interface TemplateApplierProps {
 
 // Higher-order component to apply template layout
 const TemplateApplier: React.FC<TemplateApplierProps> = ({ children, templateId, userId, role, availableComponents }) => {
-  const [layout, setLayout] = useState(null);
+  const [layout, setLayout] = useState<TemplateLayoutItem[] | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -78,7 +83,7 @@ const TemplateApplier: React.FC<TemplateApplierProps> = ({ children, templateId,
   if (!layout) return <>{children}</>; // Fallback to children
 
   // Render components based on layout JSON
-  const renderLayout = (layoutArray: any[]) => (
+  const renderLayout = (layoutArray: TemplateLayoutItem[]) => (
     <div className="template-layout">
       {layoutArray.map((item, index) => {
         // Note: Component imports would need to be added for actual components

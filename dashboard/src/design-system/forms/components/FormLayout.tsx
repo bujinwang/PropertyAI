@@ -2,7 +2,8 @@
 // Flexible layouts for organizing form fields with responsive design
 
 import * as React from 'react';
-const { forwardRef, ReactNode } = React;
+import type { ReactNode } from 'react';
+const { forwardRef } = React;
 import { styled } from '@mui/material/styles';
 import {
   Box,
@@ -127,7 +128,7 @@ const SectionTitle = styled(Typography)(({ theme }) => ({
   fontSize: tokens.typography.heading.h3.fontSize,
   fontWeight: tokens.typography.fontWeight.semibold,
   color: 'var(--color-text-primary)',
-  marginBottom: tokens.spacing.xs / 2,
+  marginBottom: `calc(${tokens.spacing.xs} / 2)`,
 }));
 
 const SectionDescription = styled(Typography)(({ theme }) => ({
@@ -142,9 +143,18 @@ const RequiredIndicator = styled('span')(({ theme }) => ({
   fontSize: '0.9em',
 }));
 
+// `spacing` is expressed in MUI spacing units, but the design tokens only
+// define string keys (xs..5xl); any other unit index falls back to the md
+// token, which mirrors the previous `tokens.spacing[spacing] || md` runtime.
+const getFormRowGap = (spacing: number): string => {
+  const tokenKey = String(spacing) as keyof typeof tokens.spacing;
+  const tokenValue: unknown = tokens.spacing[tokenKey];
+  return typeof tokenValue === 'string' ? tokenValue : tokens.spacing.md;
+};
+
 const StyledFormRow = styled(Box)<{ spacing?: number; alignItems?: string; wrap?: boolean }>(({ theme, spacing = 2, alignItems = 'stretch', wrap = true }) => ({
   display: 'flex',
-  gap: tokens.spacing[spacing] || tokens.spacing.md,
+  gap: getFormRowGap(spacing),
   alignItems,
   flexWrap: wrap ? 'wrap' : 'nowrap',
   marginBottom: tokens.spacing.md,

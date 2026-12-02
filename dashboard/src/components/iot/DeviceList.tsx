@@ -50,7 +50,7 @@ import {
   BatteryAlert as BatteryAlertIcon
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import { DeviceType, ProtocolType, IoTDevice } from '../../../types/iot';
+import { DeviceType, ProtocolType, IoTDevice } from '../../types/iot';
 
 interface DeviceListProps {
   propertyId: string;
@@ -228,10 +228,11 @@ const DeviceList: React.FC<DeviceListProps> = ({
   };
 
   const handleDeleteConfirm = async () => {
-    if (!deleteDialog.device) return;
+    const device = deleteDialog.device;
+    if (!device) return;
 
     try {
-      const response = await fetch(`/api/iot/devices/${deleteDialog.device.id}`, {
+      const response = await fetch(`/api/iot/devices/${device.id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -242,7 +243,7 @@ const DeviceList: React.FC<DeviceListProps> = ({
         throw new Error('Failed to delete device');
       }
 
-      setDevices(prev => prev.filter(d => d.id !== deleteDialog.device.id));
+      setDevices(prev => prev.filter(d => d.id !== device.id));
       setDeleteDialog({ open: false });
 
     } catch (err) {

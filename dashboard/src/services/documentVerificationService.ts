@@ -9,17 +9,67 @@ import {
   VerificationDocument, 
   VerificationStep,
   DocumentSubmissionResponse,
-  DocumentAnalysisResult
+  DocumentAnalysisResult,
+  DocumentType
 } from '../types/document-verification';
 import { apiService } from './api';
+
+/**
+ * `apiService` resolves with `{ data }` on success and `{ error }` on failure.
+ * Narrow the envelope so callers can rely on the declared response types.
+ */
+const requireData = <T>(response: { data?: T; error?: any }): T => {
+  if (response.error) {
+    throw new Error(response.error.message || 'Request failed');
+  }
+  if (response.data === undefined) {
+    throw new Error('Request failed');
+  }
+  return response.data;
+};
+
+interface VerificationHistory {
+  history: Array<{
+    id: string;
+    action: string;
+    timestamp: string;
+    user: string;
+    details: Record<string, any>;
+  }>;
+  total: number;
+}
+
+interface VerificationStats {
+  totalDocuments: number;
+  verifiedDocuments: number;
+  pendingDocuments: number;
+  rejectedDocuments: number;
+  averageProcessingTime: number;
+  completionPercentage: number;
+}
+
+interface DocumentTemplate {
+  id: string;
+  name: string;
+  description: string;
+  required: boolean;
+  acceptedFormats: string[];
+  maxSize: number;
+}
+
+interface VerificationEligibility {
+  eligible: boolean;
+  reasons: string[];
+  nextSteps: string[];
+}
 
 /**
  * Get current verification state for a tenant
  */
 export const getVerificationState = async (tenantId: string): Promise<VerificationState> => {
   try {
-    const response = await apiService.get(`/api/verification/${tenantId}/state`);
-    return response.data;
+    const response = await apiService.get<VerificationState>(`/api/verification/${tenantId}/state`);
+    return requireData(response);
   } catch (error) {
     console.error('Error fetching verification state:', error);
     throw new Error('Failed to fetch verification state');
@@ -31,8 +81,8 @@ export const getVerificationState = async (tenantId: string): Promise<Verificati
  */
 export const getVerificationSteps = async (tenantId: string): Promise<VerificationStep[]> => {
   try {
-    const response = await apiService.get(`/api/verification/${tenantId}/steps`);
-    return response.data;
+    const response = await apiService.get<VerificationStep[]>(`/api/verification/${tenantId}/steps`);
+    return requireData(response);
   } catch (error) {
     console.error('Error fetching verification steps:', error);
     throw new Error('Failed to fetch verification steps');
@@ -48,10 +98,10 @@ export const updateRequiredAction = async (
   completed: boolean
 ): Promise<RequiredAction> => {
   try {
-    const response = await apiService.put(`/api/verification/${tenantId}/actions/${actionId}`, {
+    const response = await apiService.put<RequiredAction>(`/api/verification/${tenantId}/actions/${actionId}`, {
       completed
     });
-    return response.data;
+    return requireData(response);
   } catch (error) {
     console.error('Error updating required action:', error);
     throw new Error('Failed to update required action');
@@ -75,12 +125,8 @@ export const submitDocument = async (
       formData.append('metadata', JSON.stringify(metadata));
     }
 
-    const response = await apiService.post(`/api/verification/${tenantId}/documents`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
-    return response.data;
+    const response = await apiService.post<DocumentSubmissionResponse>(`/api/verification/${tenantId}/documents`, formData);
+    return requireData(response);
   } catch (error) {
     console.error('Error submitting document:', error);
     throw new Error('Failed to submit document');
@@ -95,8 +141,8 @@ export const getDocumentAnalysis = async (
   documentId: string
 ): Promise<DocumentAnalysisResult> => {
   try {
-    const response = await apiService.get(`/api/verification/${tenantId}/documents/${documentId}/analysis`);
-    return response.data;
+    const response = await apiService.get<DocumentAnalysisResult>(`/api/verification/${tenantId}/documents/${documentId}/analysis`);
+    return requireData(response);
   } catch (error) {
     console.error('Error fetching document analysis:', error);
     throw new Error('Failed to fetch document analysis');
@@ -126,8 +172,8 @@ export const reanalyzeDocument = async (
   documentId: string
 ): Promise<DocumentAnalysisResult> => {
   try {
-    const response = await apiService.post(`/api/verification/${tenantId}/documents/${documentId}/reanalyze`);
-    return response.data;
+    const response = await apiService.post<DocumentAnalysisResult>(`/api/verification/${tenantId}/documents/${documentId}/reanalyze`, {});
+    return requireData(response);
   } catch (error) {
     console.error('Error re-analyzing document:', error);
     throw new Error('Failed to re-analyze document');
@@ -141,23 +187,14 @@ export const getVerificationHistory = async (
   tenantId: string,
   limit?: number,
   offset?: number
-): Promise<{
-  history: Array<{
-    id: string;
-    action: string;
-    timestamp: string;
-    user: string;
-    details: Record<string, any>;
-  }>;
-  total: number;
-}> => {
+): Promise<VerificationHistory> => {
   try {
     const params = new URLSearchParams();
     if (limit) params.append('limit', limit.toString());
     if (offset) params.append('offset', offset.toString());
 
-    const response = await apiService.get(`/api/verification/${tenantId}/history?${params.toString()}`);
-    return response.data;
+    const response = await apiService.get<VerificationHistory>(`/api/verification/${tenantId}/history?${params.toString()}`);
+    return requireData(response);
   } catch (error) {
     console.error('Error fetching verification history:', error);
     throw new Error('Failed to fetch verification history');
@@ -188,17 +225,10 @@ export const requestManualReview = async (
  */
 export const getVerificationStats = async (
   tenantId: string
-): Promise<{
-  totalDocuments: number;
-  verifiedDocuments: number;
-  pendingDocuments: number;
-  rejectedDocuments: number;
-  averageProcessingTime: number;
-  completionPercentage: number;
-}> => {
+): Promise<VerificationStats> => {
   try {
-    const response = await apiService.get(`/api/verification/${tenantId}/stats`);
-    return response.data;
+    const response = await apiService.get<VerificationStats>(`/api/verification/${tenantId}/stats`);
+    return requireData(response);
   } catch (error) {
     console.error('Error fetching verification stats:', error);
     throw new Error('Failed to fetch verification stats');
@@ -213,10 +243,10 @@ export const downloadDocument = async (
   documentId: string
 ): Promise<Blob> => {
   try {
-    const response = await apiService.get(`/api/verification/${tenantId}/documents/${documentId}/download`, {
+    const response = await apiService.get<Blob>(`/api/verification/${tenantId}/documents/${documentId}/download`, {
       responseType: 'blob'
     });
-    return response.data;
+    return requireData(response);
   } catch (error) {
     console.error('Error downloading document:', error);
     throw new Error('Failed to download document');
@@ -226,17 +256,10 @@ export const downloadDocument = async (
 /**
  * Get document templates
  */
-export const getDocumentTemplates = async (): Promise<Array<{
-  id: string;
-  name: string;
-  description: string;
-  required: boolean;
-  acceptedFormats: string[];
-  maxSize: number;
-}>> => {
+export const getDocumentTemplates = async (): Promise<DocumentTemplate[]> => {
   try {
-    const response = await apiService.get('/api/verification/templates');
-    return response.data;
+    const response = await apiService.get<DocumentTemplate[]>('/api/verification/templates');
+    return requireData(response);
   } catch (error) {
     console.error('Error fetching document templates:', error);
     throw new Error('Failed to fetch document templates');
@@ -248,16 +271,43 @@ export const getDocumentTemplates = async (): Promise<Array<{
  */
 export const checkVerificationEligibility = async (
   tenantId: string
-): Promise<{
-  eligible: boolean;
-  reasons: string[];
-  nextSteps: string[];
-}> => {
+): Promise<VerificationEligibility> => {
   try {
-    const response = await apiService.get(`/api/verification/${tenantId}/eligibility`);
-    return response.data;
+    const response = await apiService.get<VerificationEligibility>(`/api/verification/${tenantId}/eligibility`);
+    return requireData(response);
   } catch (error) {
     console.error('Error checking verification eligibility:', error);
     throw new Error('Failed to check verification eligibility');
   }
+};
+
+/**
+ * Convenience facade consumed by the React Query hooks in `hooks/useDocumentVerification.ts`.
+ * Thin adapters over the exported API functions so the hook layer only deals with caching.
+ */
+export const documentVerificationService = {
+  getVerificationStatus: (userId: string): Promise<VerificationState> =>
+    getVerificationState(userId),
+
+  getDocuments: async (userId: string): Promise<VerificationDocument[]> =>
+    (await getVerificationState(userId)).documents,
+
+  uploadDocument: async (
+    userId: string,
+    file: File,
+    documentType: DocumentType
+  ): Promise<VerificationDocument> =>
+    (await submitDocument(userId, file, documentType)).document,
+
+  deleteDocument: (userId: string, documentId: string): Promise<void> =>
+    deleteDocument(userId, documentId),
+
+  submitForVerification: (userId: string): Promise<void> =>
+    requestManualReview(userId, 'Submit documents for verification'),
+
+  completeRequiredAction: (userId: string, actionId: string): Promise<RequiredAction> =>
+    updateRequiredAction(userId, actionId, true),
+
+  requestReview: (userId: string, message?: string): Promise<void> =>
+    requestManualReview(userId, message || 'Manual review requested'),
 };

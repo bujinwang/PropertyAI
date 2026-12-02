@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { rentalService } from '../services/rentalService';
+import { getRental, deleteRental, Rental } from '../services/rentalService';
 
 /**
  * @deprecated This component is deprecated. Use RentalDetail instead.
@@ -40,7 +40,7 @@ const UnitDetail = () => {
       
       try {
         setLoading(true);
-        const rental = await rentalService.getRentalById(id);
+        const rental = await getRental(id);
         
         if (rental && rental.unitNumber) {
           // Map rental to unit format for backward compatibility

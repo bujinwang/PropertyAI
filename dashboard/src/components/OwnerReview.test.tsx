@@ -6,7 +6,12 @@ import OwnerReview from './OwnerReview';
 
 const mockFetch = jest.fn();
 
-const renderWithProviders = (ui) => {
+const renderWithProviders = (
+  ui: React.ReactElement,
+  // The second argument was always ignored by this helper; it is kept so the
+  // existing call sites keep the same behavior.
+  _options?: { wrapper?: React.ComponentType<{ children: React.ReactNode }> }
+) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });

@@ -3,6 +3,7 @@
  * Types for the AI insights dashboard components and data models
  */
 
+import { AIExplanation } from './ai';
 
 export type InsightCategory = 'financial' | 'operational' | 'tenant_satisfaction';
 export type InsightPriority = 'low' | 'medium' | 'high' | 'critical';
@@ -17,6 +18,8 @@ export interface Insight {
   id: string;
   title: string;
   description: string; // Changed from summary to description
+  /** Legacy field kept for existing consumers that still read `summary`. */
+  summary?: string;
   category: InsightCategory;
   priority: InsightPriority;
   confidence: number;
@@ -24,7 +27,15 @@ export interface Insight {
   recommendations: AIRecommendation[];
   timestamp: string; // Changed from Date to string
   trend: TrendDirection;
-  // Removed: explanation, chartData, metrics, tags
+  explanation?: AIExplanation | string;
+  chartData?: ChartData;
+  metrics?: InsightMetric[];
+  tags?: string[];
+  // Read state and feedback metadata used by the React Query hooks
+  read?: boolean;
+  readAt?: Date;
+  userFeedback?: InsightFeedback;
+  feedbackSubmitted?: boolean;
 }
 
 /**
@@ -37,6 +48,8 @@ export interface AIRecommendation {
   priority: InsightPriority;
   // Removed: confidence, estimatedImpact, timeline, effort, category
   actions: RecommendationAction[];
+  status?: 'pending' | 'in_progress' | 'implemented' | 'dismissed';
+  implementedAt?: Date;
 }
 
 /**
@@ -59,22 +72,45 @@ export interface InsightCategoryGroup {
   category: InsightCategory;
   insights: Insight[];
   totalCount: number;
-  priority: number;
-  icon: string;
-  color: string;
+  priority?: number;
+  icon?: string;
+  color?: string;
 }
 
 /**
  * Chart data for visualizations
  */
+export interface ChartData {
+  type: 'line' | 'bar' | 'pie' | 'doughnut' | 'area';
+  labels: string[];
+  datasets: ChartDataset[];
+  options?: any;
+}
 
 /**
  * Chart dataset
  */
+export interface ChartDataset {
+  label: string;
+  data: number[];
+  backgroundColor?: string | string[];
+  borderColor?: string;
+  borderWidth?: number;
+  fill?: boolean;
+}
 
 /**
  * Insight metric
  */
+export interface InsightMetric {
+  name: string;
+  value: number | string;
+  unit?: string;
+  change?: number;
+  changeType?: TrendDirection;
+  target?: number;
+  format?: 'currency' | 'percentage' | 'number' | 'text';
+}
 
 /**
  * Filter options for insights
@@ -98,6 +134,24 @@ export interface InsightsDashboardState {
   loading: boolean;
   error: string | null;
   lastUpdated: Date | null;
+}
+
+/**
+ * Aggregated dashboard payload returned by the insights service
+ */
+export interface InsightsDashboard {
+  categories: InsightCategoryGroup[];
+  lastUpdated: Date;
+  refreshing?: boolean;
+}
+
+/**
+ * User feedback for an insight
+ */
+export interface InsightFeedback {
+  helpful: boolean;
+  comment?: string;
+  actionTaken?: boolean;
 }
 
 /**

@@ -4,9 +4,13 @@ import PaymentHistory from '../components/PaymentHistory';
 import AnalyticsDashboard from '../components/AnalyticsDashboard';
 // Assume existing imports for other tabs: PropertiesTab, TenantsTab, etc.
 
-function TabPanel(props) {
-  const { children, value, index, ...other } = props;
+interface TabPanelProps {
+  children?: React.ReactNode;
+  value: number;
+  index: number;
+}
 
+function TabPanel({ children, value, index, ...other }: TabPanelProps) {
   return (
     <div
       role="tabpanel"
@@ -20,7 +24,7 @@ function TabPanel(props) {
   );
 }
 
-function a11yProps(index) {
+function a11yProps(index: number) {
   return {
     id: `dashboard-tab-${index}`,
     'aria-controls': `dashboard-tabpanel-${index}`,
@@ -30,7 +34,7 @@ function a11yProps(index) {
 const Dashboard = () => {
   const [value, setValue] = useState(0);
 
-  const handleChange = (event, newValue) => {
+  const handleChange = (_event: React.SyntheticEvent, newValue: number) => {
     setValue(newValue);
   };
 

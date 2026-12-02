@@ -138,11 +138,15 @@ export interface ChatMessage {
   alertId: string;
   senderId: string;
   senderName: string;
-  senderRole: string;
+  // Optional: optimistic messages (see useSendChatMessage) are created before
+  // the server has attributed a role to the sender.
+  senderRole?: string;
   message: string;
   timestamp: Date;
   type: 'text' | 'voice' | 'image' | 'location' | 'quick_response';
   attachments?: string[];
+  // Optional: a voice-note message carries the uploaded note inline.
+  voiceNote?: VoiceNote;
   readBy: {
     userId: string;
     timestamp: Date;

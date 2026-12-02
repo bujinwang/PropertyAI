@@ -281,10 +281,15 @@ export const useAriaExpanded = (initialExpanded: boolean = false) => {
 /**
  * Hook for managing disclosure patterns (show/hide content)
  */
-export const useDisclosure = (initialOpen: boolean = false) => {
+export const useDisclosure = <
+  Trigger extends HTMLElement = HTMLElement,
+  Content extends HTMLElement = HTMLElement
+>(
+  initialOpen: boolean = false
+) => {
   const [isOpen, setIsOpen] = useState(initialOpen);
-  const triggerRef = useRef<HTMLElement>(null);
-  const contentRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<Trigger>(null);
+  const contentRef = useRef<Content>(null);
 
   const open = useCallback(() => {
     setIsOpen(true);

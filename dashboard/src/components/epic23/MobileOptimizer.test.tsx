@@ -86,10 +86,10 @@ describe('MobileOptimizer', () => {
     })));
     render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
 
-    // Trigger caching (assume handleCache called in useEffect or prop)
-    const { rerender } = render(<MobileOptimizer handleCache={jest.fn()}><div>Content</div></MobileOptimizer>);
-    // Simulate data prop
-    rerender(<MobileOptimizer handleCache={data => { /* Simulate call */ }}><div>Content</div></MobileOptimizer>);
+    // Trigger caching (assume handled inside the component's effects)
+    const { rerender } = render(<MobileOptimizer><div>Content</div></MobileOptimizer>);
+    // Simulate a re-render
+    rerender(<MobileOptimizer><div>Content</div></MobileOptimizer>);
 
     expect(global.fetch).toHaveBeenCalledWith('/api/predictive-maintenance');
     expect(mockCaches).toHaveBeenCalled();

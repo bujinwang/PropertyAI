@@ -178,14 +178,14 @@ export const StyledButton = styled(MuiButton, {
   },
   
   // Loading state
-  ...(loading && {
+  ...(loading ? {
     cursor: 'not-allowed',
     pointerEvents: 'none',
     
     '& .button-content': {
       opacity: 0.7,
     },
-  }),
+  } : {}),
   
   // Size styles
   ...getSizeStyles(size, isIconOnly),

@@ -8,7 +8,7 @@ import { render, RenderOptions, RenderResult } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { CssBaseline } from '@mui/material';
 import { axe, toHaveNoViolations } from 'jest-axe';
-import { theme } from '../design-system/theme';
+import theme from '../design-system/theme';
 
 // Extend Jest matchers
 expect.extend(toHaveNoViolations);

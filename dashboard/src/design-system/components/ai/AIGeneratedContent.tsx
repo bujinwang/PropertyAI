@@ -35,7 +35,17 @@ import {
   announceToScreenReader
 } from '../../../utils/accessibility';
 
-export const AIGeneratedContent: React.FC<AIGeneratedContentProps> = ({
+/**
+ * Extra props consumers rely on: a fallback rendered when the AI confidence is
+ * zero (i.e. the AI content is unavailable) and an error callback for hosts
+ * that surface AI failures themselves.
+ */
+export interface AIGeneratedContentWithFallbackProps extends AIGeneratedContentProps {
+  fallback?: React.ReactNode;
+  onError?: (error: Error) => void;
+}
+
+export const AIGeneratedContent: React.FC<AIGeneratedContentWithFallbackProps> = ({
   children,
   confidence,
   explanation,
@@ -43,6 +53,8 @@ export const AIGeneratedContent: React.FC<AIGeneratedContentProps> = ({
   variant = 'outlined',
   showLabel = true,
   className,
+  fallback,
+  onError: _onError,
   ...props 
 }) => {
   const [showFeedback, setShowFeedback] = useState(false);
@@ -57,9 +69,9 @@ export const AIGeneratedContent: React.FC<AIGeneratedContentProps> = ({
   // Performance monitoring
   const { startRender, endRender } = useAIPerformanceMonitor('AIGeneratedContent');
   
-  // Optimize props to prevent unnecessary re-renders, excluding showLabel from DOM props
-  const { showLabel: _, ...domProps } = props;
-  const optimizedProps = useOptimizedAIProps({ variant, className, ...domProps });
+  // Optimize props to prevent unnecessary re-renders. The component owns every
+  // remaining prop, so only the ones used for styling are memoized here.
+  const optimizedProps = useOptimizedAIProps({ variant, className });
 
   // Memoize expensive calculations using performance utilities
   const confidenceColor = useConfidenceColor(confidence || 0, true);
@@ -160,7 +172,6 @@ export const AIGeneratedContent: React.FC<AIGeneratedContentProps> = ({
       role="region"
       aria-label="AI generated content"
       {...ariaAttributes}
-      {...optimizedProps}
     >
       {showLabel && (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
@@ -334,7 +345,7 @@ export const AIGeneratedContent: React.FC<AIGeneratedContentProps> = ({
         aria-labelledby="ai-content-label"
         aria-describedby={confidence ? 'confidence-description' : undefined}
       >
-        {children}
+        {confidence === 0 && fallback !== undefined ? fallback : children}
       </Box>
       
       {/* Hidden description for screen readers */}

@@ -23,7 +23,7 @@ import {
   Delete as DeleteIcon,
   Add as AddIcon,
 } from '@mui/icons-material';
-import { LineChart, BarChart, PieChart, HeatMap } from './charts';
+import { LineChart, BarChart, PieChart, HeatMap, trendToSeries, trendToBarSeries } from './charts';
 import { WidgetConfig, TrendData } from '../services/dashboardService';
 
 interface WidgetGridProps {
@@ -113,28 +113,28 @@ const WidgetGrid: React.FC<WidgetGridProps> = ({
       case 'line-chart':
         return (
           <LineChart
-            data={widgetData}
+            series={trendToSeries(widgetData)}
             title={widget.title}
             height={widget.position.h * 50}
-            loading={loading}
           />
         );
       case 'bar-chart':
         return (
           <BarChart
-            data={widgetData}
+            series={trendToBarSeries(widgetData)}
             title={widget.title}
             height={widget.position.h * 50}
-            loading={loading}
           />
         );
       case 'pie-chart':
         return (
           <PieChart
-            data={widgetData}
+            data={widgetData.map(d => ({
+              label: d.label || d.date,
+              value: d.value,
+            }))}
             title={widget.title}
             height={widget.position.h * 50}
-            loading={loading}
           />
         );
       case 'heat-map':
@@ -147,7 +147,6 @@ const WidgetGrid: React.FC<WidgetGridProps> = ({
             }))}
             title={widget.title}
             height={widget.position.h * 50}
-            loading={loading}
           />
         );
       case 'kpi-card':

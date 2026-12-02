@@ -24,6 +24,8 @@ export interface PropertyData {
 export interface MaintenanceRecord {
   id: string;
   propertyId: string;
+  /** Building component the record concerns (roof, hvac, plumbing, ...). */
+  component?: string;
   type: 'plumbing' | 'electrical' | 'hvac' | 'roofing' | 'appliance' | 'structural' | 'painting' | 'flooring' | 'pest_control' | 'landscaping' | 'security' | 'other';
   description: string;
   date: Date;

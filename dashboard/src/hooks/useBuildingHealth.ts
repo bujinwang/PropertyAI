@@ -7,12 +7,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../config/queryClient';
 import { buildingHealthService } from '../services/buildingHealthService';
 import type {
-  BuildingHealthOverview,
-  HealthMetrics,
   MaintenanceHotspot,
-  PredictiveAlert,
-  MaintenanceRecommendation,
-  HealthCategory
+  PredictiveAlert
 } from '../types/building-health';
 
 // ============================================================================

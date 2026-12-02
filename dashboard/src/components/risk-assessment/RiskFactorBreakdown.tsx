@@ -207,7 +207,6 @@ export const RiskFactorBreakdown: React.FC<RiskFactorBreakdownProps> = ({
          <ConfidenceIndicator
           confidence={assessment.confidence}
           size="large"
-          showLabel
          />
          <Typography variant="body2" color="text.secondary" mt={1}>
           AI Confidence Level
@@ -278,7 +277,13 @@ export const RiskFactorBreakdown: React.FC<RiskFactorBreakdownProps> = ({
               <LinearProgress
                variant="determinate"
                value={factor.weight * 100}
-               color={getImpactColor(factor.impact)}
+               color={
+                factor.impact === 'positive'
+                 ? 'success'
+                 : factor.impact === 'negative'
+                  ? 'error'
+                  : 'primary'
+               }
                sx={{ height: 4, borderRadius: 2 }}
               />
              </Box>

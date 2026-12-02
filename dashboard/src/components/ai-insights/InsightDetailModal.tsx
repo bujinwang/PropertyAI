@@ -358,7 +358,7 @@ export const InsightDetailModal: React.FC<InsightDetailModalProps> = ({
              color: action.completed ? 'text.secondary' : 'text.primary'
             }}
            >
-            {action.text} {/* Changed from description to text */}
+            {action.description}
            </Typography>
           </Box>
          ))}

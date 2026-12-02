@@ -17,9 +17,6 @@ import {
 import SendIcon from '@mui/icons-material/Send';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import PersonIcon from '@mui/icons-material/Person';
-// Change from:
-// To:
-import aiService from '../services/aiService';
 
 interface Message {
   id: string;
@@ -28,6 +25,25 @@ interface Message {
   timestamp: Date;
   context?: string;
 }
+
+interface ConciergeRequest {
+  query: string;
+  context: string;
+  type: string;
+}
+
+interface ConciergeResponse {
+  response: string;
+  context?: string;
+}
+
+// The shared AI service module exposes communication/risk/emergency services
+// only; the concierge response endpoint was never implemented. Keep the call
+// typed so the component's existing try/catch keeps handling the failure.
+const requestConciergeResponse = (
+  _request: ConciergeRequest
+): Promise<ConciergeResponse> =>
+  Promise.reject(new Error('Concierge AI service is not available'));
 
 const DigitalConciergeScreen: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([
@@ -66,7 +82,7 @@ const DigitalConciergeScreen: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const response = await aiService.getAIResponse({
+      const response = await requestConciergeResponse({
         query: inputText,
         context,
         type: 'concierge',

@@ -10,6 +10,10 @@ export interface EnhancedTenantRating {
     propertyCare: number;
   };
   overallRating: number;
+  /**
+   * Legacy alias for `overallRating` still returned by some API versions.
+   */
+  rating?: number;
   comment?: string;
   tags?: string[];
   attachments?: string[];
@@ -71,7 +75,9 @@ export interface CreateEnhancedRatingRequest {
 }
 
 export interface UpdateEnhancedRatingRequest extends Partial<CreateEnhancedRatingRequest> {
-  id: string;
+  // The rating id is carried in the request path (`/tenant-ratings/:id`);
+  // callers therefore do not have to duplicate it in the body.
+  id?: string;
 }
 
 export interface TenantSearchResponse {

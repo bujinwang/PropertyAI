@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import AlertGroupView from './epic23/AlertGroupView';
+import AlertGroupView, { AlertGroup } from './epic23/AlertGroupView';
 import { predictiveMaintenanceService } from '../services/predictiveMaintenanceService';
 import { apiService } from '../services/apiService';
 
@@ -21,8 +21,8 @@ const MaintenanceAlerts: React.FC<MaintenanceAlertsProps> = ({
   propertyId,
   onAlertClick
 }) => {
-  const [groups, setGroups] = useState([]);
-  const [alerts, setAlerts] = useState([]);
+  const [groups, setGroups] = useState<AlertGroup[]>([]);
+  const [alerts, setAlerts] = useState<MaintenancePrediction[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState(propertyId || '');
@@ -35,8 +35,15 @@ const MaintenanceAlerts: React.FC<MaintenanceAlertsProps> = ({
 
     try {
       const result = await predictiveMaintenanceService.getPredictions(selectedPropertyId);
-      const rawAlerts = result.predictions || []; // Adapt to alerts array
-      const grouped = await apiService.get(`/alert-groups?propertyId=${selectedPropertyId}&type=maintenance`);
+      const rawAlerts = (result || []).map(prediction => ({
+        type: prediction.component,
+        predictedDate: new Date(prediction.estimatedFailureDate).toISOString(),
+        confidence: prediction.confidence,
+        estimatedCost: prediction.estimatedCost,
+        priority: prediction.riskLevel,
+        reason: prediction.recommendedAction,
+      }));
+      const grouped = await apiService.get<{ groups: AlertGroup[] }>(`/alert-groups?propertyId=${selectedPropertyId}&type=maintenance`);
       setGroups(grouped.data?.groups || []);
       setAlerts(rawAlerts);
     } catch (err) {

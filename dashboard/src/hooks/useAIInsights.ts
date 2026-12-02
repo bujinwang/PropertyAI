@@ -46,7 +46,7 @@ export const useInsight = (insightId: string) => {
 };
 
 export const useInsightsByCategory = (
-  categoryId: string,
+  categoryId: InsightCategory,
   filters?: InsightFilters,
   timeRange?: TimeRange
 ) => {

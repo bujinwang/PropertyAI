@@ -378,14 +378,15 @@ export const useSendEmergencyNotification = () => {
 // ============================================================================
 
 export const useAIExplanation = (decisionId: string, service: 'communication' | 'riskAssessment') => {
-  const serviceMap = {
-    communication: aiCommunicationService,
-    riskAssessment: aiRiskAssessmentService,
+  // Both services expose an explanation endpoint, but under different names.
+  const fetchExplanation = {
+    communication: () => aiCommunicationService.getExplanation(decisionId),
+    riskAssessment: () => aiRiskAssessmentService.getRiskFactorExplanation(decisionId),
   };
-  
+
   return useQuery({
     queryKey: ['ai-explanation', service, decisionId],
-    queryFn: () => serviceMap[service].getExplanation(decisionId),
+    queryFn: () => fetchExplanation[service](),
     enabled: !!decisionId,
     staleTime: 10 * 60 * 1000, // 10 minutes (explanations don't change often)
   });

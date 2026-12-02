@@ -1,27 +1,43 @@
-import axios from 'axios';
 import tenantService from './tenantService';
-import { ScreeningReport } from '../models/ScreeningReport';
-import { ScreeningLog } from '../models/ScreeningLog';
+import ScreeningReport from '../models/ScreeningReport';
+import ScreeningLog from '../models/ScreeningLog';
 import logger from '../utils/logger';
-import marketplaceService from './marketplaceService';
+
+/**
+ * The Sequelize models used here are plain `.js` leftovers from the backend and
+ * are untyped (`Model<any, any>`). These interfaces describe exactly the columns
+ * this workflow reads, so the flow stays type-checked without widening the
+ * models themselves.
+ */
+interface ScreeningTenant {
+  matchingProfile?: { overallScore?: number };
+}
+
+interface ScreeningReportRecord {
+  id: string;
+  tenantId: string;
+  creditScore: number;
+  riskLevel: string;
+  aiAssessment: string;
+}
 
 // Mock third-party APIs for dev/testing
-const mockTransUnion = async (tenantId) => {
+const mockTransUnion = async (tenantId: string) => {
   // Mock credit check - in prod, real API call
   return { creditScore: Math.floor(Math.random() * 551) + 300, status: 'approved' };
 };
 
-const mockCheckr = async (tenantId) => {
+const mockCheckr = async (tenantId: string) => {
   // Mock background check
   return { criminal: false, eviction: false, status: 'clear' };
 };
 
-const mockReferenceVerify = async (tenantId) => {
+const mockReferenceVerify = async (tenantId: string) => {
   // Mock reference verification
   return { verified: true, comments: 'Good tenant history' };
 };
 
-export const runScreening = async (tenantId, applicationId) => {
+export const runScreening = async (tenantId: string, applicationId: string) => {
   try {
     logger.info('Screening started', { tenantId, applicationId });
 
@@ -56,20 +72,21 @@ export const runScreening = async (tenantId, applicationId) => {
     });
 
     // Get tenant match score from 18.1
-    const tenant = await tenantService.getTenant(tenantId);
-    const matchScore = tenant.matchingProfile?.overallScore || 0.5;
+    const tenant = (await tenantService.getTenant(tenantId)) as ScreeningTenant | null;
+    const matchScore = tenant?.matchingProfile?.overallScore || 0.5;
 
     // AI risk assessment
     const financialRisk = credit.creditScore < 600 ? 0.3 : 0.8;
     const backgroundRisk = background.criminal || background.eviction ? 0.2 : 0.9;
     const referenceRisk = reference.verified ? 0.8 : 0.4;
-    const overallRiskScore = (financialRisk * 0.4 + backgroundRisk * 0.3 + referenceRisk * 0.2 + matchScore * 0.1).toFixed(2);
+    const overallRisk = financialRisk * 0.4 + backgroundRisk * 0.3 + referenceRisk * 0.2 + matchScore * 0.1;
+    const overallRiskScore = overallRisk.toFixed(2);
 
-    const riskLevel = overallRiskScore < 0.4 ? 'low' : overallRiskScore < 0.7 ? 'medium' : 'high';
+    const riskLevel = overallRisk < 0.4 ? 'low' : overallRisk < 0.7 ? 'medium' : 'high';
     const aiAssessment = `Risk assessment based on credit (${financialRisk}), background (${backgroundRisk}), references (${referenceRisk}), and match fit (${matchScore}). Overall risk: ${riskLevel}.`;
 
     // Create report
-    const report = await ScreeningReport.create({
+    const report = (await ScreeningReport.create({
       tenantId,
       creditScore: credit.creditScore,
       backgroundResults: background,
@@ -77,7 +94,7 @@ export const runScreening = async (tenantId, applicationId) => {
       riskLevel,
       aiAssessment,
       status: 'completed',
-    });
+    })) as unknown as ScreeningReportRecord;
 
     // Update logs with reportId
     await ScreeningLog.update({ reportId: report.id }, { where: { reportId: null } });
@@ -89,20 +106,21 @@ export const runScreening = async (tenantId, applicationId) => {
 
     return { reportId: report.id, riskLevel, overallRiskScore: parseFloat(overallRiskScore), aiAssessment };
   } catch (error) {
-    logger.error('Screening failed', { tenantId, applicationId, error: error.message });
-    throw new Error(`Screening failed: ${error.message}`);
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('Screening failed', { tenantId, applicationId, error: message });
+    throw new Error(`Screening failed: ${message}`);
   }
 };
 
-export const getScreeningReport = async (reportId) => {
+export const getScreeningReport = async (reportId: string) => {
   const report = await ScreeningReport.findByPk(reportId, {
     include: [ScreeningLog],
   });
   if (!report) throw new Error('Report not found');
-  return report;
+  return report as unknown as ScreeningReportRecord;
 };
 
-export const generateReportPDF = async (reportId) => {
+export const generateReportPDF = async (reportId: string) => {
   const report = await getScreeningReport(reportId);
   // Mock PDF generation - in prod, use pdfkit or similar
   const pdfContent = `Screening Report for Tenant ${report.tenantId}\nCredit Score: ${report.creditScore}\nRisk Level: ${report.riskLevel}\nAI Assessment: ${report.aiAssessment}`;

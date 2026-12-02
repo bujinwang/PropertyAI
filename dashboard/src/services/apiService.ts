@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { Message, SentimentResponse } from '../types/types';
 
 // Rate limiting configuration
 const RATE_LIMIT_DELAY = 100; // 100ms between requests
@@ -78,14 +79,36 @@ export const apiService = {
   get: <T>(url: string, params?: object) => 
     makeRequestWithRetry<T>(() => apiClient.get<T>(url, { params })),
     
-  post: <T>(url: string, data: object) => 
+  // `data` is optional: several endpoints (e.g. `.../accept`, `.../resolve`)
+  // are body-less actions, and callers already omit the payload for them.
+  post: <T>(url: string, data?: object) => 
     makeRequestWithRetry<T>(() => apiClient.post<T>(url, data)),
     
-  put: <T>(url: string, data: object) => 
+  put: <T>(url: string, data?: object) => 
     makeRequestWithRetry<T>(() => apiClient.put<T>(url, data)),
     
   delete: <T>(url: string) => 
     makeRequestWithRetry<T>(() => apiClient.delete<T>(url)),
+
+  patch: <T>(url: string, data?: object) =>
+    makeRequestWithRetry<T>(() => apiClient.patch<T>(url, data)),
+
+  // Sentiment analysis for a chat message (used by CommunicationHub).
+  // The backend endpoint accepts `{ messageId, text }` and answers
+  // `{ messageId, sentiment }`.
+  analyzeSentiment: async (text: string, messageId?: number): Promise<SentimentResponse> => {
+    const response = await apiService.post<SentimentResponse>('/sentiment/analyze', {
+      text,
+      ...(messageId !== undefined ? { messageId } : {}),
+    });
+    return response.data ?? { sentiment: 'NEUTRAL' };
+  },
+
+  // Messages of a conversation (used by CommunicationHub).
+  getMessages: async (conversationId: number): Promise<Message[]> => {
+    const response = await apiService.get<Message[]>(`/conversations/${conversationId}/messages`);
+    return response.data ?? [];
+  },
   
   // Photo analysis endpoint
   analyzePhoto: (maintenanceRequestId: string, imageUrl: string) => {

@@ -36,7 +36,7 @@ export function MetricsWidget({
   prefix = '',
   suffix = '',
 }: MetricsWidgetProps) {
-  const getTrendIcon = () => {
+  const getTrendIcon = (): React.ReactElement | undefined => {
     switch (trend) {
       case 'up':
         return <TrendingUpIcon fontSize="small" />;
@@ -45,7 +45,7 @@ export function MetricsWidget({
       case 'flat':
         return <TrendingFlatIcon fontSize="small" />;
       default:
-        return null;
+        return undefined;
     }
   };
 

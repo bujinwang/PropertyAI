@@ -159,11 +159,11 @@ const AccessControlManagementScreen: React.FC = () => {
   const loadData = async () => {
     try {
       const [rolesData, permissionsData, usersData, tempAccessData, logsData] = await Promise.all([
-        apiService.get('/access-control/roles'),
-        apiService.get('/access-control/permissions'),
-        apiService.get('/access-control/users'),
-        apiService.get('/access-control/temporary-access'),
-        apiService.get('/access-control/logs'),
+        apiService.get<Role[]>('/access-control/roles'),
+        apiService.get<Permission[]>('/access-control/permissions'),
+        apiService.get<User[]>('/access-control/users'),
+        apiService.get<TemporaryAccess[]>('/access-control/temporary-access'),
+        apiService.get<AccessLog[]>('/access-control/logs'),
       ]);
       setRoles(rolesData?.data || []);
       setPermissions(permissionsData?.data || []);

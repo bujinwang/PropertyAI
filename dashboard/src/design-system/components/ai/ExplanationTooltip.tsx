@@ -199,11 +199,7 @@ const ExplanationTooltip: React.FC<ExplanationTooltipProps> = ({
           },
         },
       }}
-      componentsProps={{
-        tooltip: {
-          interactive: interactive,
-        },
-      }}
+      disableInteractive={!interactive}
     >
       {React.isValidElement(children) ? 
         React.cloneElement(children, {

@@ -1,7 +1,13 @@
 import request from 'supertest';
-import app from '../../app'; // Assume Express app entry
-import { sequelize } from '../../models'; // Assume Sequelize instance
-import { Tenant, Property, MarketplaceMatch } from '../../models';
+import type { Express } from 'express';
+import { sequelize } from '../models'; // Sequelize connection declaration
+import Tenant from '../models/Tenant';
+import Property from '../models/Property';
+import MarketplaceMatch from '../models/MarketplaceMatch';
+
+// The Express entry point lives in the backend workspace; the dashboard keeps
+// no copy of it, so it is declared here for the harness that provides it.
+declare const app: Express;
 
 describe('Marketplace API Integration (AC8)', () => {
   beforeAll(async () => {
@@ -50,9 +56,10 @@ describe('Marketplace API Integration (AC8)', () => {
     // Verify DB insert
     const match = await MarketplaceMatch.findOne({ where: { tenantId: 'test-tenant' } });
     expect(match).toBeTruthy();
-    expect(match.tenantId).toBe('test-tenant');
-    expect(match.propertyId).toBe('test-prop');
-    expect(match.status).toBe('generated');
+    if (!match) throw new Error('Expected a marketplace match to be created');
+    expect(match.get('tenantId')).toBe('test-tenant');
+    expect(match.get('propertyId')).toBe('test-prop');
+    expect(match.get('status')).toBe('generated');
   });
 
   test('error handling in integration flow', async () => {

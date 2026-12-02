@@ -349,7 +349,7 @@ export const RiskTrendChart: React.FC<RiskTrendChartProps> = ({
 
         <Box sx={{ width: '100%', height: 400 }}>
           <ResponsiveContainer>
-            {chartType === 'line' && (
+            {chartType === 'line' ? (
               <LineChart data={trendData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis
@@ -384,9 +384,7 @@ export const RiskTrendChart: React.FC<RiskTrendChartProps> = ({
                   dot={{ r: 3 }}
                 />
               </LineChart>
-            )}
-
-            {chartType === 'area' && (
+            ) : chartType === 'area' ? (
               <AreaChart data={trendData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis
@@ -424,9 +422,7 @@ export const RiskTrendChart: React.FC<RiskTrendChartProps> = ({
                   name="Avg Tenant Risk"
                 />
               </AreaChart>
-            )}
-
-            {chartType === 'bar' && (
+            ) : (
               <BarChart data={trendData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis

@@ -1,8 +1,25 @@
-import { Tensor, tensor, tidy } from '@tensorflow/tfjs-node';
-import tenantService from './tenantService';
+import { tensor, tidy } from '@tensorflow/tfjs-node';
 import propertyService from './propertyService';
-import { MarketplaceMatch } from '../models/MarketplaceMatch';
+import type { PropertyServiceRecord } from './propertyService';
+import MarketplaceMatch from '../models/MarketplaceMatch';
 import logger from '../utils/logger';
+
+interface MarketplaceMatchRecord {
+  tenantId: string;
+  propertyId: string;
+  matchScore: number;
+  confidence: number;
+  recommendationReason: string;
+  status: string;
+}
+
+// `tenantService` is still a CommonJS module (`module.exports = ...`), so it is
+// pulled in with `require` to get the export shape TypeScript cannot infer.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const tenantService = require('./tenantService') as {
+  getTenant(tenantId: string): Promise<any>;
+  updateTenant(tenantId: string, updates: Record<string, unknown>): Promise<any>;
+};
 
 // Tenant scoring function
 export const scoreTenant = async (tenantId: string) => {
@@ -49,9 +66,15 @@ export const generateMatches = async (tenantId: string, propertyIds?: string[]) 
   }
 
   const tenantScore = await scoreTenant(tenantId);
-  const properties = propertyIds ? await Promise.all(propertyIds.map(id => propertyService.getProperty(id))) : await propertyService.getProperties(1, 10);
+  const resolvedProperties = propertyIds
+    ? await Promise.all(propertyIds.map(id => propertyService.getProperty(id)))
+    : await propertyService.getProperties(1, 10);
+  // `getProperty` may return null for a missing id; those cannot be matched.
+  const properties = resolvedProperties.filter(
+    (property): property is PropertyServiceRecord => property !== null
+  );
 
-  const matches = await Promise.all(properties.map(async (property) => {
+  const matches: MarketplaceMatchRecord[] = await Promise.all(properties.map(async (property) => {
     const propertyScore = await scoreProperty(property.id, tenant.preferences || {});
     // Simple cosine similarity for preferences (mock vectors)
     const preferenceVector = tenant.preferences ? tensor([tenant.preferences.location, tenant.preferences.price, tenant.preferences.amenities?.length || 0]) : tensor([0, 0, 0]);
@@ -59,17 +82,19 @@ export const generateMatches = async (tenantId: string, propertyIds?: string[]) 
     const similarity = tidy(() => preferenceVector.dot(propertyVector).div(preferenceVector.square().sum().sqrt().mul(propertyVector.square().sum().sqrt()))).dataSync()[0];
 
     const matchScore = (tenantScore.overallScore * 0.5 + propertyScore.overallScore * 0.3 + similarity * 0.2).toFixed(2);
-    const confidence = Math.min(tenantScore.confidence * 0.8 + propertyScore.overallScore * 0.9, 1) * 100; // Mock
+    const confidence = Math.min(tenantScore.overallScore * 0.8 + propertyScore.overallScore * 0.9, 1) * 100; // Mock
 
-    // Create match record
-    const match = await MarketplaceMatch.create({
+    const matchRecord: MarketplaceMatchRecord = {
       tenantId,
       propertyId: property.id,
       matchScore: parseFloat(matchScore),
       confidence,
       recommendationReason: `High fit based on financial (${tenantScore.financialScore.toFixed(2)}), location (${propertyScore.locationScore.toFixed(2)}), and similarity (${similarity.toFixed(2)}). Screening status: ${screeningStatus.status}.`,
-      status: 'generated'
-    });
+      status: 'generated',
+    };
+
+    // Create match record
+    await MarketplaceMatch.create({ ...matchRecord });
 
     // Audit log
     logger.info('Match generated', {
@@ -77,14 +102,14 @@ export const generateMatches = async (tenantId: string, propertyIds?: string[]) 
       propertyId: property.id,
       matchScore: parseFloat(matchScore),
       confidence,
-      reason: match.recommendationReason
+      reason: matchRecord.recommendationReason
     });
 
-    return match;
+    return matchRecord;
   }));
 
   // Sort by score
-  return matches.sort((a, b) => parseFloat(b.matchScore) - parseFloat(a.matchScore));
+  return matches.sort((a, b) => b.matchScore - a.matchScore);
 };
 
 // A/B testing hook

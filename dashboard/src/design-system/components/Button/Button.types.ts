@@ -3,10 +3,24 @@
 
 import { ButtonHTMLAttributes, ReactNode } from 'react';
 
+// Register the design-system variants with MUI's Button so the styled()
+// component (which wraps MuiButton) keeps a usable props type instead of
+// collapsing to `never` on the conflicting `variant` property.
+declare module '@mui/material/Button' {
+  interface ButtonPropsVariantOverrides {
+    primary: true;
+    secondary: true;
+    outline: true;
+    ghost: true;
+    danger: true;
+    success: true;
+  }
+}
+
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'success';
 export type ButtonSize = 'small' | 'medium' | 'large';
 
-export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'size'> {
+export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'size' | 'color'> {
   /**
    * Button variant that determines the visual style
    * @default 'primary'

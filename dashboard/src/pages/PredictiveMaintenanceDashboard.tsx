@@ -5,10 +5,32 @@ import AlertTemplatesEditor from '../components/epic23/AlertTemplatesEditor';
 import { predictiveMaintenanceService } from '../services/predictiveMaintenanceService';
 import MaintenanceAlerts from '../components/MaintenanceAlerts';
 
+// Dashboard-template endpoints, called inline exactly like the other epic23
+// template components do (there is no shared TemplateService module).
+const TemplateService = {
+  saveTemplate: async (
+    userId: string,
+    templateName: string,
+    layout: unknown,
+    role: string
+  ): Promise<{ id: string }> => {
+    const response = await fetch('/api/templates/save', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ userId, templateName, layout, role }),
+    });
+    if (!response.ok) throw new Error('Failed to save template');
+    return response.json();
+  },
+};
+
 const PredictiveMaintenanceDashboard: React.FC = () => {
   const [selectedPrediction, setSelectedPrediction] = useState<string | null>(null);
   const [openEditor, setOpenEditor] = useState(false);
-  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [templateId, setTemplateId] = useState<string | undefined>(undefined);
   const userId = 'user123'; // Stub; use auth context in production
   const role = 'manager'; // Stub
   const availableComponents = ['MaintenanceAlerts', 'Timeline', 'CostProjections', 'MaintenanceHistory'];
@@ -33,7 +55,7 @@ const PredictiveMaintenanceDashboard: React.FC = () => {
 
   const handleCloseEditor = () => setOpenEditor(false);
 
-  const handleSaveTemplate = async (template) => {
+  const handleSaveTemplate = async (template: { layout: unknown }) => {
     // Save and set ID
     try {
       const saved = await TemplateService.saveTemplate(userId, 'Custom Dashboard', template.layout, role);

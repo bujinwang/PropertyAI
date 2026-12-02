@@ -94,9 +94,9 @@ const VendorBiddingPlatformScreen: React.FC = () => {
  const loadData = async () => {
   try {
    const [rfqsData, bidsData, vendorsData] = await Promise.all([
-    apiService.get('/vendor-bidding/rfqs'),
-    apiService.get('/vendor-bidding/bids'),
-    apiService.get('/vendor-bidding/vendors'),
+    apiService.get<RFQ[]>('/vendor-bidding/rfqs'),
+    apiService.get<Bid[]>('/vendor-bidding/bids'),
+    apiService.get<Vendor[]>('/vendor-bidding/vendors'),
    ]);
    setRfqs(rfqsData.data || []);
    setBids(bidsData.data || []);

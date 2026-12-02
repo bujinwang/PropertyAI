@@ -162,7 +162,7 @@ const PredictiveMaintenanceAlerts: React.FC<PredictiveMaintenanceAlertsProps> = 
             const timeline = getTimelineIndicator(alert.estimatedDate);
             
             return (
-              <Grid size={12} key={alert.id}>
+              <Grid item xs={12} key={alert.id}>
                 <AIGeneratedContent
                   confidence={alert.confidence * 100}
                   explanation={`This prediction is based on historical maintenance patterns, system performance data, and current usage trends for ${alert.category} systems.`}

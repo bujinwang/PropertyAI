@@ -7,23 +7,37 @@ import {
   RatingAnalyticsResponse
 } from '../types/enhancedTenantRating';
 
+/**
+ * `apiService` resolves with `{ data }` on success and `{ error }` on failure.
+ * Narrow the envelope so callers can rely on the declared response type.
+ */
+const requireData = <T>(response: { data?: T; error?: any }, failureMessage: string): T => {
+  if (response.error) {
+    throw new Error(response.error.message || failureMessage);
+  }
+  if (response.data === undefined) {
+    throw new Error(failureMessage);
+  }
+  return response.data;
+};
+
 // Tenant search endpoint
 export const searchTenants = async (query: string): Promise<TenantSearchResponse> => {
   const response = await apiService.get<TenantSearchResponse>('/tenants/search', { q: query });
-  return response.data;
+  return requireData(response, 'Failed to search tenants');
 };
 
 // Enhanced tenant ratings endpoints
 export const getEnhancedTenantRatings = async (tenantId: string): Promise<EnhancedTenantRating[]> => {
   const response = await apiService.get<EnhancedTenantRating[]>(`/tenant-ratings/${tenantId}`);
-  return response.data;
+  return requireData(response, 'Failed to fetch tenant ratings');
 };
 
 export const createEnhancedTenantRating = async (
   ratingData: CreateEnhancedRatingRequest
 ): Promise<EnhancedTenantRating> => {
   const response = await apiService.post<EnhancedTenantRating>('/tenant-ratings', ratingData);
-  return response.data;
+  return requireData(response, 'Failed to create tenant rating');
 };
 
 export const updateEnhancedTenantRating = async (
@@ -31,7 +45,7 @@ export const updateEnhancedTenantRating = async (
   ratingData: UpdateEnhancedRatingRequest
 ): Promise<EnhancedTenantRating> => {
   const response = await apiService.put<EnhancedTenantRating>(`/tenant-ratings/${id}`, ratingData);
-  return response.data;
+  return requireData(response, 'Failed to update tenant rating');
 };
 
 export const deleteEnhancedTenantRating = async (id: string): Promise<void> => {
@@ -41,7 +55,7 @@ export const deleteEnhancedTenantRating = async (id: string): Promise<void> => {
 // Rating analytics endpoint
 export const getTenantRatingAnalytics = async (tenantId: string): Promise<RatingAnalyticsResponse> => {
   const response = await apiService.get<RatingAnalyticsResponse>(`/tenant-ratings/${tenantId}/analytics`);
-  return response.data;
+  return requireData(response, 'Failed to fetch tenant rating analytics');
 };
 
 // Utility function to calculate overall rating from categories

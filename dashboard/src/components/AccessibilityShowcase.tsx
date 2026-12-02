@@ -28,7 +28,7 @@ const AccessibilityShowcase: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   
   // Disclosure example
-  const disclosure = useDisclosure();
+  const disclosure = useDisclosure<HTMLButtonElement, HTMLDivElement>();
   
   // Form validation
   const validateForm = () => {

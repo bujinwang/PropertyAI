@@ -26,7 +26,8 @@ import AddCircleIcon from '@mui/icons-material/AddCircle';
 import DeleteIcon from '@mui/icons-material/Delete';
 import SaveIcon from '@mui/icons-material/Save';
 import CancelIcon from '@mui/icons-material/Cancel';
-import { reportingService, ReportTemplate } from '../services/reportingService';
+import { reportingService } from '../services/reportingService';
+import type { ReportTemplate } from '../types/reporting';
 
 interface SectionConfig {
   type: 'summary' | 'chart' | 'table' | 'insight';

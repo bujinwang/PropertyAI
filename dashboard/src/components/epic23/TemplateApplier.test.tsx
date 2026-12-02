@@ -1,15 +1,10 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import TemplateApplier from './TemplateApplier';
-import TemplateService from '../../../src/services/epic23/TemplateService'; // Mock
 
-// Mock TemplateService
-jest.mock('../../../src/services/epic23/TemplateService', () => ({
-  getTemplates: jest.fn(),
-  applyTemplate: jest.fn((layout, available) => layout.filter(l => available.includes(l.type))),
-}));
-
-const mockGetTemplates = TemplateService.getTemplates as jest.Mock;
+// The component fetches templates through the API; this suite drives the
+// template-loading expectations through a local mock.
+const mockGetTemplates = jest.fn();
 const availableComponents = ['MaintenanceAlerts', 'Chart'];
 
 describe('TemplateApplier', () => {

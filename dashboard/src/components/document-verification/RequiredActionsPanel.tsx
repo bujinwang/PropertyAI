@@ -35,10 +35,13 @@ import { updateRequiredAction } from '../../services/documentVerificationService
 
 interface RequiredActionsPanelProps {
   actions: RequiredAction[];
+  /** Tenant the actions belong to; required by the update endpoint. */
+  tenantId?: string;
   onActionUpdate?: (actionId: string, completed: boolean) => void;
 }
 
 const RequiredActionsPanel: React.FC<RequiredActionsPanelProps> = ({
+  tenantId,
   actions,
   onActionUpdate
 }) => {
@@ -99,7 +102,7 @@ const RequiredActionsPanel: React.FC<RequiredActionsPanelProps> = ({
     setUpdatingActions(prev => new Set(prev).add(actionId));
     
     try {
-      await updateRequiredAction(actionId, completed);
+      await updateRequiredAction(tenantId ?? '', actionId, completed);
       onActionUpdate?.(actionId, completed);
     } catch (error) {
       console.error('Failed to update action:', error);

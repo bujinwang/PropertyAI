@@ -179,7 +179,7 @@ const OptionText = styled(Box)(({ theme }) => ({
 const OptionDescription = styled(Typography)(({ theme }) => ({
   fontSize: tokens.typography.body.small.fontSize,
   color: 'var(--color-text-secondary)',
-  marginTop: tokens.spacing.xs / 2,
+  marginTop: `calc(${tokens.spacing.xs} / 2)`,
 }));
 
 const ChipContainer = styled(Box)(({ theme }) => ({

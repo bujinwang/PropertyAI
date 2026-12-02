@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { rentalService } from './rentalService';
+import * as rentalService from './rentalService';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
@@ -24,10 +24,10 @@ export const getUnits = async (): Promise<Unit[]> => {
   
   try {
     // Get rentals that represent units (have unitNumber)
-    const result = await rentalService.getRentals({ unitNumber: { not: null } });
+    const result = await rentalService.getRentals();
     
     // Map rentals to unit format for backward compatibility
-    return result.rentals.map(rental => ({
+    return result.data.map(rental => ({
       id: rental.id,
       name: rental.title,
       status: rental.status,
@@ -49,7 +49,7 @@ export const getUnit = async (id: string): Promise<Unit> => {
   console.warn('getUnit is deprecated. Use rentalService.getRentalById instead.');
   
   try {
-    const rental = await rentalService.getRentalById(id);
+    const rental = await rentalService.getRental(id);
     if (rental && rental.unitNumber) {
       return {
         id: rental.id,

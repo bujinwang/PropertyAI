@@ -3,6 +3,23 @@ import { apiService } from './apiService';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
+/**
+ * `apiService` resolves with `{ data }` on success and `{ error }` on failure.
+ * Narrow the envelope so callers can rely on the declared response types.
+ */
+const requireData = <T>(
+  response: { data?: T; error?: any },
+  failureMessage: string
+): T => {
+  if (response.error) {
+    throw new Error(response.error.message || failureMessage);
+  }
+  if (response.data === undefined) {
+    throw new Error(failureMessage);
+  }
+  return response.data;
+};
+
 export interface Rental {
   id: string;
   title: string;
@@ -128,16 +145,13 @@ export interface RentalResponse {
 
 // Public endpoints (no authentication required)
 export const getPublicRentals = async (): Promise<RentalResponse> => {
-  const response = await apiService.get(`/rentals/public`);
-  if (response.error) {
-    throw new Error(response.error.message || 'Failed to fetch public rentals');
-  }
-  return response.data;
+  const response = await apiService.get<RentalResponse>(`/rentals/public`);
+  return requireData(response, 'Failed to fetch public rentals');
 };
 
 export const getPublicRental = async (id: string): Promise<Rental> => {
-  const response = await apiService.get(`/rentals/public/${id}`);
-  return response.data.data;
+  const response = await apiService.get<{ data: Rental }>(`/rentals/public/${id}`);
+  return requireData(response, 'Failed to fetch rental').data;
 };
 
 // Protected endpoints (authentication required)
@@ -152,26 +166,23 @@ export const getRentals = async (filters?: RentalFilterParams): Promise<RentalRe
     });
   }
   
-  const response = await apiService.get(`/rentals?${params.toString()}`);
-  if (response.error) {
-    throw new Error(response.error.message || 'Failed to fetch rentals');
-  }
-  return response.data;
+  const response = await apiService.get<RentalResponse>(`/rentals?${params.toString()}`);
+  return requireData(response, 'Failed to fetch rentals');
 };
 
 export const getRental = async (id: string): Promise<Rental> => {
-  const response = await apiService.get(`/rentals/${id}`);
-  return response.data.data;
+  const response = await apiService.get<{ data: Rental }>(`/rentals/${id}`);
+  return requireData(response, 'Failed to fetch rental').data;
 };
 
 export const createRental = async (rental: CreateRentalDto): Promise<Rental> => {
-  const response = await apiService.post(`/rentals`, rental);
-  return response.data.data;
+  const response = await apiService.post<{ data: Rental }>(`/rentals`, rental);
+  return requireData(response, 'Failed to create rental').data;
 };
 
 export const updateRental = async (id: string, rental: Partial<CreateRentalDto>): Promise<Rental> => {
-  const response = await apiService.put(`/rentals/${id}`, rental);
-  return response.data.data;
+  const response = await apiService.put<{ data: Rental }>(`/rentals/${id}`, rental);
+  return requireData(response, 'Failed to update rental').data;
 };
 
 export const deleteRental = async (id: string): Promise<void> => {
@@ -183,33 +194,33 @@ export const setRentalAvailability = async (
   isAvailable: boolean, 
   availableDate?: string
 ): Promise<Rental> => {
-  const response = await apiService.put(`/rentals/${id}/availability`, {
+  const response = await apiService.put<{ data: Rental }>(`/rentals/${id}/availability`, {
     isAvailable,
     availableDate
   });
-  return response.data.data;
+  return requireData(response, 'Failed to update rental availability').data;
 };
 
 export const setRentalStatus = async (id: string, status: string): Promise<Rental> => {
-  const response = await apiService.put(`/rentals/${id}/status`, { status });
-  return response.data.data;
+  const response = await apiService.put<{ data: Rental }>(`/rentals/${id}/status`, { status });
+  return requireData(response, 'Failed to update rental status').data;
 };
 
 export const setRentalActiveStatus = async (id: string, isActive: boolean): Promise<Rental> => {
-  const response = await apiService.put(`/rentals/${id}/active`, { isActive });
-  return response.data.data;
+  const response = await apiService.put<{ data: Rental }>(`/rentals/${id}/active`, { isActive });
+  return requireData(response, 'Failed to update rental active status').data;
 };
 
 export const getRentalsByManager = async (managerId: string, includeInactive?: boolean): Promise<Rental[]> => {
   const params = includeInactive ? '?includeInactive=true' : '';
-  const response = await apiService.get(`/rentals/manager/${managerId}${params}`);
-  return response.data.data;
+  const response = await apiService.get<{ data: Rental[] }>(`/rentals/manager/${managerId}${params}`);
+  return requireData(response, 'Failed to fetch manager rentals').data;
 };
 
 export const getRentalsByOwner = async (ownerId: string, includeInactive?: boolean): Promise<Rental[]> => {
   const params = includeInactive ? '?includeInactive=true' : '';
-  const response = await apiService.get(`/rentals/owner/${ownerId}${params}`);
-  return response.data.data;
+  const response = await apiService.get<{ data: Rental[] }>(`/rentals/owner/${ownerId}${params}`);
+  return requireData(response, 'Failed to fetch owner rentals').data;
 };
 
 export const getRentalStats = async (managerId?: string, ownerId?: string): Promise<any> => {
@@ -217,6 +228,6 @@ export const getRentalStats = async (managerId?: string, ownerId?: string): Prom
   if (managerId) params.append('managerId', managerId);
   if (ownerId) params.append('ownerId', ownerId);
   
-  const response = await apiService.get(`/rentals/analytics/summary?${params.toString()}`);
-  return response.data.data;
+  const response = await apiService.get<{ data: any }>(`/rentals/analytics/summary?${params.toString()}`);
+  return requireData(response, 'Failed to fetch rental stats').data;
 };

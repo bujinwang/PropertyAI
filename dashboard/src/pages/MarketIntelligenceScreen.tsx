@@ -26,6 +26,9 @@ import type {
 } from '../types/market-intelligence';
 import type { AIFeedback } from '../types/ai';
 
+/** Union of every payload fetched by this screen (batchRequests is single-typed). */
+type MarketPayload = AISummary | CompetitorData[] | MarketOpportunity[] | MarketTrend[] | DemandForecast[];
+
 const MarketIntelligenceScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,16 +56,16 @@ const MarketIntelligenceScreen: React.FC = () => {
         () => marketIntelligenceService.fetchDemandForecasts(),
       ];
 
-      const results = await apiService.batchRequests(requests);
+      const results = await apiService.batchRequests<MarketPayload>(requests);
       
       // Handle results with proper error checking
       const [summaryResult, competitorResult, opportunityResult, trendsResult, forecastsResult] = results;
       
-      setMarketSummary(summaryResult.data || null);
-      setCompetitors(competitorResult.data || []);
-      setOpportunities(opportunityResult.data || []);
-      setMarketTrends(trendsResult.data || []);
-      setDemandForecasts(forecastsResult.data || []);
+      setMarketSummary((summaryResult.data as AISummary | undefined) || null);
+      setCompetitors((competitorResult.data as CompetitorData[] | undefined) || []);
+      setOpportunities((opportunityResult.data as MarketOpportunity[] | undefined) || []);
+      setMarketTrends((trendsResult.data as MarketTrend[] | undefined) || []);
+      setDemandForecasts((forecastsResult.data as DemandForecast[] | undefined) || []);
   
       // Check for errors and show warnings
       const errors = results.filter(result => result.error);

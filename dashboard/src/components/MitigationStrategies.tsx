@@ -144,7 +144,7 @@ export const MitigationStrategies: React.FC<MitigationStrategiesProps> = ({
   // Handle action completion
   const handleActionComplete = (strategyIndex: number, actionIndex: number) => {
     const actionKey = `${strategyIndex}-${actionIndex}`;
-    setCompletedActions(prev => new Set([...prev, actionKey]));
+    setCompletedActions(prev => new Set(Array.from(prev).concat(actionKey)));
 
     // Simulate progress update
     setActionProgress(prev => ({
@@ -170,12 +170,12 @@ export const MitigationStrategies: React.FC<MitigationStrategiesProps> = ({
   // Calculate strategy completion percentage
   const getStrategyCompletion = (strategy: MitigationStrategy, strategyIndex: number) => {
     const totalActions = strategy.actions.length;
-    const completedActions = strategy.actions.filter((_, actionIndex) => {
+    const completedCount = strategy.actions.filter((_, actionIndex) => {
       const actionKey = `${strategyIndex}-${actionIndex}`;
       return completedActions.has(actionKey);
     }).length;
 
-    return totalActions > 0 ? (completedActions / totalActions) * 100 : 0;
+    return totalActions > 0 ? (completedCount / totalActions) * 100 : 0;
   };
 
   // Sort strategies by priority

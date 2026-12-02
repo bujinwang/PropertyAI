@@ -35,7 +35,7 @@ import {
   NotificationsOff,
   Settings,
   Delete,
-  MarkAsRead,
+  MarkEmailRead,
   Snooze,
   PriorityHigh,
 } from '@mui/icons-material';
@@ -101,7 +101,7 @@ const AutomatedAlertsSystem: React.FC = () => {
   const loadAlerts = async () => {
     try {
       setLoading(true);
-      const response = await apiService.get('/ai/alerts');
+      const response = await apiService.get<{ data: Alert[] }>('/ai/alerts');
       if (response.data && response.data.data) {
         setAlerts(response.data.data);
       }
@@ -115,7 +115,7 @@ const AutomatedAlertsSystem: React.FC = () => {
 
   const loadSettings = async () => {
     try {
-      const response = await apiService.get('/ai/alerts/settings');
+      const response = await apiService.get<AlertSettings>('/ai/alerts/settings');
       if (response.data) {
         setSettings(response.data);
       }
@@ -348,7 +348,7 @@ const AutomatedAlertsSystem: React.FC = () => {
                             onClick={() => handleAlertAction(alert.id, 'mark_read')}
                             color="primary"
                           >
-                            <MarkAsRead />
+                            <MarkEmailRead />
                           </IconButton>
                         )}
                         <IconButton

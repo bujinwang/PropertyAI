@@ -112,7 +112,7 @@ const FeedbackDashboard: React.FC<FeedbackDashboardProps> = ({ className = '' })
     // Calculate response rate (acknowledged + addressed + closed)
     const respondedCount = stats.statistics.statusBreakdown.reduce((sum, status) => {
       if (['acknowledged', 'in_review', 'addressed', 'closed'].includes(status.status)) {
-        return sum + parseInt(status.count);
+        return sum + parseInt(String(status.count));
       }
       return sum;
     }, 0);
@@ -122,11 +122,11 @@ const FeedbackDashboard: React.FC<FeedbackDashboardProps> = ({ className = '' })
     // Calculate top issues from categories
     const topIssues = stats.statistics.categoryBreakdown
       .filter(item => item.rating <= 3) // Focus on low-rated feedback
-      .sort((a, b) => parseInt(b.count) - parseInt(a.count))
+      .sort((a, b) => parseInt(String(b.count)) - parseInt(String(a.count)))
       .slice(0, 5)
       .map(item => ({
         title: item.category,
-        count: parseInt(item.count),
+        count: parseInt(String(item.count)),
         severity: item.rating <= 2 ? 'high' : 'medium' as 'low' | 'medium' | 'high'
       }));
 

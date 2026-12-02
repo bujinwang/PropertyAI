@@ -150,7 +150,13 @@ class AnalyticsService {
     const originalFetch = window.fetch;
     window.fetch = async (...args) => {
       const startTime = performance.now();
-      const url = typeof args[0] === 'string' ? args[0] : args[0].url;
+      const requestInput = args[0];
+      const url =
+        typeof requestInput === 'string'
+          ? requestInput
+          : requestInput instanceof URL
+            ? requestInput.href
+            : requestInput.url;
       
       try {
         const response = await originalFetch(...args);

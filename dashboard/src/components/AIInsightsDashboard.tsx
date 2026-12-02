@@ -67,6 +67,11 @@ interface Action {
   dueDate?: string;
 }
 
+interface InsightsListResponse {
+  status: string;
+  data: Insight[];
+}
+
 interface DashboardSummary {
   totalInsights: number;
   criticalCount: number;
@@ -95,7 +100,10 @@ const AIInsightsDashboard: React.FC = () => {
   const loadInsights = async () => {
     try {
       setLoading(true);
-      const response = await apiService.get('/ai/insights');
+      const response = await apiService.get<InsightsListResponse>('/ai/insights');
+      if (!response.data) {
+        throw new Error('Failed to load insights');
+      }
       if (response.data.status === 'success') {
         setInsights(response.data.data);
       }
@@ -109,7 +117,7 @@ const AIInsightsDashboard: React.FC = () => {
 
   const loadSummary = async () => {
     try {
-      const response = await apiService.get('/ai/insights/summary');
+      const response = await apiService.get<DashboardSummary>('/ai/insights/summary');
       if (response.data) {
         setSummary(response.data);
       }
@@ -273,7 +281,6 @@ const AIInsightsDashboard: React.FC = () => {
               {insights.map((insight, index) => (
                 <React.Fragment key={insight.id}>
                   <ListItem
-                    button
                     onClick={() => handleInsightClick(insight)}
                     sx={{
                       borderRadius: 1,

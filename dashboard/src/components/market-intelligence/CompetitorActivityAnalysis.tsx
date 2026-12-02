@@ -115,13 +115,9 @@ const CompetitorActivityAnalysis: React.FC<CompetitorActivityAnalysisProps> = ({
   return `$${(range[0] || 0).toLocaleString()} - $${(range[1] || 0).toLocaleString()}`;
  };
 
- const handleFeedback = (type: 'positive' | 'negative', comment?: string) => {
+ const handleFeedback = (feedback: AIFeedback) => {
   if (onFeedback) {
-   onFeedback({
-    type,
-    comment,
-    timestamp: new Date(),
-   });
+   onFeedback(feedback);
   }
  };
 
@@ -153,7 +149,7 @@ const CompetitorActivityAnalysis: React.FC<CompetitorActivityAnalysisProps> = ({
     <CardContent>
      <Grid container spacing={3}>
       {competitors.map((competitor) => (
-       <Grid size={6} key={competitor.id}>
+       <Grid xs={6} key={competitor.id}>
         <Card
          variant="outlined"
          sx={{
@@ -309,7 +305,7 @@ const CompetitorActivityAnalysis: React.FC<CompetitorActivityAnalysisProps> = ({
       <DialogContent>
        {/* Detailed Metrics */}
        <Grid container spacing={3} mb={3}>
-        <Grid size={3}>
+        <Grid xs={3}>
          <Box textAlign="center">
           <Typography variant="h5" color="primary">
            {selectedCompetitor.occupancyRate}%
@@ -319,7 +315,7 @@ const CompetitorActivityAnalysis: React.FC<CompetitorActivityAnalysisProps> = ({
           </Typography>
          </Box>
         </Grid>
-        <Grid size={3}>
+        <Grid xs={3}>
          <Box textAlign="center">
           <Typography variant="h5" color="primary">
            {selectedCompetitor.units}
@@ -329,7 +325,7 @@ const CompetitorActivityAnalysis: React.FC<CompetitorActivityAnalysisProps> = ({
           </Typography>
          </Box>
         </Grid>
-        <Grid size={3}>
+        <Grid xs={3}>
          <Box textAlign="center">
           <Typography variant="h5" color="primary">
            {selectedCompetitor.marketShare}%
@@ -339,7 +335,7 @@ const CompetitorActivityAnalysis: React.FC<CompetitorActivityAnalysisProps> = ({
           </Typography>
          </Box>
         </Grid>
-        <Grid size={3}>
+        <Grid xs={3}>
          <Box textAlign="center">
           <Typography variant="h5" color="primary">
            {formatRentRange(selectedCompetitor.rentRange)}

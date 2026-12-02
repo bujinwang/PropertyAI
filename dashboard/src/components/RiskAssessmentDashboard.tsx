@@ -18,6 +18,7 @@ import {
   DialogActions,
   List,
   ListItem,
+  ListItemButton,
   ListItemText,
   ListItemIcon,
   Divider,
@@ -436,7 +437,7 @@ const RiskAssessmentDashboard: React.FC<RiskAssessmentDashboardProps> = ({ onRef
             Choose the type of risk assessment to perform:
           </Typography>
           <List>
-            <ListItem button onClick={() => triggerAssessment('portfolio')}>
+            <ListItemButton onClick={() => triggerAssessment('portfolio')}>
               <ListItemIcon>
                 <AssessmentIcon />
               </ListItemIcon>
@@ -444,9 +445,9 @@ const RiskAssessmentDashboard: React.FC<RiskAssessmentDashboardProps> = ({ onRef
                 primary="Portfolio Assessment"
                 secondary="Comprehensive assessment of all properties and tenants"
               />
-            </ListItem>
+            </ListItemButton>
             <Divider />
-            <ListItem button onClick={() => triggerAssessment('property')}>
+            <ListItemButton onClick={() => triggerAssessment('property')}>
               <ListItemIcon>
                 <ShieldIcon />
               </ListItemIcon>
@@ -454,9 +455,9 @@ const RiskAssessmentDashboard: React.FC<RiskAssessmentDashboardProps> = ({ onRef
                 primary="Property Assessment"
                 secondary="Assess individual property risks"
               />
-            </ListItem>
+            </ListItemButton>
             <Divider />
-            <ListItem button onClick={() => triggerAssessment('tenant')}>
+            <ListItemButton onClick={() => triggerAssessment('tenant')}>
               <ListItemIcon>
                 <WarningIcon />
               </ListItemIcon>
@@ -464,7 +465,7 @@ const RiskAssessmentDashboard: React.FC<RiskAssessmentDashboardProps> = ({ onRef
                 primary="Tenant Assessment"
                 secondary="Assess individual tenant risks"
               />
-            </ListItem>
+            </ListItemButton>
           </List>
         </DialogContent>
         <DialogActions>

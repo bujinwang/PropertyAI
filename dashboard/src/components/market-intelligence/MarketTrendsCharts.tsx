@@ -360,7 +360,7 @@ const MarketTrendsCharts: React.FC<MarketTrendsChartsProps> = ({
 
           {/* Demand/Supply Chart */}
           {(trendsByCategory.demand || trendsByCategory.supply) && (
-            <Grid xs={12}>
+            <Grid size={{ xs: 12 }}>
               <Card variant="outlined">
                 <CardHeader
                   title="Supply & Demand Analysis"

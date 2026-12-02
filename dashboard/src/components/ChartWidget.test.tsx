@@ -67,7 +67,7 @@ describe('ChartWidget', () => {
   });
 
   test('renders bar chart when type is bar-chart', () => {
-    const barWidget = { ...mockWidget, type: 'bar-chart' };
+    const barWidget: WidgetConfig = { ...mockWidget, type: 'bar-chart' };
     renderWithTheme(
       <ChartWidget
         widget={barWidget}
@@ -82,7 +82,7 @@ describe('ChartWidget', () => {
   });
 
   test('renders pie chart when type is pie-chart', () => {
-    const pieWidget = { ...mockWidget, type: 'pie-chart' };
+    const pieWidget: WidgetConfig = { ...mockWidget, type: 'pie-chart' };
     renderWithTheme(
       <ChartWidget
         widget={pieWidget}
@@ -97,7 +97,7 @@ describe('ChartWidget', () => {
   });
 
   test('renders heat map when type is heat-map', () => {
-    const heatWidget = { ...mockWidget, type: 'heat-map' };
+    const heatWidget: WidgetConfig = { ...mockWidget, type: 'heat-map' };
     renderWithTheme(
       <ChartWidget
         widget={heatWidget}

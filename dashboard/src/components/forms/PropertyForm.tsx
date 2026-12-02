@@ -15,8 +15,10 @@ import {
   FORM_CONFIGS,
   PROPERTY_FORM_CONSTANTS,
   VALIDATION_FUNCTIONS,
+  VALIDATION_PATTERNS,
   createSelectOptions,
 } from '../../design-system/forms';
+import type { SubmitHandler } from '../../design-system/forms';
 
 export interface PropertyFormData {
   // Basic Information
@@ -103,12 +105,14 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
-  const handleSubmit = async (data: PropertyFormData) => {
+  const handleSubmit: SubmitHandler = async (values) => {
     try {
       setSubmitError(null);
       setSubmitSuccess(false);
       
-      await onSubmit(data);
+      // The form provider supplies runtime form values; the field names/shape
+      // are defined by the TextField/Select children below (PropertyFormData).
+      await onSubmit(values as PropertyFormData);
       
       setSubmitSuccess(true);
       
@@ -169,7 +173,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             <Select
               name="propertyType"
               label="Property Type"
-              options={createSelectOptions(PROPERTY_FORM_CONSTANTS.PROPERTY_TYPES)}
+              options={createSelectOptions([...PROPERTY_FORM_CONSTANTS.PROPERTY_TYPES])}
               required
               validation={{
                 required: 'Please select a property type',
@@ -212,7 +216,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               validation={{
                 required: 'Please select a state',
               }}
-              sx={{ flex: 1 }}
             />
             
             <TextField
@@ -222,10 +225,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               required
               validation={{
                 required: 'ZIP code is required',
-                pattern: {
-                  value: /^[0-9]{5}(-[0-9]{4})?$/,
-                  message: 'Please enter a valid ZIP code',
-                },
+                pattern: VALIDATION_PATTERNS.ZIP_CODE,
               }}
               sx={{ flex: 1 }}
             />
@@ -244,9 +244,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               label="Purchase Price"
               type="number"
               placeholder="0"
-              validation={{
-                min: 0,
-              }}
               helpText="Original purchase price (optional)"
               InputProps={{
                 startAdornment: '$',
@@ -258,9 +255,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               label="Current Market Value"
               type="number"
               placeholder="0"
-              validation={{
-                min: 0,
-              }}
               helpText="Current estimated market value"
               InputProps={{
                 startAdornment: '$',
@@ -275,10 +269,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               required
               validation={{
                 required: 'Monthly rent is required',
-                min: {
-                  value: 1,
-                  message: 'Monthly rent must be greater than $0',
-                },
               }}
               helpText="Current monthly rental amount"
               InputProps={{
@@ -291,9 +281,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               label="Security Deposit"
               type="number"
               placeholder="0"
-              validation={{
-                min: 0,
-              }}
               helpText="Required security deposit amount"
               InputProps={{
                 startAdornment: '$',
@@ -317,8 +304,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               required
               validation={{
                 required: 'Number of bedrooms is required',
-                min: 0,
-                max: 20,
               }}
               inputProps={{ min: 0, max: 20 }}
             />
@@ -327,13 +312,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               name="bathrooms"
               label="Bathrooms"
               type="number"
-              step="0.5"
               placeholder="0"
               required
               validation={{
                 required: 'Number of bathrooms is required',
-                min: 0,
-                max: 20,
               }}
               inputProps={{ min: 0, max: 20, step: 0.5 }}
             />
@@ -343,9 +325,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               label="Square Footage"
               type="number"
               placeholder="0"
-              validation={{
-                min: 1,
-              }}
               helpText="Total living space in square feet"
             />
             
@@ -354,10 +333,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               label="Year Built"
               type="number"
               placeholder="e.g., 2020"
-              validation={{
-                min: 1800,
-                max: new Date().getFullYear() + 1,
-              }}
               inputProps={{ 
                 min: 1800, 
                 max: new Date().getFullYear() + 1 
@@ -391,7 +366,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               options={createSelectOptions(PET_POLICY_OPTIONS)}
               placeholder="Select pet policy"
               helpText="What pets are allowed?"
-              sx={{ flex: 2 }}
             />
             
             <TextField
@@ -399,10 +373,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               label="Parking Spaces"
               type="number"
               placeholder="0"
-              validation={{
-                min: 0,
-                max: 50,
-              }}
               helpText="Number of assigned parking spaces"
               inputProps={{ min: 0, max: 50 }}
               sx={{ flex: 1 }}

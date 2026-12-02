@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { rentalService } from '../services/rentalService';
+import { createRental, updateRental } from '../services/rentalService';
 
 /**
  * @deprecated This component is deprecated. Use RentalForm instead.
@@ -68,9 +68,9 @@ const UnitForm = () => {
       };
 
       if (id) {
-        await rentalService.updateRental(id, rentalData);
+        await updateRental(id, rentalData);
       } else {
-        await rentalService.createRental(rentalData);
+        await createRental(rentalData);
       }
 
       navigate('/units');

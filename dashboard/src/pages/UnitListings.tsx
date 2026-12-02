@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { rentalService } from '../services/rentalService';
+import { getRentals, RentalFilterParams } from '../services/rentalService';
 
 /**
  * @deprecated This component is deprecated. Use RentalListings instead.
@@ -20,11 +20,14 @@ const UnitListings = () => {
         setLoading(true);
         
         // Get rentals that represent units (have unitNumber)
-        const response = await rentalService.getRentals({ 
-          unitNumber: { not: null } 
-        });
-        
-        setUnits(response.rentals);
+        // `unitNumber` is not part of RentalFilterParams yet; keep the existing
+        // filter object (it is forwarded verbatim as query params).
+        const filters: RentalFilterParams & { unitNumber: { not: null } } = {
+          unitNumber: { not: null },
+        };
+        const response = await getRentals(filters);
+
+        setUnits(response.data);
       } catch (err: any) {
         setError(err.message || 'Failed to fetch units');
       } finally {

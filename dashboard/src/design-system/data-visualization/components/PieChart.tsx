@@ -27,7 +27,16 @@ import {
 } from '@mui/material';
 import { tokens } from '../../tokens';
 import { VisuallyHidden } from '../../accessibility';
+import { DEFAULT_COLORS } from '../types';
 import type { ChartProps, DataPoint } from '../types';
+
+interface PieChartDatum {
+  name: string;
+  value: number;
+  color: string | undefined;
+  metadata: Record<string, any> | undefined;
+  total?: number;
+}
 
 const ChartContainer = styled(Box)(({ theme }) => ({
   position: 'relative',
@@ -194,7 +203,7 @@ const CustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, value, name, 
       fontSize="12"
       fontWeight="medium"
     >
-      {label.split('\n').map((line, index) => (
+      {label.split('\n').map((line: string, index: number) => (
         <tspan key={index} x={x} dy={index === 0 ? 0 : '1.2em'}>
           {line}
         </tspan>
@@ -275,7 +284,7 @@ export const PieChart: React.FC<PieChartProps> = ({
   interactive = true,
   animated = true,
   responsive = true,
-  colorScheme = tokens.colors.chart.default,
+  colorScheme = [...DEFAULT_COLORS],
   onDataPointClick,
   className,
   'data-testid': dataTestId,
@@ -294,7 +303,7 @@ export const PieChart: React.FC<PieChartProps> = ({
     const series = data.series[0];
     if (!series) return [];
 
-    let transformedData = series.data.map((point, index) => ({
+    let transformedData: PieChartDatum[] = series.data.map((point, index) => ({
       name: String(point.x || point.label || `Item ${index + 1}`),
       value: point.y,
       color: point.color || colorScheme[index % colorScheme.length],

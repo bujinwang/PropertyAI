@@ -59,6 +59,36 @@ interface ReportSchedulerProps {
   templates: ReportTemplate[];
 }
 
+type ScheduleFrequency = 'daily' | 'weekly' | 'monthly' | 'quarterly';
+
+interface ScheduleFormSchedule {
+  frequency: ScheduleFrequency;
+  time: Date;
+  dayOfWeek: number;
+  dayOfMonth: number;
+  timezone: string;
+}
+
+interface ScheduleFormState {
+  templateId: string;
+  parameters: ReportParameters;
+  schedule: ScheduleFormSchedule;
+  recipients: string[];
+  isActive: boolean;
+}
+
+/** Parse an "HH:MM" schedule time into a `Date` for the TimePicker. */
+const parseScheduleTime = (time: string): Date => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const date = new Date();
+  date.setHours(Number.isFinite(hours) ? hours : 0, Number.isFinite(minutes) ? minutes : 0, 0, 0);
+  return date;
+};
+
+/** Serialise a TimePicker `Date` back to the API's "HH:MM" format. */
+const formatScheduleTime = (time: Date): string =>
+  `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
+
 const ReportScheduler: React.FC<ReportSchedulerProps> = ({ templates }) => {
   const [scheduledReports, setScheduledReports] = useState<ScheduledReport[]>([]);
   const [loading, setLoading] = useState(false);
@@ -70,18 +100,20 @@ const ReportScheduler: React.FC<ReportSchedulerProps> = ({ templates }) => {
     severity: 'info'
   });
 
-  // Form state for creating/editing scheduled reports
-  const [scheduleForm, setScheduleForm] = useState({
+  // Form state for creating/editing scheduled reports.
+  // `time` is a `Date` while editing (the TimePicker works with dates) and is
+  // serialised to "HH:MM" when talking to the scheduling API.
+  const [scheduleForm, setScheduleForm] = useState<ScheduleFormState>({
     templateId: '',
     parameters: {} as ReportParameters,
     schedule: {
-      frequency: 'weekly' as 'daily' | 'weekly' | 'monthly' | 'quarterly',
+      frequency: 'weekly',
       time: new Date(),
       dayOfWeek: 1, // Monday
       dayOfMonth: 1,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
     },
-    recipients: [] as string[],
+    recipients: [],
     isActive: true
   });
 
@@ -128,7 +160,13 @@ const ReportScheduler: React.FC<ReportSchedulerProps> = ({ templates }) => {
     setScheduleForm({
       templateId: report.templateId,
       parameters: report.parameters,
-      schedule: report.schedule,
+      schedule: {
+        frequency: report.schedule.frequency,
+        time: parseScheduleTime(report.schedule.time),
+        dayOfWeek: report.schedule.dayOfWeek ?? 1,
+        dayOfMonth: report.schedule.dayOfMonth ?? 1,
+        timezone: report.schedule.timezone,
+      },
       recipients: report.recipients,
       isActive: report.isActive
     });
@@ -187,8 +225,11 @@ const ReportScheduler: React.FC<ReportSchedulerProps> = ({ templates }) => {
       const scheduleData = {
         templateId: scheduleForm.templateId,
         parameters: scheduleForm.parameters,
-        schedule: scheduleForm.schedule,
-        recipients: scheduleForm.recipients
+        schedule: {
+          ...scheduleForm.schedule,
+          time: formatScheduleTime(scheduleForm.schedule.time),
+          recipients: scheduleForm.recipients,
+        },
       };
 
       if (editingReport) {
@@ -219,9 +260,14 @@ const ReportScheduler: React.FC<ReportSchedulerProps> = ({ templates }) => {
     }
   };
 
-  const getNextRunTime = (schedule: ScheduledReport['schedule']) => {
+  const getNextRunTime = (
+    schedule: ScheduledReport['schedule'] | ScheduleFormSchedule
+  ) => {
     const now = new Date();
-    const [hours, minutes] = schedule.time.split(':').map(Number);
+    const [hours, minutes] =
+      typeof schedule.time === 'string'
+        ? schedule.time.split(':').map(Number)
+        : [schedule.time.getHours(), schedule.time.getMinutes()];
 
     const nextRun = new Date(now);
     nextRun.setHours(hours, minutes, 0, 0);
@@ -392,13 +438,13 @@ const ReportScheduler: React.FC<ReportSchedulerProps> = ({ templates }) => {
                 <Grid item xs={12} sm={6}>
                   <FormControl fullWidth>
                     <InputLabel>Frequency</InputLabel>
-                    <Select
+                    <Select<ScheduleFrequency>
                       value={scheduleForm.schedule.frequency}
                       onChange={(e) => setScheduleForm(prev => ({
                         ...prev,
                         schedule: {
                           ...prev.schedule,
-                          frequency: e.target.value as any
+                          frequency: e.target.value
                         }
                       }))}
                     >
@@ -422,7 +468,7 @@ const ReportScheduler: React.FC<ReportSchedulerProps> = ({ templates }) => {
                         time: time || new Date()
                       }
                     }))}
-                    renderInput={(params) => <TextField {...params} fullWidth />}
+                    slotProps={{ textField: { fullWidth: true } }}
                   />
                 </Grid>
 

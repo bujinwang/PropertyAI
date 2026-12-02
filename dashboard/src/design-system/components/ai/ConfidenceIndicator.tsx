@@ -78,7 +78,10 @@ const ConfidenceIndicator: React.FC<ConfidenceIndicatorProps> = memo(({
   );
 
   // Use optimized explanation hook
-  const defaultExplanation = useAIExplanation(confidence, explanation);
+  const defaultExplanation = useAIExplanation(
+    confidence,
+    typeof explanation === 'string' ? explanation : explanation?.content
+  );
 
   const renderLinearIndicator = () => (
     <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>

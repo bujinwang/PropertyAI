@@ -173,17 +173,17 @@ const CommunityEngagementPortal: React.FC = () => {
  const loadData = async () => {
   try {
    const [announcementsData, eventsData, forumData, servicesData, reservationsData] = await Promise.all([
-    apiService.get('/api/community/announcements'),
-    apiService.get('/api/community/events'),
-    apiService.get('/api/community/forum'),
-    apiService.get('/api/community/services'),
-    apiService.get('/api/community/reservations'),
+    apiService.get<Announcement[]>('/api/community/announcements'),
+    apiService.get<CommunityEvent[]>('/api/community/events'),
+    apiService.get<ForumPost[]>('/api/community/forum'),
+    apiService.get<ServiceRecommendation[]>('/api/community/services'),
+    apiService.get<AmenityReservation[]>('/api/community/reservations'),
    ]);
-   setAnnouncements(announcementsData.data);
-   setEvents(eventsData.data);
-   setForumPosts(forumData.data);
-   setServices(servicesData.data);
-   setReservations(reservationsData.data);
+   setAnnouncements(announcementsData.data || []);
+   setEvents(eventsData.data || []);
+   setForumPosts(forumData.data || []);
+   setServices(servicesData.data || []);
+   setReservations(reservationsData.data || []);
   } catch (error) {
    console.error('Error loading community data:', error);
   }

@@ -4,7 +4,7 @@ import { Chip } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import api from '../services/api'; // Assume existing api instance
 
-const columns = [
+const columns: GridColDef[] = [
   { 
     field: 'invoiceNumber', 
     headerName: 'Invoice #', 
@@ -15,7 +15,7 @@ const columns = [
     field: 'amount', 
     headerName: 'Amount', 
     width: 120,
-    valueFormatter: (params) => `$${params.value}`,
+    valueFormatter: (value: string) => `$${value}`,
     align: 'right'
   },
   { 
@@ -31,15 +31,15 @@ const columns = [
     field: 'date', 
     headerName: 'Date', 
     width: 150,
-    valueFormatter: (params) => new Date(params.value).toLocaleDateString()
+    valueFormatter: (value: string) => new Date(value).toLocaleDateString()
   },
   { 
     field: 'invoiceDueDate', 
     headerName: 'Due Date', 
     width: 150,
-    valueFormatter: (params) => new Date(params.value).toLocaleDateString()
+    valueFormatter: (value: string) => new Date(value).toLocaleDateString()
   }
-] as GridColDef[];
+];
 
 const PaymentHistory = () => {
   const [filters, setFilters] = useState({ status: '', startDate: '', endDate: '' });

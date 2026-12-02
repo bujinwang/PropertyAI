@@ -50,6 +50,13 @@ import {
 } from '../design-system/data-visualization';
 import { FormSection, FormRow } from '../design-system/forms';
 
+// DEFAULT_CHART_CONFIG is declared `as const`, which makes its color scheme a readonly
+// tuple while the chart prop types expect a mutable `string[]`. Copy it once here.
+const chartConfig = {
+  ...DEFAULT_CHART_CONFIG,
+  colorScheme: [...DEFAULT_CHART_CONFIG.colorScheme],
+};
+
 interface KPICardProps {
   title: string;
   value: string | number;
@@ -363,11 +370,10 @@ const AnalyticsDashboard: React.FC = () => {
             >
               <LineChart
                 data={revenueData}
-                height={350}
                 showDots={true}
                 smooth={true}
                 xAxisType="date"
-                {...DEFAULT_CHART_CONFIG}
+                {...chartConfig}
               />
             </ChartCard>
           </Grid>
@@ -381,11 +387,10 @@ const AnalyticsDashboard: React.FC = () => {
             >
               <PieChart
                 data={expenseData}
-                height={350}
                 variant="doughnut"
                 showPercentages={true}
                 customLegend={true}
-                {...DEFAULT_CHART_CONFIG}
+                {...chartConfig}
               />
             </ChartCard>
           </Grid>
@@ -419,10 +424,9 @@ const AnalyticsDashboard: React.FC = () => {
                     subtitle: 'Comparison of income and expenses over time'
                   }
                 }}
-                height={350}
                 showValues={false}
                 stacked={false}
-                {...DEFAULT_CHART_CONFIG}
+                {...chartConfig}
               />
             </ChartCard>
           </Grid>
@@ -440,14 +444,13 @@ const AnalyticsDashboard: React.FC = () => {
             >
               <LineChart
                 data={occupancyData}
-                height={350}
                 showArea={true}
                 areaOpacity={0.3}
                 referenceLines={[
                   { value: 90, label: 'Target', color: '#10b981', strokeDasharray: '5 5' },
                   { value: 70, label: 'Minimum', color: '#ef4444', strokeDasharray: '5 5' }
                 ]}
-                {...DEFAULT_CHART_CONFIG}
+                {...chartConfig}
               />
             </ChartCard>
           </Grid>

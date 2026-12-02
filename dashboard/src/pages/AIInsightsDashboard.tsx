@@ -15,7 +15,7 @@ import {
   People as PeopleIcon,
 } from '@mui/icons-material';
 import { aiInsightsService } from '../services/aiInsightsService';
-import { InsightsDashboardState, InsightCategoryGroup, Insight } from '../types/ai-insights';
+import { InsightsDashboardState, InsightCategoryGroup, InsightCategory, Insight } from '../types/ai-insights';
 import CategorySection from '../components/ai-insights/CategorySection';
 import InsightCard from '../components/ai-insights/InsightCard';
 import { InsightDetailModal } from '../components/ai-insights/InsightDetailModal';

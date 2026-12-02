@@ -71,8 +71,15 @@ interface ReportPreviewProps {
   previewData?: {
     insights: ReportInsights[];
     recommendations: ReportRecommendations[];
+    confidence: number;
     sampleData: any;
   };
+}
+
+interface PreviewSampleData {
+  portfolio: Array<{ month: string; occupancy: number; revenue: number; expenses: number }>;
+  propertyTypes: Array<{ name: string; value: number; count: number }>;
+  riskLevels: Array<{ level: string; count: number; percentage: number }>;
 }
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8'];
@@ -87,7 +94,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({
   const [loading, setLoading] = useState(false);
 
   // Generate sample data for preview
-  const sampleData = useMemo(() => {
+  const sampleData = useMemo<PreviewSampleData>(() => {
     if (previewData?.sampleData) return previewData.sampleData;
 
     return {
@@ -197,7 +204,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({
                 cx="50%"
                 cy="50%"
                 labelLine={false}
-                label={({ name, percentage }) => `${name} ${percentage}%`}
+                label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
                 outerRadius={80}
                 fill="#8884d8"
                 dataKey="value"

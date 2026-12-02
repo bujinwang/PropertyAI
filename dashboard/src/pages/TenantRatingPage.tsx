@@ -335,42 +335,16 @@ const TenantRatingPageContent: React.FC = () => {
           Edit Rating
           {editingRating && (
             <Typography variant="body2" color="text.secondary">
-              Tenant: {selectedTenant?.name || 'Unknown'}
+              Tenant: {selectedTenant ? `${selectedTenant.firstName} ${selectedTenant.lastName}` : 'Unknown'}
             </Typography>
           )}
         </DialogTitle>
         <DialogContent>
           <Box sx={{ mt: 2 }}>
             <Grid container spacing={3}>
-              <Grid item xs={12} sm={6}>
+              <Grid item xs={12}>
                 <CategoryRating
-                  category="cleanliness"
-                  label="Cleanliness"
-                  value={editCategories.cleanliness}
-                  onChange={handleEditCategoryChange}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <CategoryRating
-                  category="communication"
-                  label="Communication"
-                  value={editCategories.communication}
-                  onChange={handleEditCategoryChange}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <CategoryRating
-                  category="paymentHistory"
-                  label="Payment History"
-                  value={editCategories.paymentHistory}
-                  onChange={handleEditCategoryChange}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <CategoryRating
-                  category="propertyCare"
-                  label="Property Care"
-                  value={editCategories.propertyCare}
+                  categories={editCategories}
                   onChange={handleEditCategoryChange}
                 />
               </Grid>

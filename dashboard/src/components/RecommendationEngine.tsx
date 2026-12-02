@@ -86,7 +86,7 @@ const RecommendationEngine: React.FC = () => {
   const loadRecommendations = async () => {
     try {
       setLoading(true);
-      const response = await apiService.get('/ai/recommendations');
+      const response = await apiService.get<Recommendation[]>('/ai/recommendations');
       if (response.data) {
         setRecommendations(response.data);
       }
@@ -100,7 +100,7 @@ const RecommendationEngine: React.FC = () => {
 
   const loadStats = async () => {
     try {
-      const response = await apiService.get('/ai/recommendations/stats');
+      const response = await apiService.get<RecommendationStats>('/ai/recommendations/stats');
       if (response.data) {
         setStats(response.data);
       }

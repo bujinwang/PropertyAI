@@ -13,13 +13,17 @@ export const mockMarketIntelligenceService = {
       id: 'mock-summary-1',
       title: 'Market Intelligence Summary',
       content: 'The current market shows strong demand with moderate supply constraints.',
-      confidence: { value: 85, level: 'high' },
+      confidence: 85,
       timestamp: new Date(),
-      insights: [
+      keyInsights: [
         'Rental demand increased by 12% this quarter',
         'Average rent prices are 5% above market average',
         'Vacancy rates remain low at 3.2%'
-      ]
+      ],
+      marketCondition: 'favorable',
+      recommendations: [],
+      riskFactors: [],
+      opportunities: []
     };
   },
 
@@ -29,10 +33,23 @@ export const mockMarketIntelligenceService = {
         id: 'comp-1',
         name: 'Premium Properties LLC',
         marketShare: 15.2,
-        averageRent: 2400,
         occupancyRate: 96.5,
-        recentActivity: 'Acquired 3 new properties',
-        location: { lat: 40.7128, lng: -74.0060 }
+        address: 'New York, NY',
+        location: [40.7128, -74.0060],
+        rentRange: [2200, 2600],
+        amenities: ['Gym', 'Parking'],
+        propertyType: 'multi_family',
+        units: 120,
+        recentActivity: [
+          {
+            id: 'activity-1',
+            type: 'new_listing',
+            description: 'Acquired 3 new properties',
+            date: new Date(),
+            impact: 'positive',
+            confidence: 80
+          }
+        ]
       }
     ];
   },
@@ -45,6 +62,8 @@ export const mockMarketIntelligenceService = {
         description: 'Current rent is 8% below market rate',
         type: 'pricing',
         priority: 'high',
+        potentialImpact: 'Increase monthly rental income by 8%',
+        actionItems: ['Review comparable rents', 'Prepare rent adjustment notice'],
         estimatedROI: 12.5,
         timeline: '2-4 weeks',
         confidence: { value: 88, level: 'high' }
@@ -56,11 +75,15 @@ export const mockMarketIntelligenceService = {
     return [
       {
         id: 'trend-1',
-        period: '2024-01',
-        averageRent: 2200,
-        occupancyRate: 94.2,
-        priceChange: 3.5,
-        demandIndex: 78
+        metric: 'average_rent',
+        currentValue: 2200,
+        previousValue: 2125,
+        change: 75,
+        changePercent: 3.5,
+        trend: 'up',
+        timeframe: '2024-01',
+        unit: '$',
+        category: 'rent'
       }
     ];
   },
@@ -76,9 +99,12 @@ export const mockMarketIntelligenceService = {
           {
             name: 'Seasonal Trends',
             impact: 0.3,
-            description: 'Spring moving season increases demand'
+            description: 'Spring moving season increases demand',
+            weight: 0.3
           }
-        ]
+        ],
+        seasonalAdjustment: 0.05,
+        trendDirection: 'increasing'
       }
     ];
   },

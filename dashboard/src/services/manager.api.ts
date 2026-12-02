@@ -17,7 +17,7 @@ const api = axios.create({
 
 // Add request interceptor to include auth token and log requests
 api.interceptors.request.use((config) => {
-  console.log('Manager API - Making request to:', config.baseURL + config.url);
+  console.log('Manager API - Making request to:', `${config.baseURL ?? ''}${config.url ?? ''}`);
   const token = localStorage.getItem('authToken');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;

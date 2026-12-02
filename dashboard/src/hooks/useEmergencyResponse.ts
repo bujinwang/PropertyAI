@@ -7,13 +7,17 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../config/queryClient';
 import { emergencyResponseService } from '../services/emergencyResponseService';
+// Entity types that the service defines (and returns) locally; the hook must
+// use the service's shapes so mutation payloads match its signatures.
 import type {
   EmergencyAlert,
+  EmergencyContact,
+  IncidentReport,
+} from '../services/emergencyResponseService';
+import type {
   AlertFilters,
   AlertSortOptions,
-  EmergencyContact,
   ResponseProtocol,
-  IncidentReport,
   ChatMessage,
   VoiceNote,
   PushNotificationConfig,

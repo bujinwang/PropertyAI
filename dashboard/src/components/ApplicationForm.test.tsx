@@ -2,9 +2,11 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
-import ApplicationForm from './ApplicationForm';
+import ApplicationForm from '../pages/ApplicationForm';
 
-const renderWithProviders = (ui) => {
+const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+
+const renderWithProviders = (ui: React.ReactElement) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -19,27 +21,30 @@ const renderWithProviders = (ui) => {
 
 describe('ApplicationForm', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
+    mockFetch.mockReset();
+    global.fetch = mockFetch;
   });
 
   test('renders form fields and submit button', () => {
-    renderWithProviders(<ApplicationForm propertyId="prop1" />);
+    renderWithProviders(<ApplicationForm />);
     expect(screen.getByLabelText('Your Notes')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /submit/i })).toBeInTheDocument();
   });
 
   test('submits application and triggers screening', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ success: true, applicationId: 'app1', screeningId: 'report1' }),
-    });
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, applicationId: 'app1', screeningId: 'report1' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
 
-    renderWithProviders(<ApplicationForm propertyId="prop1" />);
+    renderWithProviders(<ApplicationForm />);
     fireEvent.change(screen.getByLabelText('Your Notes'), { target: { value: 'Interested in property' } });
     fireEvent.click(screen.getByRole('button', { name: /submit/i }));
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/application/submit', expect.objectContaining({
+      expect(mockFetch).toHaveBeenCalledWith('/api/application/submit', expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ tenantId: '', applicationNotes: 'Interested in property', propertyId: 'prop1' }),
       }));
@@ -47,14 +52,14 @@ describe('ApplicationForm', () => {
   });
 
   test('handles submission error', async () => {
-    global.fetch.mockRejectedValueOnce(new Error('Submission failed'));
+    mockFetch.mockRejectedValueOnce(new Error('Submission failed'));
 
-    renderWithProviders(<ApplicationForm propertyId="prop1" />);
+    renderWithProviders(<ApplicationForm />);
     fireEvent.change(screen.getByLabelText('Your Notes'), { target: { value: 'Test' } });
     fireEvent.click(screen.getByRole('button', { name: /submit/i }));
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalled();
+      expect(mockFetch).toHaveBeenCalled();
     });
   });
 });

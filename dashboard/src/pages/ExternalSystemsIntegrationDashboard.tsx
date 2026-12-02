@@ -138,13 +138,13 @@ const ExternalSystemsIntegrationDashboard: React.FC = () => {
   setLoading(true);
   try {
    const [integrationsData, logsData, errorsData] = await Promise.all([
-    apiService.get('/api/integrations'),
-    apiService.get('/api/integrations/sync-logs'),
-    apiService.get('/api/integrations/errors'),
+    apiService.get<Integration[]>('/api/integrations'),
+    apiService.get<SyncLog[]>('/api/integrations/sync-logs'),
+    apiService.get<ErrorReport[]>('/api/integrations/errors'),
    ]);
-   setIntegrations(integrationsData.data);
-   setSyncLogs(logsData.data);
-   setErrorReports(errorsData.data);
+   setIntegrations(integrationsData.data || []);
+   setSyncLogs(logsData.data || []);
+   setErrorReports(errorsData.data || []);
   } catch (error) {
    console.error('Error loading integration data:', error);
   } finally {

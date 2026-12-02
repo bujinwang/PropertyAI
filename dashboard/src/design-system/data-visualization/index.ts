@@ -170,7 +170,13 @@ export const generateMaintenanceMetricsData = () => {
     'Painting', 'Flooring', 'Landscaping', 'Security'
   ];
   
-  const data = [];
+  const data: Array<{
+    month: string;
+    category: string;
+    requests: number;
+    totalCost: number;
+    avgResponseTime: number;
+  }> = [];
   const currentDate = new Date();
   
   // Generate data for each month over the last 6 months

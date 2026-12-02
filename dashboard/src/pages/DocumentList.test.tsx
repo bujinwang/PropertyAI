@@ -95,6 +95,9 @@ describe('DocumentList', () => {
         tags: ['lease', 'agreement'],
         uploadedAt: '2024-01-01T10:00:00Z',
         updatedAt: '2024-01-01T10:00:00Z',
+        sharedWith: [],
+        version: 1,
+        permissions: 'private' as const,
         propertyId: 'p1',
         propertyName: 'Main Property',
       },
@@ -110,6 +113,9 @@ describe('DocumentList', () => {
         tags: ['maintenance', 'report'],
         uploadedAt: '2024-01-02T10:00:00Z',
         updatedAt: '2024-01-02T10:00:00Z',
+        sharedWith: [],
+        version: 1,
+        permissions: 'private' as const,
         maintenanceId: 'm1',
         maintenanceTitle: 'Plumbing Repair',
       },
@@ -186,6 +192,9 @@ describe('DocumentList', () => {
         tags: [],
         uploadedAt: '2024-01-01T10:00:00Z',
         updatedAt: '2024-01-01T10:00:00Z',
+        sharedWith: [],
+        version: 1,
+        permissions: 'private' as const,
       },
     ];
     mockGetDocuments.mockResolvedValue({ data: mockDocuments, total: 1 });
@@ -246,6 +255,9 @@ describe('DocumentList', () => {
         tags: [],
         uploadedAt: '2024-01-01T10:00:00Z',
         updatedAt: '2024-01-01T10:00:00Z',
+        sharedWith: [],
+        version: 1,
+        permissions: 'private' as const,
       },
     ];
     mockGetDocuments.mockResolvedValue({ data: mockDocuments, total: 1 });
@@ -285,6 +297,9 @@ describe('DocumentList', () => {
         tags: [],
         uploadedAt: '2024-01-01T10:00:00Z',
         updatedAt: '2024-01-01T10:00:00Z',
+        sharedWith: [],
+        version: 1,
+        permissions: 'private' as const,
       },
       {
         id: '2',
@@ -298,6 +313,9 @@ describe('DocumentList', () => {
         tags: [],
         uploadedAt: '2024-01-01T10:00:00Z',
         updatedAt: '2024-01-01T10:00:00Z',
+        sharedWith: [],
+        version: 1,
+        permissions: 'private' as const,
       },
     ];
     mockGetDocuments.mockResolvedValue({ data: mockDocuments, total: 2 });

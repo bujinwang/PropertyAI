@@ -107,7 +107,8 @@ const InsightCard: React.FC<InsightCardProps> = ({
 
   // Render chart component with enhanced styling and interactivity
   const renderChart = () => {
-    if (!insight.chartData || compact) return null;
+    const chartData = insight.chartData;
+    if (!chartData || compact) return null;
 
     const baseChartOptions = {
       responsive: true,
@@ -118,7 +119,7 @@ const InsightCard: React.FC<InsightCardProps> = ({
       },
       plugins: {
         legend: {
-          display: insight.chartData.type === 'doughnut',
+          display: chartData.type === 'doughnut',
           position: 'bottom' as const,
           labels: {
             usePointStyle: true,
@@ -152,7 +153,7 @@ const InsightCard: React.FC<InsightCardProps> = ({
           }
         }
       },
-      scales: insight.chartData.type === 'doughnut' ? {} : {
+      scales: chartData.type === 'doughnut' ? {} : {
         x: {
           display: !compact,
           grid: {
@@ -193,15 +194,15 @@ const InsightCard: React.FC<InsightCardProps> = ({
           tension: 0.3
         }
       },
-      ...insight.chartData.options
+      ...chartData.options
     };
 
     const enhancedChartData = {
-      ...insight.chartData,
-      datasets: insight.chartData.datasets.map((dataset, index) => ({
+      ...chartData,
+      datasets: chartData.datasets.map((dataset, index) => ({
         ...dataset,
         // Enhanced styling based on chart type and category
-        ...(insight.chartData.type === 'line' && {
+        ...(chartData.type === 'line' && {
           borderWidth: 2,
           pointBackgroundColor: dataset.borderColor || '#2196f3',
           pointBorderColor: '#fff',
@@ -210,7 +211,7 @@ const InsightCard: React.FC<InsightCardProps> = ({
           backgroundColor: dataset.backgroundColor || 
             (dataset.borderColor ? `${dataset.borderColor}20` : 'rgba(33, 150, 243, 0.1)')
         }),
-        ...(insight.chartData.type === 'bar' && {
+        ...(chartData.type === 'bar' && {
           borderRadius: 4,
           borderSkipped: false,
           backgroundColor: dataset.backgroundColor || 
@@ -218,7 +219,7 @@ const InsightCard: React.FC<InsightCardProps> = ({
              insight.priority === 'high' ? '#ff9800' :
              insight.priority === 'medium' ? '#2196f3' : '#4caf50')
         }),
-        ...(insight.chartData.type === 'doughnut' && {
+        ...(chartData.type === 'doughnut' && {
           borderWidth: 2,
           borderColor: '#fff',
           hoverBorderWidth: 3
@@ -232,7 +233,7 @@ const InsightCard: React.FC<InsightCardProps> = ({
       height: compact ? 80 : 140
     };
 
-    switch (insight.chartData.type) {
+    switch (chartData.type) {
       case 'line':
         return <Line {...chartProps} />;
       case 'bar':
@@ -272,7 +273,7 @@ const InsightCard: React.FC<InsightCardProps> = ({
               </Typography>
               <ExplanationTooltip
                 title="AI Insight Explanation"
-                content={insight.explanation}
+                content={insight.explanation ?? 'No explanation available'}
               >
                 <IconButton size="small" onClick={(e) => e.stopPropagation()}>
                   <HelpIcon fontSize="small" />
@@ -294,7 +295,7 @@ const InsightCard: React.FC<InsightCardProps> = ({
               
               {showCategory && (
                 <Chip
-                  icon={getCategoryIcon()}
+                  icon={getCategoryIcon() ?? undefined}
                   label={insight.category.replace('_', ' ')}
                   size="small"
                   variant="outlined"

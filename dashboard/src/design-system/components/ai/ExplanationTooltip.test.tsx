@@ -21,6 +21,7 @@ const renderWithTheme = (component: React.ReactElement) => {
 
 describe('ExplanationTooltip', () => {
   const mockAIExplanation: AIExplanation = {
+    title: 'AI Decision',
     content: 'This decision was made based on multiple factors',
     factors: [
       {
@@ -385,7 +386,7 @@ describe('ExplanationTooltip', () => {
     it('allows interaction with tooltip content when interactive is true', async () => {
       const user = userEvent;
       renderWithTheme(
-        <ExplanationTooltip title="Test" content="Test content" interactive="true">
+        <ExplanationTooltip title="Test" content="Test content" interactive={true}>
           <button>Trigger</button>
         </ExplanationTooltip>
       );
@@ -459,6 +460,7 @@ describe('ExplanationTooltip', () => {
   describe('Edge Cases', () => {
     it('handles explanation without factors', async () => {
       const explanationWithoutFactors: AIExplanation = {
+        title: 'Simple',
         content: 'Simple explanation without factors',
         methodology: 'Basic methodology',
         limitations: ['Some limitation']
@@ -482,6 +484,7 @@ describe('ExplanationTooltip', () => {
 
     it('handles explanation without methodology', async () => {
       const explanationWithoutMethodology: AIExplanation = {
+        title: 'No Method',
         content: 'Explanation without methodology',
         factors: mockAIExplanation.factors,
         limitations: ['Some limitation']
@@ -505,6 +508,7 @@ describe('ExplanationTooltip', () => {
 
     it('handles explanation without limitations', async () => {
       const explanationWithoutLimitations: AIExplanation = {
+        title: 'No Limits',
         content: 'Explanation without limitations',
         factors: mockAIExplanation.factors,
         methodology: 'Some methodology'

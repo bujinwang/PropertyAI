@@ -212,6 +212,7 @@ class ReportingService {
       time: string; // HH:MM format
       dayOfWeek?: number; // 0-6 for weekly
       dayOfMonth?: number; // 1-31 for monthly
+      timezone?: string;
       recipients: string[];
     };
   }): Promise<any> {
@@ -562,6 +563,39 @@ class ReportingService {
     } catch (error) {
       console.error('Error previewing template with insights:', error);
       throw new Error('Failed to preview template with insights');
+    }
+  }
+
+  // Data retention
+  async getDataRetentionStats(): Promise<{
+    auditLogs: { total: number; expired: number };
+    reportVersions: { total: number };
+    complianceChecks: { total: number };
+    generatedReports: { total: number };
+    scheduledReports: { total: number; inactive: number };
+  }> {
+    try {
+      const response = await this.api.get('/data-retention/stats');
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching data retention stats:', error);
+      throw new Error('Failed to fetch data retention stats');
+    }
+  }
+
+  async triggerDataCleanup(): Promise<{
+    auditLogs: number;
+    reportVersions: number;
+    complianceChecks: number;
+    generatedReports: number;
+    scheduledReports: number;
+  }> {
+    try {
+      const response = await this.api.post('/data-retention/cleanup');
+      return response.data.data;
+    } catch (error) {
+      console.error('Error running data cleanup:', error);
+      throw new Error('Failed to run data cleanup');
     }
   }
 }

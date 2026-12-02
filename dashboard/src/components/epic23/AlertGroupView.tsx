@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Alert, Card, CardContent, Chip, Collapse, Box, Select, MenuItem, FormControl, InputLabel, Typography, IconButton, CircularProgress } from '@mui/material';
+import type { ChipProps } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 
@@ -44,7 +45,7 @@ const alertGroupsApi = {
 };
 
 // Types
-interface AlertGroup {
+export interface AlertGroup {
   id: string;
   groupType: 'MAINTENANCE' | 'CHURN' | 'MARKET';
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -58,12 +59,12 @@ interface AlertGroup {
   };
 }
 
-interface MaintenanceAlert {
-  id: string;
-  type: string;
-  priority: 'low' | 'medium' | 'high' | 'critical';
-  message: string;
-  createdAt: string;
+export interface MaintenanceAlert {
+  id?: string;
+  type?: string;
+  priority?: string;
+  message?: string;
+  createdAt?: string;
 }
 
 interface AlertGroupViewProps {
@@ -87,26 +88,26 @@ const AlertGroupView: React.FC<AlertGroupViewProps> = ({ groups, alerts, onFilte
     onFilterChange?.(newFilters);
   };
 
-  const getPriorityColor = (priority: string) => {
-    const colors = {
+  const getPriorityColor = (priority: string): ChipProps['color'] => {
+    const colors: Record<string, ChipProps['color']> = {
       low: 'success',
       medium: 'warning',
       high: 'error',
       critical: 'error',
     };
-    return colors[priority as keyof typeof colors] || 'default';
+    return colors[priority.toLowerCase()] ?? 'default';
   };
 
   const filteredAlerts = alerts.filter(alert => {
-    if (filters.type && alert.type !== filters.type) return false;
-    if (filters.priority && alert.priority !== filters.priority) return false;
+    if (filters.type && alert.type?.toLowerCase() !== filters.type) return false;
+    if (filters.priority && alert.priority?.toLowerCase() !== filters.priority) return false;
     return true;
   });
 
   // Group filtered alerts
   const groupedAlerts = groups.map(group => ({
     ...group,
-    alerts: filteredAlerts.filter(a => a.type === group.groupType && a.priority === group.priority),
+    alerts: filteredAlerts.filter(a => a.type?.toUpperCase() === group.groupType && a.priority?.toUpperCase() === group.priority),
   })).filter(g => g.alerts.length > 0);
 
   if (compact) {
@@ -176,7 +177,7 @@ const AlertGroupView: React.FC<AlertGroupViewProps> = ({ groups, alerts, onFilte
                       onClose={() => {/* handle dismiss */}}
                     >
                       <Typography variant="body2">{alert.message}</Typography>
-                      <Typography variant="caption">{new Date(alert.createdAt).toLocaleDateString()}</Typography>
+                      <Typography variant="caption">{alert.createdAt ? new Date(alert.createdAt).toLocaleDateString() : ''}</Typography>
                     </Alert>
                   ))}
                 </Box>

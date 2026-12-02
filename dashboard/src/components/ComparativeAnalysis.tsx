@@ -33,7 +33,7 @@ import {
   Notifications as NotificationsIcon,
   NotificationsActive as NotificationsActiveIcon,
 } from '@mui/icons-material';
-import { LineChart, BarChart } from './charts';
+import { LineChart, BarChart, trendToSeries } from './charts';
 import {
   dashboardService,
   AnalyticsData,
@@ -45,15 +45,17 @@ interface ComparativeAnalysisProps {
   onAlertCreated?: (alert: any) => void;
 }
 
+type ComparisonPeriod = NonNullable<AnalyticsFilters['period']>;
+
 interface ComparisonConfig {
   type: 'time' | 'property' | 'metric';
   baseline: {
-    period: string;
+    period: ComparisonPeriod;
     propertyId?: string;
     metric?: string;
   };
   comparison: {
-    period: string;
+    period: ComparisonPeriod;
     propertyId?: string;
     metric?: string;
   };
@@ -72,7 +74,7 @@ const ComparativeAnalysis: React.FC<ComparativeAnalysisProps> = ({ onAlertCreate
   const [comparisonConfig, setComparisonConfig] = useState<ComparisonConfig>({
     type: 'time',
     baseline: { period: '30d' },
-    comparison: { period: '60d' },
+    comparison: { period: '90d' },
   });
 
   const [baselineData, setBaselineData] = useState<AnalyticsData | null>(null);
@@ -239,7 +241,7 @@ const ComparativeAnalysis: React.FC<ComparativeAnalysisProps> = ({ onAlertCreate
           <Grid item xs={12} sm={3}>
             <FormControl fullWidth>
               <InputLabel>Baseline Period</InputLabel>
-              <Select
+              <Select<ComparisonPeriod>
                 value={comparisonConfig.baseline.period}
                 label="Baseline Period"
                 onChange={(e) => setComparisonConfig(prev => ({
@@ -257,7 +259,7 @@ const ComparativeAnalysis: React.FC<ComparativeAnalysisProps> = ({ onAlertCreate
           <Grid item xs={12} sm={3}>
             <FormControl fullWidth>
               <InputLabel>Comparison Period</InputLabel>
-              <Select
+              <Select<ComparisonPeriod>
                 value={comparisonConfig.comparison.period}
                 label="Comparison Period"
                 onChange={(e) => setComparisonConfig(prev => ({
@@ -333,10 +335,9 @@ const ComparativeAnalysis: React.FC<ComparativeAnalysisProps> = ({ onAlertCreate
                   Trend Comparison
                 </Typography>
                 <LineChart
-                  data={trendData}
+                  series={trendToSeries(trendData)}
                   title="Revenue Trends Comparison"
                   height={300}
-                  loading={loading}
                 />
               </Paper>
             </Grid>

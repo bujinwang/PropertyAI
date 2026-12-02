@@ -129,7 +129,7 @@ describe('API Integration Layer', () => {
       });
 
       // Trigger mutation
-      result.current.mutate({ delay: 10, triggers: ['after_hours', 'maintenance_requests'] });
+      result.current.mutate({ delayMinutes: 10, triggers: ['after_hours', 'maintenance_requests'] });
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true);
@@ -137,7 +137,7 @@ describe('API Integration Layer', () => {
 
       // Check that optimistic update was applied
       const cachedData = testQueryClient.getQueryData(['communication', 'settings']);
-      expect(cachedData).toMatchObject({ delay: 10 });
+      expect(cachedData).toMatchObject({ delayMinutes: 10 });
     });
   });
 

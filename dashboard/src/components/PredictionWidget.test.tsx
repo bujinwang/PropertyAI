@@ -5,7 +5,7 @@ import PredictionWidget from './PredictionWidget';
 
 const theme = createTheme();
 
-const mockPrediction = {
+const mockPrediction: React.ComponentProps<typeof PredictionWidget>['prediction'] = {
   id: 'test-pred',
   metric: 'Occupancy Rate',
   currentValue: 0.75,

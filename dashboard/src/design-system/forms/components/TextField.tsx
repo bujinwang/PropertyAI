@@ -22,7 +22,8 @@ import {
   Cancel as CancelIcon,
 } from '@mui/icons-material';
 import { tokens } from '../../tokens';
-import { useForm } from '../FormProvider';
+import { useForm, getRuleValue } from '../FormProvider';
+import type { FieldRule } from '../FormProvider';
 import { VisuallyHidden, RequiredIndicator } from '../../accessibility';
 
 export interface EnhancedTextFieldProps extends Omit<MuiTextFieldProps, 'variant' | 'color'> {
@@ -31,11 +32,14 @@ export interface EnhancedTextFieldProps extends Omit<MuiTextFieldProps, 'variant
   variant?: 'outlined' | 'filled' | 'standard';
   validation?: {
     required?: boolean | string;
-    minLength?: number | string;
-    maxLength?: number | string;
-    pattern?: RegExp | string;
+    min?: number | string | FieldRule<number | string>;
+    max?: number | string | FieldRule<number | string>;
+    minLength?: number | string | FieldRule<number | string>;
+    maxLength?: number | string | FieldRule<number | string>;
+    pattern?: RegExp | string | FieldRule<RegExp | string>;
     custom?: (value: any) => boolean | string;
   };
+  maxLength?: number | string;
   showCharacterCount?: boolean;
   helpText?: string;
   successText?: string;
@@ -196,15 +200,17 @@ export const TextField = forwardRef<HTMLInputElement, EnhancedTextFieldProps>((p
   // Register field with form provider
   const registeredField = register(name, {
     required: validation.required || required,
-    minLength: validation.minLength,
-    maxLength: validation.maxLength || maxLength,
-    pattern: validation.pattern,
+    min: getRuleValue(validation.min),
+    max: getRuleValue(validation.max),
+    minLength: getRuleValue(validation.minLength),
+    maxLength: getRuleValue(validation.maxLength) || maxLength,
+    pattern: getRuleValue(validation.pattern),
     validate: validation.custom,
   });
 
   // Character count logic
   const currentLength = fieldValue?.length || 0;
-  const maxCharLimit = Number(validation.maxLength || maxLength || 0);
+  const maxCharLimit = Number(getRuleValue(validation.maxLength) || maxLength || 0);
   const showCharCount = showCharacterCount && maxCharLimit > 0;
   const charCountStatus = maxCharLimit > 0 ? 
     (currentLength > maxCharLimit * 0.9 ? (currentLength > maxCharLimit ? 'error' : 'warning') : 'normal') :

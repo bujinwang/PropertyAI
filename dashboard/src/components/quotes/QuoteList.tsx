@@ -11,11 +11,35 @@ import {
 } from '@mui/material';
 import { getQuotesForWorkOrder, approveQuote, rejectQuote } from '../../services/manager.api';
 
-const QuoteList = ({ workOrderId }) => {
-  const [quotes, setQuotes] = useState([]);
-  const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
+interface QuoteVendor {
+  name: string;
+}
 
-  const showToast = (message: string, severity: 'success' | 'error' | 'info' = 'info') => {
+interface Quote {
+  id: string;
+  status: string;
+  vendor: QuoteVendor;
+  amount: number;
+  details: string;
+}
+
+interface QuoteListProps {
+  workOrderId: string;
+}
+
+type ToastSeverity = 'success' | 'error' | 'info';
+
+interface ToastState {
+  open: boolean;
+  message: string;
+  severity: ToastSeverity;
+}
+
+const QuoteList: React.FC<QuoteListProps> = ({ workOrderId }) => {
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [toast, setToast] = useState<ToastState>({ open: false, message: '', severity: 'info' });
+
+  const showToast = (message: string, severity: ToastSeverity = 'info') => {
     setToast({ open: true, message, severity });
   };
 
@@ -36,7 +60,7 @@ const QuoteList = ({ workOrderId }) => {
     fetchQuotes();
   }, [workOrderId]);
 
-  const handleApprove = async (quoteId) => {
+  const handleApprove = async (quoteId: string) => {
     try {
       await approveQuote(quoteId);
       showToast('Quote approved', 'success');
@@ -46,7 +70,7 @@ const QuoteList = ({ workOrderId }) => {
     }
   };
 
-  const handleReject = async (quoteId) => {
+  const handleReject = async (quoteId: string) => {
     try {
       await rejectQuote(quoteId);
       showToast('Quote rejected', 'success');

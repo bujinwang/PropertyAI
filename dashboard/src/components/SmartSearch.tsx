@@ -7,6 +7,7 @@ import {
   Paper,
   List,
   ListItem,
+  ListItemButton,
   ListItemText,
   ListItemIcon,
   ListItemSecondaryAction,
@@ -80,7 +81,7 @@ const SmartSearch: React.FC = () => {
 
   const loadShortcuts = async () => {
     try {
-      const response = await apiService.get('/smart-search/shortcuts');
+      const response = await apiService.get<{ data: SearchShortcut[] }>('/smart-search/shortcuts');
       if (response.data && response.data.data) {
         setShortcuts(response.data.data);
       }
@@ -91,7 +92,7 @@ const SmartSearch: React.FC = () => {
 
   const loadSavedSearches = async () => {
     try {
-      const response = await apiService.get('/smart-search/saved-searches');
+      const response = await apiService.get<{ data: any[] }>('/smart-search/saved-searches');
       if (response.data && response.data.data) {
         setSavedSearches(response.data.data);
       }
@@ -121,7 +122,7 @@ const SmartSearch: React.FC = () => {
     setShowSuggestions(false);
 
     try {
-      const response = await apiService.post('/smart-search/search', {
+      const response = await apiService.post<{ data: { results: SearchResult[] } }>('/smart-search/search', {
         query: searchQuery,
         limit: 20,
       });
@@ -143,7 +144,7 @@ const SmartSearch: React.FC = () => {
 
     if (value.length >= 2) {
       try {
-        const response = await apiService.get('/smart-search/suggestions', {
+        const response = await apiService.get<{ data: { suggestions: string[] } }>('/smart-search/suggestions', {
           params: { query: value }
         });
 
@@ -267,9 +268,8 @@ const SmartSearch: React.FC = () => {
           <Paper sx={{ mt: 1, maxHeight: 200, overflow: 'auto' }}>
             <List dense>
               {suggestions.map((suggestion, index) => (
-                <ListItem
+                <ListItemButton
                   key={index}
-                  button
                   onClick={() => {
                     setQuery(suggestion);
                     setShowSuggestions(false);
@@ -277,7 +277,7 @@ const SmartSearch: React.FC = () => {
                   }}
                 >
                   <ListItemText primary={suggestion} />
-                </ListItem>
+                </ListItemButton>
               ))}
             </List>
           </Paper>
@@ -330,9 +330,8 @@ const SmartSearch: React.FC = () => {
             </Typography>
             <List dense>
               {searchHistory.slice(0, 5).map((historyItem, index) => (
-                <ListItem
+                <ListItemButton
                   key={index}
-                  button
                   onClick={() => {
                     setQuery(historyItem);
                     handleSearch(historyItem);
@@ -342,7 +341,7 @@ const SmartSearch: React.FC = () => {
                     <History />
                   </ListItemIcon>
                   <ListItemText primary={historyItem} />
-                </ListItem>
+                </ListItemButton>
               ))}
             </List>
           </Paper>

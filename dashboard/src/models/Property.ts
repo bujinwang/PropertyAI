@@ -68,7 +68,6 @@ const Property = sequelize.define('Property', {
   updatedAt: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW,
-    onUpdate: DataTypes.NOW,
   },
 });
 

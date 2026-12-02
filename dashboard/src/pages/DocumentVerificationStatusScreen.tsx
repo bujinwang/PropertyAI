@@ -8,12 +8,15 @@ import {
 } from '@mui/material';
 import { VerificationState, VerificationStep } from '../types/document-verification';
 import { getVerificationState, getVerificationSteps } from '../services/documentVerificationService';
+import { useAuth } from '../contexts/AuthContext';
 import StatusDetailsPanel from '../components/document-verification/StatusDetailsPanel';
 import RequiredActionsPanel from '../components/document-verification/RequiredActionsPanel';
 import VerificationStepper from '../components/document-verification/VerificationStepper';
 import LoadingStateIndicator from '../design-system/components/ai/LoadingStateIndicator';
 
 const DocumentVerificationStatusScreen: React.FC = () => {
+ const { user } = useAuth();
+ const tenantId = user?.id ?? '';
  const [verificationState, setVerificationState] = useState<VerificationState | null>(null);
  const [verificationSteps, setVerificationSteps] = useState<VerificationStep[]>([]);
  const [loading, setLoading] = useState(true);
@@ -24,8 +27,8 @@ const DocumentVerificationStatusScreen: React.FC = () => {
    try {
     setLoading(true);
     const [state, steps] = await Promise.all([
-     getVerificationState(),
-     getVerificationSteps()
+     getVerificationState(tenantId),
+     getVerificationSteps(tenantId)
     ]);
     setVerificationState(state);
     setVerificationSteps(steps);
@@ -38,7 +41,7 @@ const DocumentVerificationStatusScreen: React.FC = () => {
   };
 
   loadVerificationData();
- }, []);
+ }, [tenantId]);
 
  const handleActionUpdate = (actionId: string, completed: boolean) => {
   if (!verificationState) return;

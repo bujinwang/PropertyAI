@@ -115,7 +115,7 @@ export const useSubmitRecommendationFeedback = () => {
                   return {
                     ...item,
                     // Add feedback indicator or update item based on feedback
-                    userFeedback: feedback.type,
+                    userFeedback: feedback.feedback,
                   };
                 }
                 return item;

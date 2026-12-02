@@ -2,7 +2,8 @@
 // Context and state management for enhanced form system
 
 import * as React from 'react';
-const { createContext, useContext, useState, useEffect, ReactNode } = React;
+import type { ReactNode } from 'react';
+const { createContext, useContext, useState, useEffect } = React;
 
 export type ValidationTrigger = 'onChange' | 'onBlur' | 'onSubmit' | 'manual';
 /**
@@ -86,13 +87,32 @@ export interface FormContextType {
   formValues: Record<string, any>;
 }
 
+/**
+ * Rule object shape used by the form showcase/consumers: the constraint value
+ * plus the message shown when it fails.
+ */
+export interface FieldRule<T = number | string> {
+  value: T;
+  message?: string;
+}
+
+/** True when a rule was supplied as `{ value, message }` instead of a bare value. */
+export const isFieldRule = <T,>(rule: unknown): rule is FieldRule<T> =>
+  typeof rule === 'object' && rule !== null && 'value' in rule;
+
+/** Unwraps an optional `{ value, message }` rule to the constraint it carries. */
+export const getRuleValue = <T,>(rule: T | FieldRule<T> | undefined): T | undefined => {
+  if (rule === undefined) return undefined;
+  return isFieldRule<T>(rule) ? rule.value : rule;
+};
+
 export interface RegisterOptions {
   required?: boolean | string;
-  min?: number | string;
-  max?: number | string;
-  minLength?: number | string;
-  maxLength?: number | string;
-  pattern?: RegExp | string;
+  min?: number | string | FieldRule<number | string>;
+  max?: number | string | FieldRule<number | string>;
+  minLength?: number | string | FieldRule<number | string>;
+  maxLength?: number | string | FieldRule<number | string>;
+  pattern?: RegExp | string | FieldRule<RegExp | string>;
   validate?: Record<string, (value: any) => boolean | string> | ((value: any) => boolean | string);
   valueAsNumber?: boolean;
   valueAsDate?: boolean;
@@ -241,7 +261,7 @@ export const FormProvider: React.FC<FormProviderProps> = ({
               touched: true
             }
           },
-          touchedFields: [...new Set([...prev.touchedFields, name])]
+          touchedFields: Array.from(new Set([...prev.touchedFields, name]))
         }));
 
         if (config.mode === 'onBlur' || config.reValidateMode === 'onBlur') {
@@ -306,8 +326,8 @@ export const FormProvider: React.FC<FormProviderProps> = ({
         }
       },
       isDirty: shouldDirty ? true : prev.isDirty,
-      dirtyFields: shouldDirty ? [...new Set([...prev.dirtyFields, name])] : prev.dirtyFields,
-      touchedFields: shouldTouch ? [...new Set([...prev.touchedFields, name])] : prev.touchedFields
+      dirtyFields: shouldDirty ? Array.from(new Set([...prev.dirtyFields, name])) : prev.dirtyFields,
+      touchedFields: shouldTouch ? Array.from(new Set([...prev.touchedFields, name])) : prev.touchedFields
     }));
 
     if (shouldValidate) {
@@ -346,8 +366,9 @@ export const FormProvider: React.FC<FormProviderProps> = ({
     }
 
     // Pattern validation
-    if (rules.pattern && value) {
-      const pattern = typeof rules.pattern === 'string' ? new RegExp(rules.pattern) : rules.pattern;
+    const patternRule = getRuleValue(rules.pattern);
+    if (patternRule && value) {
+      const pattern = typeof patternRule === 'string' ? new RegExp(patternRule) : patternRule;
       if (!pattern.test(value)) {
         return {
           type: 'pattern',
@@ -357,38 +378,43 @@ export const FormProvider: React.FC<FormProviderProps> = ({
     }
 
     // Length validations
-    if (rules.minLength && value && value.length < rules.minLength) {
+    const minLength = getRuleValue(rules.minLength);
+    if (minLength && value && value.length < minLength) {
       return {
         type: 'minLength',
-        message: `Minimum length is ${rules.minLength}`
+        message: `Minimum length is ${minLength}`
       };
     }
 
-    if (rules.maxLength && value && value.length > rules.maxLength) {
+    const maxLength = getRuleValue(rules.maxLength);
+    if (maxLength && value && value.length > maxLength) {
       return {
         type: 'maxLength',
-        message: `Maximum length is ${rules.maxLength}`
+        message: `Maximum length is ${maxLength}`
       };
     }
 
     // Min/Max validations
-    if (rules.min !== undefined && value < rules.min) {
+    const min = getRuleValue(rules.min);
+    if (min !== undefined && value < min) {
       return {
         type: 'min',
-        message: `Minimum value is ${rules.min}`
+        message: `Minimum value is ${min}`
       };
     }
 
-    if (rules.max !== undefined && value > rules.max) {
+    const max = getRuleValue(rules.max);
+    if (max !== undefined && value > max) {
       return {
         type: 'max',
-        message: `Maximum value is ${rules.max}`
+        message: `Maximum value is ${max}`
       };
     }
 
     // Custom validation
     if (rules.validate) {
-      const validator = typeof rules.validate === 'function' ? 
+      const validator: Record<string, (value: any) => boolean | string> =
+        typeof rules.validate === 'function' ? 
         { custom: rules.validate } : rules.validate;
       
       for (const [key, validatorFn] of Object.entries(validator)) {

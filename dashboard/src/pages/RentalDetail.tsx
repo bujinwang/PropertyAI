@@ -370,7 +370,7 @@ const RentalDetail = () => {
          Amenities
         </Typography>
         <Box display="flex" flexWrap="wrap" gap={1}>
-         {Object.entries(rental.amenities).map(([key, value]) => (
+         {Object.entries(rental.amenities).map(([key, value]: [string, any]) => (
           value && (
            <Chip 
             key={key} 

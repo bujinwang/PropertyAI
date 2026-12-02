@@ -34,7 +34,7 @@ import {
   Refresh as RefreshIcon
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import { DeviceType, ProtocolType } from '../../../types/iot';
+import { DeviceType, ProtocolType } from '../../types/iot';
 
 interface DiscoveredDevice {
   id: string;

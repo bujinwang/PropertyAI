@@ -21,9 +21,9 @@ const AnalyticsDashboard = () => {
   const [propertyIds, setPropertyIds] = useState('');
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
-  const { data, isLoading, error } = useQuery(
-    ['analytics', dateFrom, dateTo, propertyIds],
-    async () => {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['analytics', dateFrom, dateTo, propertyIds],
+    queryFn: async () => {
       const params = new URLSearchParams({
         dateFrom: new Date(dateFrom).toISOString(),
         dateTo: new Date(dateTo).toISOString(),
@@ -33,8 +33,8 @@ const AnalyticsDashboard = () => {
       if (!response.ok) throw new Error('Failed to fetch metrics');
       return response.json();
     },
-    { enabled: !!dateFrom && !!dateTo }
-  );
+    enabled: !!dateFrom && !!dateTo,
+  });
 
   if (error) return <Alert severity="error">Error loading analytics: {error.message}</Alert>;
 

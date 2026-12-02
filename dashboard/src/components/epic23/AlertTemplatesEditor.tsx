@@ -106,7 +106,7 @@ const AlertTemplatesEditor: React.FC<AlertTemplatesEditorProps> = ({
 
     try {
       const layout = selectedComponents.map(comp => ({ type: comp, position: 'auto' })); // Simple layout
-      await TemplateService.saveTemplate(userId, templateName, layout, role);
+      await templatesApi.save(userId, templateName, layout, role);
       onSave({ templateName, layout });
       setError('');
       onClose();

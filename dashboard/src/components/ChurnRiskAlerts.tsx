@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import AlertGroupView from './epic23/AlertGroupView';
+import AlertGroupView, { AlertGroup } from './epic23/AlertGroupView';
 import { apiService } from '../services/apiService';
 
 interface ChurnPrediction {
@@ -33,8 +33,8 @@ const ChurnRiskAlerts: React.FC<ChurnRiskAlertsProps> = ({
   onAlertClick,
   compact = false
 }) => {
-  const [groups, setGroups] = useState([]);
-  const [alerts, setAlerts] = useState([]);
+  const [groups, setGroups] = useState<AlertGroup[]>([]);
+  const [alerts, setAlerts] = useState<ChurnPrediction[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedTenantId, setSelectedTenantId] = useState(tenantId || '');
@@ -49,7 +49,7 @@ const ChurnRiskAlerts: React.FC<ChurnRiskAlertsProps> = ({
       // Fetch raw alerts (adapt to churn API)
       const response: any = await apiService.post('/analytics/predict-churn', { tenantId: selectedTenantId });
       const rawAlerts = response.data.predictions || []; // Adapt to array of alerts
-      const grouped = await apiService.get(`/alert-groups?tenantId=${selectedTenantId}&type=churn`); // Adapt for tenant
+      const grouped = await apiService.get<{ groups: AlertGroup[] }>(`/alert-groups?tenantId=${selectedTenantId}&type=churn`); // Adapt for tenant
       setGroups(grouped.data?.groups || []);
       setAlerts(rawAlerts);
     } catch (err: any) {

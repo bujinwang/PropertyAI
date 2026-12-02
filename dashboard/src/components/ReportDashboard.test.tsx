@@ -3,6 +3,53 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ReportDashboard from './ReportDashboard';
 import { reportingService } from '../services/reportingService';
+import type { GeneratedReport, ReportTemplate } from '../types/reporting';
+
+const createMockTemplate = (overrides: Partial<ReportTemplate> = {}): ReportTemplate => ({
+  id: 'template-1',
+  name: 'Financial Report',
+  type: 'monthly',
+  category: 'financial',
+  sections: ['summary'],
+  dataSources: ['financial'],
+  visualizations: ['text'],
+  filters: {},
+  styling: {
+    theme: 'default',
+    colors: { primary: '#000000', secondary: '#666666', success: '#00ff00', warning: '#ffaa00', error: '#ff0000' },
+    fonts: { primary: 'sans-serif', secondary: 'serif' },
+  },
+  isActive: true,
+  isPublic: false,
+  createdBy: 'user-1',
+  version: 1,
+  tags: [],
+  createdAt: new Date('2025-01-01'),
+  updatedAt: new Date('2025-01-01'),
+  ...overrides,
+});
+
+const createMockReport = (overrides: Partial<GeneratedReport> = {}): GeneratedReport => ({
+  id: 'report-1',
+  templateId: 'template-1',
+  templateName: 'Financial Report',
+  generatedAt: new Date('2025-01-15'),
+  parameters: {},
+  data: {},
+  insights: [],
+  recommendations: [],
+  metadata: { dataSources: ['financial'], confidence: 0.85 },
+  status: 'completed',
+  format: 'pdf',
+  downloadCount: 0,
+  isPublic: false,
+  createdBy: 'user-1',
+  recipientEmails: [],
+  tags: [],
+  version: 1,
+  auditTrail: [],
+  ...overrides,
+});
 
 // Mock the reporting service
 jest.mock('../services/reportingService');
@@ -42,32 +89,18 @@ describe('ReportDashboard', () => {
     mockUseAuth.useAuth = jest.fn(() => ({ user: mockUser }));
 
     // Mock reporting service methods
-    mockReportingService.getSchedules.mockResolvedValue({
-      schedules: [
-        {
-          id: 'template-1',
-          name: 'Financial Report',
-          sections: [{ type: 'summary', dataSource: 'financial', visualization: 'text' }],
-          schedule: { frequency: 'monthly', recipients: ['test@example.com'], format: 'pdf' },
-          isActive: true
-        }
-      ]
-    });
+    mockReportingService.getScheduledReports.mockResolvedValue([
+      {
+        id: 'template-1',
+        name: 'Financial Report',
+        schedule: { frequency: 'monthly', recipients: ['test@example.com'], format: 'pdf' },
+        isActive: true
+      }
+    ]);
 
     mockReportingService.getReports.mockResolvedValue({
-      reports: [
-        {
-          id: 'report-1',
-          templateId: 'template-1',
-          reportDate: '2025-01-15',
-          status: 'generated',
-          aiConfidence: 85,
-          content: { summary: 'Test report content' },
-          periodStart: '2025-01-01',
-          periodEnd: '2025-01-31'
-        }
-      ],
-      total: 1
+      reports: [createMockReport()],
+      pagination: { total: 1, limit: 20, offset: 0, hasMore: false }
     });
   });
 
@@ -84,7 +117,7 @@ describe('ReportDashboard', () => {
     render(<ReportDashboard />);
 
     await waitFor(() => {
-      expect(mockReportingService.getSchedules).toHaveBeenCalled();
+      expect(mockReportingService.getScheduledReports).toHaveBeenCalled();
     });
   });
 
@@ -118,7 +151,7 @@ describe('ReportDashboard', () => {
       expect(screen.getByText('2025-01-15')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('generated')).toBeInTheDocument();
+    expect(screen.getByText('completed')).toBeInTheDocument();
     expect(screen.getByText('85%')).toBeInTheDocument();
   });
 
@@ -150,11 +183,8 @@ describe('ReportDashboard', () => {
 
   it('handles report generation', async () => {
     mockReportingService.generateReport.mockResolvedValue({
-      id: 'new-report-1',
-      templateId: 'template-1',
-      status: 'generated',
-      aiConfidence: 90,
-      content: { summary: 'Generated report' }
+      reportId: 'new-report-1',
+      status: 'completed'
     });
 
     render(<ReportDashboard />);
@@ -167,8 +197,10 @@ describe('ReportDashboard', () => {
 
   it('handles export functionality', async () => {
     mockReportingService.exportReport.mockResolvedValue({
-      fileName: 'report-1.pdf',
-      downloadUrl: 'http://example.com/download/report-1.pdf'
+      format: 'pdf',
+      filename: 'report-1.pdf',
+      data: new Blob(['report']),
+      size: 6
     });
 
     render(<ReportDashboard />);
@@ -179,7 +211,7 @@ describe('ReportDashboard', () => {
   });
 
   it('displays loading state', () => {
-    mockReportingService.getSchedules.mockImplementation(() => new Promise(() => {})); // Never resolves
+    mockReportingService.getScheduledReports.mockImplementation(() => new Promise(() => {})); // Never resolves
     mockReportingService.getReports.mockImplementation(() => new Promise(() => {}));
 
     render(<ReportDashboard />);
@@ -188,7 +220,7 @@ describe('ReportDashboard', () => {
   });
 
   it('displays error state', async () => {
-    mockReportingService.getSchedules.mockRejectedValue(new Error('Failed to load templates'));
+    mockReportingService.getScheduledReports.mockRejectedValue(new Error('Failed to load templates'));
     mockReportingService.getReports.mockRejectedValue(new Error('Failed to load reports'));
 
     render(<ReportDashboard />);
@@ -234,7 +266,7 @@ describe('ReportDashboard', () => {
     render(<ReportDashboard />);
 
     await waitFor(() => {
-      expect(mockReportingService.getSchedules).toHaveBeenCalledTimes(1);
+      expect(mockReportingService.getScheduledReports).toHaveBeenCalledTimes(1);
     });
 
     // Find and click refresh button
@@ -244,7 +276,7 @@ describe('ReportDashboard', () => {
       fireEvent.click(refreshButton);
 
       await waitFor(() => {
-        expect(mockReportingService.getSchedules).toHaveBeenCalledTimes(2);
+        expect(mockReportingService.getScheduledReports).toHaveBeenCalledTimes(2);
       });
     }
   });
@@ -284,13 +316,16 @@ describe('ReportDashboard', () => {
   });
 
   it('handles empty data gracefully', async () => {
-    mockReportingService.getSchedules.mockResolvedValue({ schedules: [] });
-    mockReportingService.getReports.mockResolvedValue({ reports: [], total: 0 });
+    mockReportingService.getScheduledReports.mockResolvedValue([]);
+    mockReportingService.getReports.mockResolvedValue({
+      reports: [],
+      pagination: { total: 0, limit: 20, offset: 0, hasMore: false }
+    });
 
     render(<ReportDashboard />);
 
     await waitFor(() => {
-      expect(mockReportingService.getSchedules).toHaveBeenCalled();
+      expect(mockReportingService.getScheduledReports).toHaveBeenCalled();
     });
 
     // Should not crash and should display appropriate empty states
@@ -298,7 +333,7 @@ describe('ReportDashboard', () => {
   });
 
   it('handles network errors gracefully', async () => {
-    mockReportingService.getSchedules.mockRejectedValue(new Error('Network error'));
+    mockReportingService.getScheduledReports.mockRejectedValue(new Error('Network error'));
     mockReportingService.getReports.mockRejectedValue(new Error('Network error'));
 
     render(<ReportDashboard />);

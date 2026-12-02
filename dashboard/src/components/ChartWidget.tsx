@@ -12,7 +12,7 @@ import {
   Fullscreen as FullscreenIcon,
   Settings as SettingsIcon,
 } from '@mui/icons-material';
-import { LineChart, BarChart, PieChart, HeatMap } from './charts';
+import { LineChart, BarChart, PieChart, HeatMap, trendToSeries, trendToBarSeries } from './charts';
 import { WidgetConfig, TrendData } from '../services/dashboardService';
 
 interface ChartWidgetProps {
@@ -67,30 +67,30 @@ const ChartWidget: React.FC<ChartWidgetProps> = ({
       case 'line-chart':
         return (
           <LineChart
-            data={data}
+            series={trendToSeries(data)}
             title=""
             height={chartHeight}
-            loading={false}
             {...widget.settings}
           />
         );
       case 'bar-chart':
         return (
           <BarChart
-            data={data}
+            series={trendToBarSeries(data)}
             title=""
             height={chartHeight}
-            loading={false}
             {...widget.settings}
           />
         );
       case 'pie-chart':
         return (
           <PieChart
-            data={data}
+            data={data.map(d => ({
+              label: d.label || d.date,
+              value: d.value,
+            }))}
             title=""
             height={chartHeight}
-            loading={false}
             {...widget.settings}
           />
         );
@@ -104,7 +104,6 @@ const ChartWidget: React.FC<ChartWidgetProps> = ({
             }))}
             title=""
             height={chartHeight}
-            loading={false}
             {...widget.settings}
           />
         );

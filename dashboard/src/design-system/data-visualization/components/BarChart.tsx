@@ -25,6 +25,7 @@ import {
 } from '@mui/material';
 import { tokens } from '../../tokens';
 import { VisuallyHidden } from '../../accessibility';
+import { DEFAULT_COLORS } from '../types';
 import type { ChartProps, DataPoint } from '../types';
 
 const ChartContainer = styled(Box)(({ theme }) => ({
@@ -115,7 +116,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
               width: 12,
               height: 12,
               backgroundColor: entry.color,
-              borderRadius: tokens.borderRadius.xs,
+              borderRadius: tokens.borderRadius.sm,
               mr: 1,
             }}
           />
@@ -172,7 +173,7 @@ export const BarChart: React.FC<BarChartProps> = ({
   interactive = true,
   animated = true,
   responsive = true,
-  colorScheme = tokens.colors.chart.default,
+  colorScheme = [...DEFAULT_COLORS],
   onDataPointClick,
   className,
   'data-testid': dataTestId,
@@ -294,7 +295,7 @@ export const BarChart: React.FC<BarChartProps> = ({
       <Box sx={{ width: '100%', height: responsive ? `${height}px` : 'auto' }}>
         <ResponsiveContainer width="100%" height="100%">
           <RechartsBarChart
-            layout={orientation === 'horizontal' ? 'verseReverse' : 'horizontal'}
+            layout={orientation === 'horizontal' ? 'vertical' : 'horizontal'}
             data={chartData}
             margin={{
               top: 20,

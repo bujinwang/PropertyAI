@@ -250,7 +250,6 @@ export const UXBulkActions: React.FC<UXBulkActionsProps> = ({
         autoHideDuration={6000}
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         message={snackbar.message}
-        severity={snackbar.severity}
       />
     </Box>
   );

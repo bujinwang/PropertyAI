@@ -128,6 +128,47 @@ export interface AIRecommendation {
 }
 
 /**
+ * Filters for market opportunity queries
+ */
+export interface MarketFilters {
+  type?: MarketOpportunity['type'];
+  priority?: MarketOpportunity['priority'];
+  minConfidence?: number;
+  timeline?: string;
+  sortBy?: 'priority' | 'confidence' | 'estimatedROI';
+  sortOrder?: 'asc' | 'desc';
+  limit?: number;
+}
+
+/**
+ * Filters for competitor queries
+ */
+export interface CompetitorFilters {
+  radius?: number;
+  propertyType?: string;
+  minOccupancyRate?: number;
+  maxOccupancyRate?: number;
+  minMarketShare?: number;
+  sortBy?: 'occupancyRate' | 'marketShare' | 'units';
+  sortOrder?: 'asc' | 'desc';
+  limit?: number;
+}
+
+/**
+ * Market alert (threshold based subscription notification)
+ */
+export interface MarketAlert {
+  id: string;
+  type: string;
+  message: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  location?: string;
+  threshold?: number;
+  createdAt?: Date;
+  acknowledged?: boolean;
+}
+
+/**
  * Market summary card props
  */
 export interface MarketSummaryCardProps {

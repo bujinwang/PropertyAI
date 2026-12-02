@@ -17,8 +17,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { predictiveAnalyticsEngine, type PortfolioAnalytics, type PredictiveMaintenanceForecast, type FinancialImpactAnalysis, type TrendAnalysis } from '../services/predictiveAnalyticsEngine';
 import { realTimeAlertService } from '../services/realTimeAlertService';
 import { AlertType, Alert } from '../types/alerts';
-import { marketDataService, type MarketData } from '../services/marketDataService';
-import { PropertyData, MaintenanceRecord } from '../types/property';
+import { marketDataService, type MarketData as MarketSnapshot } from '../services/marketDataService';
+import { PropertyData, MaintenanceRecord, MarketData } from '../types/property';
 import './ComprehensiveAnalyticsDashboard.css';
 
 // Dashboard configuration
@@ -44,7 +44,7 @@ interface DashboardState {
 interface AggregatedAnalytics {
   portfolio: PortfolioAnalytics | null;
   alerts: Alert[];
-  marketTrends: MarketData[];
+  marketTrends: MarketSnapshot[];
   predictions: PredictiveMaintenanceForecast[];
   financials: FinancialImpactAnalysis[];
   trends: TrendAnalysis[];
@@ -199,17 +199,17 @@ const ComprehensiveAnalyticsDashboard: React.FC = () => {
     }
   };
 
-  const loadMarketData = async (): Promise<MarketData[]> => {
+  const loadMarketData = async (): Promise<MarketSnapshot[]> => {
     try {
       // Mock zip code for demo purposes
       const mockZipCode = '90210';
       const trendsResponse = await marketDataService.getMarketTrends(mockZipCode, timeRange);
       // Map MarketTrends.trends to MarketData array
       return trendsResponse.trends.map((trend, index) => ({
-        avgRent1BR: trend.avgRent1BR || 1500 + index * 10,
+        avgRent1BR: 1500 + index * 10,
         avgRent2BR: trend.avgRent2BR || 2000 + index * 15,
-        avgRent3BR: trend.avgRent3BR || 2500 + index * 20,
-        medianPrice: trend.medianPrice || 300000 + index * 5000,
+        avgRent3BR: 2500 + index * 20,
+        medianPrice: 300000 + index * 5000,
         vacancyRate: trend.vacancyRate || 0.05 - index * 0.001,
         marketTrend: trendsResponse.current.marketTrend || 'stable',
         trendPercentage: trendsResponse.current.trendPercentage || 2.5 + index * 0.1,
@@ -285,7 +285,7 @@ const ComprehensiveAnalyticsDashboard: React.FC = () => {
   const calculatePerformanceMetrics = (
     portfolio: PortfolioAnalytics | null,
     financials: FinancialImpactAnalysis[],
-    marketData: MarketData[],
+    marketData: MarketSnapshot[],
     predictions: PredictiveMaintenanceForecast[]
   ) => {
     const totalValue = financials.reduce((sum, f) => sum + f.currentValue, 0);
@@ -762,7 +762,7 @@ const FinancialTab: React.FC<{
 };
 
 const MarketTab: React.FC<{
-  marketData: MarketData[];
+  marketData: MarketSnapshot[];
   timeRange: number;
 }> = ({ marketData, timeRange }) => {
   return (

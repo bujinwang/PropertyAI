@@ -9,13 +9,13 @@ import {
  InputLabel,
  Select,
  MenuItem,
- DatePicker,
  Button,
  Chip,
  CircularProgress,
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts';
 import { useUXMetrics } from '../../hooks/useUXMetrics';
 
@@ -34,6 +34,27 @@ interface MetricSummary {
  max: number;
  count: number;
 }
+
+const isMetricData = (value: unknown): value is MetricData => {
+ if (typeof value !== 'object' || value === null) return false;
+ const candidate = value as Partial<MetricData>;
+ return typeof candidate.metricName === 'string' && typeof candidate.value === 'number';
+};
+
+const isMetricSummary = (value: unknown): value is MetricSummary => {
+ if (typeof value !== 'object' || value === null) return false;
+ const candidate = value as Partial<MetricSummary>;
+ return typeof candidate.metricName === 'string' && typeof candidate.average === 'number';
+};
+
+/** useUXMetrics returns the API envelope ({ data, error }) or an empty array. */
+const extractMetrics = <T,>(
+ result: { data?: unknown; error?: any } | never[],
+ isValid: (value: unknown) => value is T
+): T[] => {
+ const list: unknown = Array.isArray(result) ? result : result.data;
+ return Array.isArray(list) ? list.filter(isValid) : [];
+};
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8', '#82CA9D'];
 
@@ -61,8 +82,8 @@ export const UXAnalyticsDashboard: React.FC = () => {
   getMetricsSummary(startDate, endDate),
   ]);
 
-  setMetrics(metricsData);
-  setSummary(summaryData);
+  setMetrics(extractMetrics(metricsData, isMetricData));
+  setSummary(extractMetrics(summaryData, isMetricSummary));
  } catch (err) {
   console.error('Failed to fetch UX analytics:', err);
  }
@@ -125,8 +146,8 @@ export const UXAnalyticsDashboard: React.FC = () => {
  }));
  };
 
- const uniqueMetrics = [...new Set(metrics.map(m => m.metricName))];
- const uniqueCategories = [...new Set(metrics.map(m => m.category))];
+ const uniqueMetrics = Array.from(new Set(metrics.map(m => m.metricName)));
+ const uniqueCategories = Array.from(new Set(metrics.map(m => m.category)));
 
  const timeSeriesData = processTimeSeriesData();
  const categoryData = processCategoryData();

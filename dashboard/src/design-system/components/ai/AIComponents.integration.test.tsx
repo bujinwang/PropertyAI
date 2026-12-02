@@ -8,10 +8,10 @@ import { screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme, testAccessibility, mockServices } from '../../../utils/test-utils';
 import { AIGeneratedContent } from './AIGeneratedContent';
-import { ConfidenceIndicator } from './ConfidenceIndicator';
-import { SuggestionChip } from './SuggestionChip';
-import { ExplanationTooltip } from './ExplanationTooltip';
-import { LoadingStateIndicator } from './LoadingStateIndicator';
+import ConfidenceIndicator from './ConfidenceIndicator';
+import SuggestionChip from './SuggestionChip';
+import ExplanationTooltip from './ExplanationTooltip';
+import LoadingStateIndicator from './LoadingStateIndicator';
 
 // Mock the AI service
 jest.mock('../../../services/aiService', () => mockServices.aiService);
@@ -31,7 +31,7 @@ describe('AI Components Integration', () => {
         >
           <div>
             <p>AI generated property description</p>
-            <ConfidenceIndicator value={85} showTooltip />
+            <ConfidenceIndicator confidence={85} showTooltip />
           </div>
         </AIGeneratedContent>
       );
@@ -77,15 +77,13 @@ describe('AI Components Integration', () => {
 
   describe('SuggestionChip with Feedback', () => {
     it('handles suggestion approval and rejection', async () => {
-      const onApprove = jest.fn();
-      const onReject = jest.fn();
+      const onFeedback = jest.fn();
       
-      renderWithTheme(
+      const { unmount } = renderWithTheme(
         <SuggestionChip
-          suggestion="Increase rent by 5% based on market analysis"
+          label="Increase rent by 5% based on market analysis"
           confidence={82}
-          onApprove={onApprove}
-          onReject={onReject}
+          onFeedback={onFeedback}
           showFeedback
         />
       );
@@ -95,14 +93,25 @@ describe('AI Components Integration', () => {
       expect(screen.getByText('82%')).toBeInTheDocument();
 
       // Test approval
-      const approveButton = screen.getByLabelText(/approve suggestion/i);
+      const approveButton = screen.getByLabelText(/mark as helpful/i);
       await user.click(approveButton);
-      expect(onApprove).toHaveBeenCalled();
+      expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }));
 
-      // Test rejection
-      const rejectButton = screen.getByLabelText(/reject suggestion/i);
+      unmount();
+
+      // Test rejection with a fresh chip
+      renderWithTheme(
+        <SuggestionChip
+          label="Increase rent by 5% based on market analysis"
+          confidence={82}
+          onFeedback={onFeedback}
+          showFeedback
+        />
+      );
+
+      const rejectButton = screen.getByLabelText(/mark as not helpful/i);
       await user.click(rejectButton);
-      expect(onReject).toHaveBeenCalled();
+      expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }));
     });
 
     it('allows detailed feedback with comments', async () => {
@@ -110,29 +119,30 @@ describe('AI Components Integration', () => {
       
       renderWithTheme(
         <SuggestionChip
-          suggestion="Schedule maintenance for HVAC system"
+          label="Schedule maintenance for HVAC system"
           confidence={90}
           onFeedback={onFeedback}
           showFeedback
-          allowComments
         />
       );
 
-      // Click thumbs down to show comment field
-      const thumbsDown = screen.getByLabelText(/mark as not helpful/i);
-      await user.click(thumbsDown);
+      // Open the detailed feedback form
+      const detailedFeedback = screen.getByLabelText(/provide detailed feedback/i);
+      await user.click(detailedFeedback);
 
       // Should show comment field
-      const commentField = await screen.findByPlaceholderText(/tell us why/i);
+      const commentField = await screen.findByPlaceholderText(/tell us more/i);
       expect(commentField).toBeInTheDocument();
 
       // Enter comment and submit
       await user.type(commentField, 'HVAC was recently serviced');
       
-      const submitButton = screen.getByText(/submit feedback/i);
+      const submitButton = screen.getByText(/^submit$/i);
       await user.click(submitButton);
 
-      expect(onFeedback).toHaveBeenCalledWith('negative', 'HVAC was recently serviced');
+      expect(onFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({ comment: 'HVAC was recently serviced' })
+      );
     });
   });
 
@@ -235,12 +245,12 @@ describe('AI Components Integration', () => {
             <div>
               <h3>Property Recommendations</h3>
               <SuggestionChip
-                suggestion="Consider upgrading kitchen appliances"
+                label="Consider upgrading kitchen appliances"
                 confidence={85}
                 showFeedback
               />
               <SuggestionChip
-                suggestion="Schedule deep cleaning before showing"
+                label="Schedule deep cleaning before showing"
                 confidence={92}
                 showFeedback
               />
@@ -251,7 +261,7 @@ describe('AI Components Integration', () => {
             title="How we calculate recommendations"
             content="Based on market trends, property condition, and tenant feedback"
           >
-            <ConfidenceIndicator value={88} showTooltip />
+            <ConfidenceIndicator confidence={88} showTooltip />
           </ExplanationTooltip>
         </div>
       );

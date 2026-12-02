@@ -71,6 +71,12 @@ interface UXReview {
  comments: any[];
 }
 
+interface UXReviewAssignment {
+ review: {
+  id: string;
+ };
+}
+
 interface UXReviewStatsData {
  totalReviews: number;
  openReviews: number;
@@ -98,28 +104,31 @@ const UXReviewDashboard: React.FC = () => {
  });
 
  // Fetch UX Review stats
- const { data: stats, isLoading: statsLoading } = useQuery<UXReviewStatsData>({
+ const { data: statsResult, isLoading: statsLoading } = useQuery({
   queryKey: ['ux-review-stats'],
-  queryFn: () => apiService.get('/ux-review/stats'),
+  queryFn: () => apiService.get<UXReviewStatsData>('/ux-review/stats'),
  });
+ const stats = statsResult?.data;
 
  // Fetch UX Reviews
- const { data: reviews, isLoading: reviewsLoading, refetch } = useQuery<UXReview[]>({
+ const { data: reviewsResult, isLoading: reviewsLoading, refetch } = useQuery({
   queryKey: ['ux-reviews', filters],
   queryFn: () => {
    const params = new URLSearchParams();
    Object.entries(filters).forEach(([key, value]) => {
     if (value) params.append(key, value);
    });
-   return apiService.get(`/ux-review?${params.toString()}`);
+   return apiService.get<UXReview[]>(`/ux-review?${params.toString()}`);
   },
  });
+ const reviews = reviewsResult?.data;
 
  // Fetch my assignments
- const { data: myAssignments } = useQuery<UXReview[]>({
+ const { data: assignmentsResult } = useQuery({
   queryKey: ['ux-review-assignments'],
-  queryFn: () => apiService.get(`/ux-review/assignments/${localStorage.getItem('userId')}`),
+  queryFn: () => apiService.get<UXReviewAssignment[]>(`/ux-review/assignments/${localStorage.getItem('userId')}`),
  });
+ const myAssignments = assignmentsResult?.data;
 
  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
   setTabValue(newValue);

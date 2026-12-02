@@ -15,6 +15,7 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from 'recharts';
+import type { DotProps } from 'recharts';
 import {
   Box,
   Typography,
@@ -26,6 +27,7 @@ import {
 import { format, parseISO } from 'date-fns';
 import { tokens } from '../../tokens';
 import { VisuallyHidden } from '../../accessibility';
+import { DEFAULT_COLORS } from '../types';
 import type { ChartProps, DataPoint, SeriesData } from '../types';
 
 const ChartContainer = styled(Box)(({ theme }) => ({
@@ -181,7 +183,7 @@ export const LineChart: React.FC<LineChartProps> = ({
   xAxisType = 'category',
   yAxisDomain,
   referenceLines = [],
-  colorScheme = tokens.colors.chart.default,
+  colorScheme = [...DEFAULT_COLORS],
   onDataPointClick,
   className,
   'data-testid': dataTestId,
@@ -393,7 +395,10 @@ export const LineChart: React.FC<LineChartProps> = ({
                   activeDot={{ 
                     r: 6, 
                     strokeWidth: 2,
-                    onClick: onDataPointClick ? (data, index) => onDataPointClick(data, index) : undefined
+                    onClick: onDataPointClick
+                      ? (dotProps: DotProps & { payload: DataPoint; index: number }) =>
+                          onDataPointClick(dotProps.payload, dotProps.index)
+                      : undefined
                   }}
                   connectNulls={connectNulls}
                   isAnimationActive={animated}

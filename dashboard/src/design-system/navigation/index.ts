@@ -10,6 +10,8 @@ export type {
   NavigationBreakpoint 
 } from './NavigationProvider';
 
+import type { NavigationItem } from './NavigationProvider';
+
 // Navigation components
 export { DesktopSidebar } from './components/DesktopSidebar';
 export { TabletDrawer } from './components/TabletDrawer';

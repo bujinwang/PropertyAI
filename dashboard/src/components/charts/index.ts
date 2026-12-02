@@ -43,6 +43,48 @@ export interface ChartConfig {
 }
 
 // Utility functions for chart data manipulation
+
+/**
+ * Adapt a flat `{ date, value }` trend series (the shape returned by
+ * `dashboardService.getTrendData`) to the series shape consumed by the line
+ * chart components.
+ */
+export const trendToSeries = (
+  data: Array<{ date: string; value: number; label?: string }>,
+  name: string = 'Value',
+  color: string = '#1976d2'
+): Array<{ id: string; name: string; color: string; data: Array<{ x: string; y: number }> }> => [
+  {
+    id: 'value',
+    name,
+    color,
+    data: data.map(point => ({
+      x: point.label || point.date,
+      y: point.value,
+    })),
+  },
+];
+
+/**
+ * Same adapter for the bar chart components, which key their series data by
+ * `{ label, value }` instead of `{ x, y }`.
+ */
+export const trendToBarSeries = (
+  data: Array<{ date: string; value: number; label?: string }>,
+  name: string = 'Value',
+  color: string = '#1976d2'
+): Array<{ id: string; name: string; color: string; data: Array<{ label: string; value: number }> }> => [
+  {
+    id: 'value',
+    name,
+    color,
+    data: data.map(point => ({
+      label: point.label || point.date,
+      value: point.value,
+    })),
+  },
+];
+
 export const formatChartValue = (value: number, decimals: number = 2): string => {
   return value.toFixed(decimals);
 };

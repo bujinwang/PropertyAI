@@ -72,8 +72,10 @@ export interface GeneratedReport {
 
 export interface ReportParameters {
   dateRange?: {
-    start: Date;
-    end: Date;
+    // A report request can be built up in the UI one bound at a time, so the
+    // range is not guaranteed to be complete until generation is requested.
+    start?: Date;
+    end?: Date;
   };
   propertyIds?: string[];
   tenantIds?: string[];

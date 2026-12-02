@@ -134,7 +134,7 @@ const theme = createTheme();
 const CriticalAlertsDashboardManualTest: React.FC = () => {
   const handleAlertSelect = (alert: EmergencyAlert) => {
     console.log('Selected alert:', alert);
-    alert('Alert selected: ' + alert.title);
+    window.alert('Alert selected: ' + alert.title);
   };
 
   return (

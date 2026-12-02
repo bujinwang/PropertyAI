@@ -3,6 +3,65 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import '@testing-library/jest-dom';
 import AIReportingDashboard from './AIReportingDashboard';
 import { reportingService } from '../services/reportingService';
+import type { GeneratedReport, ReportTemplate } from '../types/reporting';
+
+const createMockTemplate = (overrides: Partial<ReportTemplate> = {}): ReportTemplate => ({
+  id: 'template-1',
+  name: 'AI Executive Summary',
+  type: 'monthly',
+  category: 'executive',
+  sections: ['summary', 'insights'],
+  dataSources: ['financial', 'ai'],
+  visualizations: ['text'],
+  filters: {},
+  styling: {
+    theme: 'default',
+    colors: { primary: '#000000', secondary: '#666666', success: '#00ff00', warning: '#ffaa00', error: '#ff0000' },
+    fonts: { primary: 'sans-serif', secondary: 'serif' },
+  },
+  isActive: true,
+  isPublic: false,
+  createdBy: 'user-1',
+  version: 1,
+  tags: ['ai'],
+  createdAt: new Date('2025-01-01'),
+  updatedAt: new Date('2025-01-01'),
+  ...overrides,
+});
+
+const createMockReport = (overrides: Partial<GeneratedReport> = {}): GeneratedReport => ({
+  id: 'report-1',
+  templateId: 'template-1',
+  templateName: 'AI Executive Summary',
+  generatedAt: new Date('2025-01-15'),
+  parameters: {},
+  data: {},
+  insights: [
+    {
+      id: 'insight-1',
+      type: 'trend',
+      title: 'Revenue Growth',
+      description: '15% increase in revenue',
+      priority: 'high',
+      impact: 8,
+      confidence: 0.92,
+      data: {},
+      generatedAt: new Date('2025-01-15'),
+    },
+  ],
+  recommendations: [],
+  metadata: { dataSources: ['financial'], confidence: 0.87 },
+  status: 'completed',
+  format: 'pdf',
+  downloadCount: 0,
+  isPublic: false,
+  createdBy: 'user-1',
+  recipientEmails: [],
+  tags: [],
+  version: 1,
+  auditTrail: [],
+  ...overrides,
+});
 
 // Mock the reporting service
 jest.mock('../services/reportingService');
@@ -51,87 +110,48 @@ describe('AIReportingDashboard', () => {
     mockUseAuth.useAuth = jest.fn(() => ({ user: mockUser }));
 
     // Mock reporting service methods
-    mockReportingService.getTemplates.mockResolvedValue({
-      templates: [
-        {
-          id: 'template-1',
-          name: 'AI Executive Summary',
-          sections: [
-            { type: 'summary', dataSource: 'financial', visualization: 'text' },
-            { type: 'insights', dataSource: 'ai', visualization: 'text' }
-          ],
-          ownerId: 'user-1'
-        }
-      ]
-    });
+    mockReportingService.getTemplates.mockResolvedValue([
+      createMockTemplate()
+    ]);
 
     mockReportingService.getReports.mockResolvedValue({
-      reports: [
-        {
-          id: 'report-1',
-          templateId: 'template-1',
-          reportDate: '2025-01-15',
-          status: 'generated',
-          aiConfidence: 87,
-          content: {
-            summary: 'AI-generated executive summary',
-            insights: [
-              {
-                type: 'trend',
-                title: 'Revenue Growth',
-                description: '15% increase in revenue',
-                confidence: 0.92
-              }
-            ]
-          },
-          periodStart: '2025-01-01',
-          periodEnd: '2025-01-31'
-        }
-      ],
-      total: 1
+      reports: [createMockReport()],
+      pagination: { total: 1, limit: 20, offset: 0, hasMore: false }
     });
 
-    mockReportingService.getScheduledReports.mockResolvedValue({
-      schedules: [
-        {
-          id: 'schedule-1',
-          templateId: 'template-1',
-          frequency: 'monthly',
-          recipients: ['test@example.com'],
-          format: 'pdf',
-          isActive: true
-        }
-      ]
-    });
+    mockReportingService.getScheduledReports.mockResolvedValue([
+      {
+        id: 'schedule-1',
+        templateId: 'template-1',
+        frequency: 'monthly',
+        recipients: ['test@example.com'],
+        format: 'pdf',
+        isActive: true
+      }
+    ]);
 
-    mockReportingService.getAuditTrail.mockResolvedValue({
-      auditTrail: [
+    mockReportingService.getReportAuditTrail.mockResolvedValue({
+      logs: [
         {
           id: 'audit-1',
           action: 'generated',
           resourceType: 'report',
-          resourceId: 'report-1',
+          details: {},
           createdAt: '2025-01-15T10:00:00Z',
-          user: { id: 'user-1', firstName: 'Test', lastName: 'User', email: 'test@example.com' },
-          riskLevel: 'low',
-          dataSensitivity: 'internal'
+          user: { id: 'user-1', firstName: 'Test', lastName: 'User', email: 'test@example.com' }
         }
       ],
       total: 1,
       hasMore: false
     });
 
-    mockReportingService.getComplianceStatus.mockResolvedValue({
-      complianceChecks: [
-        {
-          id: 'check-1',
-          checkType: 'gdpr',
-          status: 'passed',
-          severity: 'low',
-          findings: [],
-          violations: []
-        }
-      ]
+    mockReportingService.getComplianceReport.mockResolvedValue({
+      period: {},
+      auditSummary: [],
+      complianceIssues: 0,
+      complianceDetails: [],
+      dataSensitivityStats: [],
+      generatedAt: '2025-01-15T10:00:00Z'
     });
   });
 
@@ -176,7 +196,7 @@ describe('AIReportingDashboard', () => {
       expect(screen.getByText('2025-01-15')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('generated')).toBeInTheDocument();
+    expect(screen.getByText('completed')).toBeInTheDocument();
     expect(screen.getByText('87%')).toBeInTheDocument(); // AI confidence
   });
 
@@ -196,11 +216,8 @@ describe('AIReportingDashboard', () => {
 
   it('generates report with AI parameters', async () => {
     mockReportingService.generateReport.mockResolvedValue({
-      id: 'new-report-1',
-      templateId: 'template-1',
-      status: 'generating',
-      aiConfidence: 0,
-      content: {}
+      reportId: 'new-report-1',
+      status: 'generating'
     });
 
     render(<AIReportingDashboard />);
@@ -245,6 +262,7 @@ describe('AIReportingDashboard', () => {
 
     // Click on report to view details
     const reportRow = screen.getByText('2025-01-15').closest('tr');
+    if (!reportRow) throw new Error('Report row not found');
     const viewButton = within(reportRow).getByRole('button', { name: /view|details/i });
     fireEvent.click(viewButton);
 
@@ -255,9 +273,12 @@ describe('AIReportingDashboard', () => {
   });
 
   it('handles email delivery with AI insights', async () => {
-    mockReportingService.sendReportEmail.mockResolvedValue({
-      success: true,
-      messageId: 'msg-123'
+    mockReportingService.deliverReportByEmail.mockResolvedValue({
+      reportId: 'report-1',
+      totalRecipients: 1,
+      successfulDeliveries: 1,
+      failedDeliveries: 0,
+      results: [{ email: 'recipient@example.com', success: true, notificationId: 'msg-123' }]
     });
 
     render(<AIReportingDashboard />);
@@ -282,7 +303,7 @@ describe('AIReportingDashboard', () => {
     fireEvent.click(sendButton);
 
     await waitFor(() => {
-      expect(mockReportingService.sendReportEmail).toHaveBeenCalled();
+      expect(mockReportingService.deliverReportByEmail).toHaveBeenCalled();
     });
   });
 
@@ -294,10 +315,10 @@ describe('AIReportingDashboard', () => {
     fireEvent.click(tabs[3]); // Audit Trail tab
 
     await waitFor(() => {
-      expect(mockReportingService.getAuditTrail).toHaveBeenCalled();
+      expect(mockReportingService.getReportAuditTrail).toHaveBeenCalled();
     });
 
-    expect(screen.getByText('generated')).toBeInTheDocument();
+    expect(screen.getByText('completed')).toBeInTheDocument();
     expect(screen.getByText('Test User')).toBeInTheDocument();
     expect(screen.getByText('low')).toBeInTheDocument(); // Risk level
   });
@@ -310,7 +331,7 @@ describe('AIReportingDashboard', () => {
     fireEvent.click(tabs[4]); // Compliance tab
 
     await waitFor(() => {
-      expect(mockReportingService.getComplianceStatus).toHaveBeenCalled();
+      expect(mockReportingService.getComplianceReport).toHaveBeenCalled();
     });
 
     expect(screen.getByText('gdpr')).toBeInTheDocument();
@@ -362,26 +383,27 @@ describe('AIReportingDashboard', () => {
     fireEvent.click(tabs[3]);
 
     await waitFor(() => {
-      expect(mockReportingService.getAuditTrail).toHaveBeenCalled();
+      expect(mockReportingService.getReportAuditTrail).toHaveBeenCalled();
     });
 
     // Test filtering by action
     const actionFilter = screen.getByTestId('select');
     fireEvent.change(actionFilter, { target: { value: 'generated' } });
 
-    expect(mockReportingService.getAuditTrail).toHaveBeenCalledWith(
+    expect(mockReportingService.getReportAuditTrail).toHaveBeenCalledWith(
       'report-1',
       expect.objectContaining({
-        action: 'generated'
+        actions: ['generated']
       })
     );
   });
 
   it('exports reports with AI insights', async () => {
     mockReportingService.exportReport.mockResolvedValue({
-      fileName: 'report-1.pdf',
-      downloadUrl: 'http://example.com/download/report-1.pdf',
-      format: 'pdf'
+      format: 'pdf',
+      filename: 'report-1.pdf',
+      data: new Blob(['report']),
+      size: 6
     });
 
     render(<AIReportingDashboard />);
@@ -405,11 +427,8 @@ describe('AIReportingDashboard', () => {
 
   it('handles concurrent operations safely', async () => {
     mockReportingService.generateReport.mockResolvedValue({
-      id: 'report-1',
-      templateId: 'template-1',
-      status: 'generated',
-      aiConfidence: 85,
-      content: { summary: 'Generated report' }
+      reportId: 'report-1',
+      status: 'generating'
     });
 
     render(<AIReportingDashboard />);
@@ -429,11 +448,8 @@ describe('AIReportingDashboard', () => {
   it('displays loading states during AI operations', async () => {
     mockReportingService.generateReport.mockImplementation(
       () => new Promise(resolve => setTimeout(() => resolve({
-        id: 'report-1',
-        templateId: 'template-1',
-        status: 'generated',
-        aiConfidence: 85,
-        content: { summary: 'Generated report' }
+        reportId: 'report-1',
+        status: 'generating'
       }), 1000))
     );
 

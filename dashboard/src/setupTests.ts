@@ -22,7 +22,7 @@ global.IntersectionObserver = class IntersectionObserver {
   unobserve() {
     return null;
   }
-};
+} as unknown as typeof IntersectionObserver;
 
 // Mock ResizeObserver for tests
 global.ResizeObserver = class ResizeObserver {

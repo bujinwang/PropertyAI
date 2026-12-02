@@ -232,7 +232,6 @@ export const ApplicantComparison: React.FC<ApplicantComparisonProps> = ({
                         <ConfidenceIndicator
                           confidence={applicant.confidence}
                           size="small"
-                          showLabel
                         />
                       </TableCell>
                     ))}

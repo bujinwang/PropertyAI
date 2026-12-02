@@ -103,7 +103,7 @@ const ReportDashboard: React.FC = () => {
   const [generationDialog, setGenerationDialog] = useState(false);
   const [previewDialog, setPreviewDialog] = useState(false);
   const [customizationDialog, setCustomizationDialog] = useState(false);
-  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
+  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
     open: false,
     message: '',
     severity: 'info'
@@ -152,7 +152,7 @@ const ReportDashboard: React.FC = () => {
     }
   };
 
-  const showSnackbar = (message: string, severity: 'success' | 'error' | 'info' = 'info') => {
+  const showSnackbar = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'info') => {
     setSnackbar({ open: true, message, severity });
   };
 
@@ -499,7 +499,7 @@ const ReportDashboard: React.FC = () => {
                       fullWidth
                       label="Recipient Emails"
                       placeholder="email1@example.com, email2@example.com"
-                      value={generationForm.recipientEmails.join(', ')}
+                      value={(generationForm.recipientEmails ?? []).join(', ')}
                       onChange={(e) => setGenerationForm(prev => ({
                         ...prev,
                         recipientEmails: e.target.value.split(',').map(email => email.trim()).filter(Boolean)
@@ -520,11 +520,11 @@ const ReportDashboard: React.FC = () => {
                         ...prev.parameters,
                         dateRange: {
                           ...prev.parameters.dateRange,
-                          start: date
+                          start: date ?? undefined
                         }
                       }
                     }))}
-                    renderInput={(params) => <TextField {...params} fullWidth />}
+                    slotProps={{ textField: { fullWidth: true } }}
                   />
                 </Grid>
 
@@ -538,11 +538,11 @@ const ReportDashboard: React.FC = () => {
                         ...prev.parameters,
                         dateRange: {
                           ...prev.parameters.dateRange,
-                          end: date
+                          end: date ?? undefined
                         }
                       }
                     }))}
-                    renderInput={(params) => <TextField {...params} fullWidth />}
+                    slotProps={{ textField: { fullWidth: true } }}
                   />
                 </Grid>
               </Grid>

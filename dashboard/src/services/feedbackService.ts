@@ -237,8 +237,8 @@ class FeedbackService {
         if (!acc[item.category]) {
           acc[item.category] = { count: 0, totalRating: 0 };
         }
-        acc[item.category].count += parseInt(item.count);
-        acc[item.category].totalRating += item.rating * parseInt(item.count);
+        acc[item.category].count += parseInt(String(item.count));
+        acc[item.category].totalRating += item.rating * parseInt(String(item.count));
         return acc;
       }, {} as Record<string, { count: number; totalRating: number }>);
 

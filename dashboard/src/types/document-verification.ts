@@ -2,7 +2,7 @@
  * Document Verification Types and Interfaces
  */
 
-export type VerificationStatus = 'submitted' | 'in_review' | 'verified' | 'rejected';
+export type VerificationStatus = 'uploading' | 'submitted' | 'in_review' | 'verified' | 'rejected';
 export type ActionPriority = 'low' | 'medium' | 'high' | 'critical';
 export type DocumentType = 'income_proof' | 'government_id' | 'reference_letter' | 'bank_statement' | 'employment_letter' | 'other';
 
@@ -15,6 +15,7 @@ export interface RequiredAction {
   priority: ActionPriority;
   dueDate?: Date;
   completed: boolean;
+  completedAt?: Date;
   aiGenerated: boolean;
   confidence?: number;
   explanation?: string;
@@ -33,6 +34,8 @@ export interface VerificationDocument {
   confidence?: number;
   aiAnalysis?: string;
   rejectionReason?: string;
+  size?: number;
+  mimeType?: string;
 }
 
 /**
@@ -59,4 +62,23 @@ export interface VerificationStep {
   completed: boolean;
   active: boolean;
   confidence?: number;
+}
+/**
+ * Result of submitting a document for verification.
+ */
+export interface DocumentSubmissionResponse {
+  document: VerificationDocument;
+  message?: string;
+}
+
+/**
+ * AI analysis result for a submitted document.
+ */
+export interface DocumentAnalysisResult {
+  documentId: string;
+  status: VerificationStatus;
+  confidence: number;
+  issues?: string[];
+  findings?: string[];
+  analyzedAt: Date;
 }

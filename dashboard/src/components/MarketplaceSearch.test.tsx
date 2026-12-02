@@ -5,7 +5,7 @@ import MarketplaceSearch from './MarketplaceSearch';
 
 const mockFetch = jest.fn();
 
-const renderWithQueryClient = (ui) => {
+const renderWithQueryClient = (ui: React.ReactElement) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });

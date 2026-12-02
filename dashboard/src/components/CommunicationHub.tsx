@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import ConversationList from './ConversationList';
 import MessageDisplay from './MessageDisplay';
 import MessageInput from './MessageInput';
-import { analyzeSentiment, getMessages } from '../services/apiService';
+import { apiService } from '../services/apiService';
 import { SentimentResponse, Message } from '../types/types';
 
 const CommunicationHub: React.FC = () => {
@@ -11,13 +11,13 @@ const CommunicationHub: React.FC = () => {
 
   useEffect(() => {
     if (selectedConversation) {
-      getMessages(selectedConversation).then((data) => setMessages(data));
+      apiService.getMessages(selectedConversation).then((data) => setMessages(data));
     }
   }, [selectedConversation]);
 
   const handleSendMessage = async (message: string) => {
     if (selectedConversation) {
-      const { sentiment } = (await analyzeSentiment(
+      const { sentiment } = (await apiService.analyzeSentiment(
         message
       )) as SentimentResponse;
       const newMessage: Message = {

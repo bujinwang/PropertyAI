@@ -30,6 +30,13 @@ import type {
 } from '../types/ai';
 
 /**
+ * `apiService` wraps every response in `{ data?: T; error?: any }`. These
+ * clients surface the payload directly, so unwrap it as the declared T. The
+ * helper is an identity function at runtime (no behavior change).
+ */
+const unwrap = <T>(response: { data?: T }): T => response.data as T;
+
+/**
  * AI Communication Training API Client
  */
 export class AICommunicationService {
@@ -40,7 +47,7 @@ export class AICommunicationService {
    */
   async getResponseSettings(): Promise<ResponseSettings> {
     const response = await apiService.get<ResponseSettings>(`${this.baseUrl}/settings`);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -48,7 +55,7 @@ export class AICommunicationService {
    */
   async updateResponseSettings(settings: Partial<ResponseSettings>): Promise<ResponseSettings> {
     const response = await apiService.put<ResponseSettings>(`${this.baseUrl}/settings`, settings);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -57,7 +64,7 @@ export class AICommunicationService {
   async getScenarios(category?: string): Promise<CommunicationScenario[]> {
     const params = category ? { category } : undefined;
     const response = await apiService.get<CommunicationScenario[]>(`${this.baseUrl}/scenarios`, params);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -65,7 +72,7 @@ export class AICommunicationService {
    */
   async updateScenario(scenarioId: string, updates: Partial<CommunicationScenario>): Promise<CommunicationScenario> {
     const response = await apiService.put<CommunicationScenario>(`${this.baseUrl}/scenarios/${scenarioId}`, updates);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -73,7 +80,7 @@ export class AICommunicationService {
    */
   async getToneStyleConfig(): Promise<ToneStyleConfig> {
     const response = await apiService.get<ToneStyleConfig>(`${this.baseUrl}/tone-style`);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -81,7 +88,7 @@ export class AICommunicationService {
    */
   async updateToneStyleConfig(config: Partial<ToneStyleConfig>): Promise<ToneStyleConfig> {
     const response = await apiService.put<ToneStyleConfig>(`${this.baseUrl}/tone-style`, config);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -89,7 +96,7 @@ export class AICommunicationService {
    */
   async getPendingTemplates(): Promise<CommunicationTemplate[]> {
     const response = await apiService.get<CommunicationTemplate[]>(`${this.baseUrl}/templates/pending`);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -99,7 +106,7 @@ export class AICommunicationService {
     const response = await apiService.post<CommunicationTemplate>(`${this.baseUrl}/templates/${templateId}/approve`, {
       comments
     });
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -109,7 +116,7 @@ export class AICommunicationService {
     const response = await apiService.post<CommunicationTemplate>(`${this.baseUrl}/templates/${templateId}/reject`, {
       reason
     });
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -120,7 +127,7 @@ export class AICommunicationService {
       scenario,
       config
     });
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -138,7 +145,7 @@ export class AICommunicationService {
    */
   async getExplanation(decisionId: string): Promise<AIExplanation> {
     const response = await apiService.get<AIExplanation>(`${this.baseUrl}/explanations/${decisionId}`);
-    return response.data;
+    return unwrap(response);
   }
 }
 
@@ -160,7 +167,7 @@ export class AIRiskAssessmentService {
     }
 
     const response = await apiService.get<RiskAssessmentMetrics>(`${this.baseUrl}/metrics`, params);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -174,7 +181,7 @@ export class AIRiskAssessmentService {
     sortOrder?: 'asc' | 'desc';
   }): Promise<Applicant[]> {
     const response = await apiService.get<Applicant[]>(`${this.baseUrl}/applicants`, filters);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -182,7 +189,7 @@ export class AIRiskAssessmentService {
    */
   async getRiskAssessment(applicantId: string): Promise<RiskAssessment> {
     const response = await apiService.get<RiskAssessment>(`${this.baseUrl}/assessments/${applicantId}`);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -192,7 +199,7 @@ export class AIRiskAssessmentService {
     const response = await apiService.post<ApplicantComparison>(`${this.baseUrl}/compare`, {
       applicantIds
     });
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -207,7 +214,7 @@ export class AIRiskAssessmentService {
       status,
       reason
     });
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -215,7 +222,7 @@ export class AIRiskAssessmentService {
    */
   async getRiskFactorExplanation(factorId: string): Promise<AIExplanation> {
     const response = await apiService.get<AIExplanation>(`${this.baseUrl}/factors/${factorId}/explanation`);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -238,7 +245,7 @@ export class EmergencyResponseService {
   async getActiveAlerts(propertyId?: string): Promise<EmergencyAlert[]> {
     const params = propertyId ? { propertyId } : undefined;
     const response = await apiService.get<EmergencyAlert[]>(`${this.baseUrl}/alerts`, params);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -246,7 +253,7 @@ export class EmergencyResponseService {
    */
   async getAlertDetails(alertId: string): Promise<EmergencyAlertDetails> {
     const response = await apiService.get<EmergencyAlertDetails>(`${this.baseUrl}/alerts/${alertId}`);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -257,7 +264,7 @@ export class EmergencyResponseService {
       status,
       notes
     });
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -266,7 +273,7 @@ export class EmergencyResponseService {
   async getEmergencyContacts(propertyId?: string): Promise<EmergencyContact[]> {
     const params = propertyId ? { propertyId } : undefined;
     const response = await apiService.get<EmergencyContact[]>(`${this.baseUrl}/contacts`, params);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -274,7 +281,7 @@ export class EmergencyResponseService {
    */
   async createEmergencyReport(report: EmergencyReportData): Promise<EmergencyReport> {
     const response = await apiService.post<EmergencyReport>(`${this.baseUrl}/reports`, report);
-    return response.data;
+    return unwrap(response);
   }
 
   /**
@@ -284,7 +291,7 @@ export class EmergencyResponseService {
     const response = await apiService.get<ResponseProtocol[]>(`${this.baseUrl}/protocols`, {
       alertType
     });
-    return response.data;
+    return unwrap(response);
   }
 
   /**

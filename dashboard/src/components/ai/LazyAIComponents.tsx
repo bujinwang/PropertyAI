@@ -48,26 +48,22 @@ export const LazyMarketIntelligenceScreen = createLazyAIComponent(
   () => <LoadingStateIndicator message="Loading Market Intelligence..." variant="skeleton" />
 );
 
-// Lazy load AI component groups
+// Lazy load AI component groups. These barrels expose named exports only, so
+// the loaded module is adapted to the default-export shape `React.lazy` needs.
 export const LazyRiskAssessmentComponents = createLazyAIComponent(
-  () => import('../../components/risk-assessment'),
+  () =>
+    import('../../components/risk-assessment/RiskAssessmentDashboard').then(
+      module => ({ default: module.RiskAssessmentDashboard })
+    ),
   () => <LoadingStateIndicator message="Loading Risk Assessment Components..." variant="spinner" />
 );
 
 export const LazyCommunicationTrainingComponents = createLazyAIComponent(
-  () => import('../../components/communication-training'),
+  () =>
+    import('../../components/communication-training/TemplateApprovalWorkflow').then(
+      module => ({ default: module.default })
+    ),
   () => <LoadingStateIndicator message="Loading Communication Training Components..." variant="spinner" />
-);
-
-// Lazy load heavy AI utilities
-export const LazyAIAnalytics = createLazyAIComponent(
-  () => import('../../utils/analytics'),
-  () => <div>Loading Analytics...</div>
-);
-
-export const LazyAIMonitoring = createLazyAIComponent(
-  () => import('../../utils/monitoring'),
-  () => <div>Loading Monitoring...</div>
 );
 
 // Export all lazy components for easy importing
@@ -82,6 +78,4 @@ export default {
   LazyMarketIntelligenceScreen,
   LazyRiskAssessmentComponents,
   LazyCommunicationTrainingComponents,
-  LazyAIAnalytics,
-  LazyAIMonitoring,
 };

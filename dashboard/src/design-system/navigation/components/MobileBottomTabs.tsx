@@ -20,7 +20,7 @@ export interface MobileBottomTabsProps {
 }
 
 // Styled components
-const StyledBottomNavigation = styled(BottomNavigation)(({ theme }) => ({
+const StyledBottomNavigation = styled(BottomNavigation)<{ component?: React.ElementType }>(({ theme }) => ({
   position: 'fixed',
   bottom: 0,
   left: 0,

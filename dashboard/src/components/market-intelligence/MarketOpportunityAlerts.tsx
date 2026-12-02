@@ -135,13 +135,9 @@ const MarketOpportunityAlerts: React.FC<MarketOpportunityAlertsProps> = ({
   setActionNotes('');
  };
 
- const handleFeedback = (type: 'positive' | 'negative', comment?: string) => {
+ const handleFeedback = (feedback: AIFeedback) => {
   if (onFeedback) {
-   onFeedback({
-    type,
-    comment,
-    timestamp: new Date(),
-   });
+   onFeedback(feedback);
   }
  };
 
@@ -202,7 +198,7 @@ const MarketOpportunityAlerts: React.FC<MarketOpportunityAlertsProps> = ({
     <CardContent>
      <Grid container spacing={2}>
       {sortedOpportunities.map((opportunity) => (
-       <Grid size={12} key={opportunity.id}>
+       <Grid xs={12} key={opportunity.id}>
         <Card 
          variant="outlined"
          sx={{ 

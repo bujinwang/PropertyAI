@@ -24,7 +24,11 @@ export const useUXMetrics = (options: UXMetricsOptions = {}) => {
 
   const { autoTrack = true, source = 'dashboard', category = 'general' } = options;
 
-  const recordMetric = useCallback(async (metric: Omit<UXMetricData, 'source' | 'category'>) => {
+  // Callers may supply a category per metric; `options.category` remains the
+  // value written to the payload (it overrides the call-site one below).
+  const recordMetric = useCallback(async (
+    metric: Omit<UXMetricData, 'source' | 'category'> & { category?: UXMetricData['category'] }
+  ) => {
     try {
       setIsLoading(true);
       setError(null);

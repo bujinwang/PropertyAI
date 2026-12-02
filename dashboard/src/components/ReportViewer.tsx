@@ -31,7 +31,34 @@ import {
   Security as SecurityIcon,
   Assessment as AssessmentIcon
 } from '@mui/icons-material';
-import { reportingService, GeneratedReport, ReportVersion } from '../services/reportingService';
+import { reportingService } from '../services/reportingService';
+import type { GeneratedReport as ApiGeneratedReport } from '../types/reporting';
+
+// Report payload enriched with the display-only fields the viewer renders.
+type GeneratedReport = ApiGeneratedReport & {
+  aiConfidence?: number;
+  periodStart?: string;
+  periodEnd?: string;
+  content?: {
+    insights?: Array<{
+      type?: string;
+      confidence?: number;
+      text?: string;
+      source?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  };
+};
+
+// Version metadata returned by `reportingService.getReportVersions`, extended
+// with the display-only fields the viewer renders.
+type ReportVersion = Awaited<
+  ReturnType<typeof reportingService.getReportVersions>
+>['versions'][number] & {
+  complianceStatus?: 'passed' | 'failed' | 'pending';
+  creator?: { firstName: string; lastName: string };
+};
 import AuditTrailViewer from './AuditTrailViewer';
 
 interface ReportViewerProps {
@@ -77,13 +104,15 @@ const ReportViewer: React.FC<ReportViewerProps> = ({ reportId, onClose }) => {
   const handleExport = async (format: 'pdf' | 'csv' | 'excel' = 'pdf') => {
     setExporting(true);
     try {
-      const { fileName, downloadUrl } = await reportingService.exportReport(reportId, format);
+      const { filename, data } = await reportingService.exportReport(reportId, format);
 
       // Trigger download
+      const downloadUrl = URL.createObjectURL(data);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.download = fileName;
+      link.download = filename;
       link.click();
+      URL.revokeObjectURL(downloadUrl);
     } catch (err: any) {
       setError(err.message || 'Failed to export report');
     } finally {
@@ -339,7 +368,7 @@ const ReportViewer: React.FC<ReportViewerProps> = ({ reportId, onClose }) => {
                           {version.aiConfidence ? `${version.aiConfidence}%` : 'N/A'}
                         </TableCell>
                         <TableCell>
-                          {version.creator.firstName} {version.creator.lastName}
+                          {version.creator?.firstName} {version.creator?.lastName}
                         </TableCell>
                         <TableCell>
                           {new Date(version.createdAt).toLocaleString()}
@@ -355,10 +384,7 @@ const ReportViewer: React.FC<ReportViewerProps> = ({ reportId, onClose }) => {
           {/* Audit Tab */}
           {selectedTab === 3 && (
             <Box sx={{ mt: 2 }}>
-              <AuditTrailViewer
-                reportId={reportId}
-                title="Report Audit Trail"
-              />
+              <AuditTrailViewer reportId={reportId} />
             </Box>
           )}
         </CardContent>

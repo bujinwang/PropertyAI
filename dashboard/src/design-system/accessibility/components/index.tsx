@@ -3,6 +3,7 @@
 
 import React, { forwardRef, ReactNode } from 'react';
 import { styled } from '@mui/material/styles';
+import type { SxProps, Theme } from '@mui/material/styles';
 
 /**
  * VisuallyHidden component for screen reader only content
@@ -14,17 +15,17 @@ export interface VisuallyHiddenProps {
   className?: string;
 }
 
-const VisuallyHiddenElement = styled('span')({
-  position: 'absolute !important',
-  width: '1px !important',
-  height: '1px !important',
-  padding: '0 !important',
-  margin: '-1px !important',
-  overflow: 'hidden !important',
-  clip: 'rect(0, 0, 0, 0) !important',
-  whiteSpace: 'nowrap !important',
-  border: '0 !important',
-});
+const VisuallyHiddenElement = styled('span')`
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+`;
 
 export const VisuallyHidden = forwardRef<HTMLElement, VisuallyHiddenProps>(
   ({ children, as = 'span', className, ...props }, ref) => {
@@ -130,7 +131,7 @@ FocusableContainer.displayName = 'FocusableContainer';
  */
 export interface LandmarkProps {
   children: ReactNode;
-  role?: 'banner' | 'navigation' | 'main' | 'complementary' | 'contentinfo' | 'region';
+  role?: 'banner' | 'navigation' | 'main' | 'complementary' | 'contentinfo' | 'region' | 'form';
   'aria-label'?: string;
   'aria-labelledby'?: string;
   className?: string;
@@ -306,6 +307,7 @@ export interface StatusMessageProps {
   children: ReactNode;
   role?: 'status' | 'alert';
   className?: string;
+  sx?: SxProps<Theme>;
 }
 
 const StatusMessageElement = styled('div')<{ status: StatusMessageProps['status'] }>(({ theme, status }) => {

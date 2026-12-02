@@ -10,6 +10,16 @@ export * from './useAIService';
 export * from './usePersonalization';
 
 // Emergency Response hooks
+// `useAIService` also declares emergency hooks with these names; export the
+// dedicated module explicitly so the barrel has no ambiguous re-exports and the
+// emergency-response implementations win.
+export {
+  useEmergencyAlerts,
+  useEmergencyAlert,
+  useUpdateAlertStatus,
+  useEmergencyContacts,
+  useResponseProtocols,
+} from './useEmergencyResponse';
 export * from './useEmergencyResponse';
 
 // Document Verification hooks

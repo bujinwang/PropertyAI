@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { TextField, Button, List, ListItem, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import marketplaceService from '../services/marketplaceService';
+
+interface MarketplaceMatchResult {
+  id: string;
+  property: { address: string };
+  matchScore: number;
+}
 
 const MarketplaceSearch = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filters, setFilters] = useState({ location: '', priceRange: [0, 0], amenities: [] });
-  const [matches, setMatches] = useState([]);
+  const [matches, setMatches] = useState<MarketplaceMatchResult[]>([]);
 
   const { data, refetch } = useQuery({
     queryKey: ['matches', searchTerm, filters],

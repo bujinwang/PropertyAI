@@ -89,7 +89,6 @@ reportWebVitals((metric) => {
     metadata: {
       id: metric.id,
       delta: metric.delta,
-      rating: metric.rating,
     },
   });
 

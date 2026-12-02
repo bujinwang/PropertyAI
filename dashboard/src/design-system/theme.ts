@@ -109,7 +109,9 @@ const theme = createTheme({
     borderRadius: parseInt(tokens.borderRadius.md.replace('rem', '')) * 16, // Convert rem to px for MUI
   },
   shadows: [
-    tokens.shadows.none,
+    // MUI's Shadows tuple requires the first entry to be the literal 'none';
+    // tokens.shadows.none holds the same value but is typed as `string`.
+    'none',
     tokens.shadows.sm,
     tokens.shadows.base,
     tokens.shadows.md,

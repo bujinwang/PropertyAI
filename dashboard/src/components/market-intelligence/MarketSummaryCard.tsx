@@ -89,16 +89,12 @@ const MarketSummaryCard: React.FC<MarketSummaryCardProps> = ({
     event: React.SyntheticEvent,
     isExpanded: boolean
   ) => {
-    setExpandedRecommendation(isExpanded ? panel : false);
+    setExpandedRecommendation(isExpanded ? panel : null);
   };
 
-  const handleFeedback = (type: 'positive' | 'negative', comment?: string) => {
+  const handleFeedback = (feedback: AIFeedback) => {
     if (onFeedback) {
-      onFeedback({
-        type,
-        comment,
-        timestamp: new Date(),
-      });
+      onFeedback(feedback);
     }
   };
 

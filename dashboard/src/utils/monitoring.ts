@@ -12,7 +12,7 @@ export interface ErrorReport {
   timestamp: string;
   userAgent: string;
   url: string;
-  userId?: string;
+  userId?: string | null;
   environment: string;
   version: string;
   severity: 'low' | 'medium' | 'high' | 'critical';

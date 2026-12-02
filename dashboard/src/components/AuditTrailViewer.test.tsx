@@ -46,6 +46,7 @@ describe('AuditTrailViewer', () => {
       action: 'viewed',
       resourceType: 'report',
       resourceId: mockReportId,
+      details: {},
       createdAt: '2025-01-15T10:00:00Z',
       user: { id: 'user-1', firstName: 'John', lastName: 'Doe', email: 'john@example.com' },
       riskLevel: 'low',
@@ -57,6 +58,7 @@ describe('AuditTrailViewer', () => {
       action: 'exported',
       resourceType: 'report',
       resourceId: mockReportId,
+      details: {},
       createdAt: '2025-01-15T11:00:00Z',
       user: { id: 'user-2', firstName: 'Jane', lastName: 'Smith', email: 'jane@example.com' },
       riskLevel: 'medium',
@@ -213,6 +215,7 @@ describe('AuditTrailViewer', () => {
       action: 'viewed',
       resourceType: 'report',
       resourceId: mockReportId,
+      details: {},
       createdAt: `2025-01-${String(i + 1).padStart(2, '0')}T10:00:00Z`,
       user: { id: `user-${i}`, firstName: 'User', lastName: String(i), email: `user${i}@example.com` },
       riskLevel: 'low',
@@ -262,6 +265,7 @@ describe('AuditTrailViewer', () => {
 
     // Click on a table row to view details
     const firstRow = screen.getByText('John Doe').closest('tr');
+    if (!firstRow) throw new Error('Audit row not found');
     fireEvent.click(firstRow);
 
     // Should show detailed view
@@ -304,6 +308,7 @@ describe('AuditTrailViewer', () => {
         action: 'unauthorized_access_attempt',
         resourceType: 'report',
         resourceId: mockReportId,
+        details: {},
         createdAt: '2025-01-15T10:00:00Z',
         user: { id: 'user-1', firstName: 'Unknown', lastName: 'User', email: 'unknown@example.com' },
         riskLevel: 'high',

@@ -65,10 +65,6 @@ export type {
   UseAnnouncementOptions,
   UseFocusManagementOptions,
   UseKeyboardNavigationOptions,
-  WCAGComplianceCheck,
-  AccessibilityTestResult,
-  AccessibilityIssue,
-  AccessibilityWarning,
 } from './hooks';
 
 export type {
@@ -114,10 +110,12 @@ export const ACCESSIBILITY_CONSTANTS = {
 export const quickAccessibilityCheck = (element: HTMLElement): boolean => {
   try {
     // Basic checks that can be done synchronously
-    const hasAccessibleName = element.hasAttribute('aria-label') || 
+    const hasAccessibleName = Boolean(
+      element.hasAttribute('aria-label') ||
       element.hasAttribute('aria-labelledby') ||
       element.textContent?.trim() ||
-      element.hasAttribute('title');
+      element.hasAttribute('title')
+    );
 
     const isFocusable = element.tabIndex >= 0 || 
       ['INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'A'].includes(element.tagName) ||
