@@ -80,7 +80,14 @@ jobs:
         cd backend
         cp .env.example .env
         echo "DATABASE_URL=postgresql://postgres:postgres@localhost:5432/propertyai_test" >> .env
-        echo "MONGODB_URI=mongodb://admin:admin@localhost:27017/propertyai_test" >> .env
+        # `authSource=admin` is required. The mongo service below creates its
+        # root user in the `admin` database (MONGO_INITDB_ROOT_USERNAME), but a
+        # URI without an explicit authSource authenticates against the path
+        # database (`propertyai_test`), where that user does not exist. Without
+        # it every Mongo-backed suite fails with
+        # `MongoServerError: Authentication failed` — 25 tests in
+        # ai-content-authz.test.ts alone (CI run 46805897805).
+        echo "MONGODB_URI=mongodb://admin:admin@localhost:27017/propertyai_test?authSource=admin" >> .env
         echo "REDIS_URL=redis://localhost:6379" >> .env
 
     - name: Setup Python
