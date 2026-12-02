@@ -106,11 +106,29 @@ These were checked and are fine, recorded so they are not re-investigated:
 `continue-on-error: true`, so it reports but does not block. This is deliberate
 and is recorded here as a known gate gap rather than a passing check.
 
-**What was fixed (2026-12-02):** `mongoose` 8.18.0 → 8.24.12, which patches the
-`__proto__`-prefixed dotted-path prototype-pollution advisory and the
-`Schema.prototype.virtual()` advisory. Mongoose is a **direct, runtime**
-dependency of the backend, so this one mattered; the fix stayed inside the
-existing `^8.2.0` range and the full suite stayed green.
+**What was fixed (2026-12-02):** two rounds of *targeted*, in-range upgrades —
+no semver-major bumps, no blanket `npm audit fix`.
+
+Round 1 — `mongoose` 8.18.0 → 8.24.12, patching the `__proto__`-prefixed
+dotted-path prototype-pollution advisory and the `Schema.prototype.virtual()`
+advisory. Mongoose is a **direct, runtime** backend dependency, so this mattered.
+
+Round 2 — five backend runtime dependencies, each a patch/minor bump inside its
+existing semver range:
+
+| Package | From | To |
+|---|---|---|
+| `express` | 4.21.2 | 4.22.3 |
+| `axios` | 1.11.0 | 1.21.1 |
+| `multer` | 2.0.2 | 2.5.0 |
+| `express-validator` | 7.2.1 | 7.3.2 |
+| `morgan` | 1.10.1 | 1.12.1 |
+
+After both rounds: **critical 9 → 8, high 91 → 84, total 178 → 166.** Backend
+`tsc` 0, build exit 0, 61/61 suites / 597 passed, all four workspaces at their
+type baselines. (`npm install` also promoted `lodash` into backend
+`dependencies` as a phantom entry — nothing in `backend/src` imports it, so it
+was removed rather than left to inflate the tree.)
 
 **What a blanket `npm audit fix` did — and why it was reverted.** Applying it
 reduced criticals 8 → 1 and highs 91 → 27, but it rewrote 13k lockfile lines and
@@ -125,11 +143,11 @@ endpoint, so `npm audit` cannot run locally without `--registry`):
 
 | Severity | Count |
 |---|---|
-| critical | 1 |
-| high | 91 |
-| moderate | 72 |
+| critical | 8 |
+| high | 84 |
+| moderate | 68 |
 | low | 6 |
-| **total** | **178** |
+| **total** | **166** |
 
 The single remaining critical is `tar@6.2.1`, pulled in transitively by
 `@mapbox/node-pre-gyp` (a `bcrypt` build dependency) and `@expo/cli`. Its
