@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { 
   Box, 
   CircularProgress, 
@@ -8,7 +8,7 @@ import {
   Paper
 } from '@mui/material';
 import { LoadingStateIndicatorProps } from '../../../types/ai';
-import { useLiveRegion, useReducedMotion } from '../../../utils/accessibility';
+import { useReducedMotion } from '../../../utils/accessibility';
 
 const LoadingStateIndicator: React.FC<LoadingStateIndicatorProps> = ({
   message = 'Processing...',
@@ -18,19 +18,12 @@ const LoadingStateIndicator: React.FC<LoadingStateIndicatorProps> = ({
   size = 'medium',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { announce } = useLiveRegion();
   const prefersReducedMotion = useReducedMotion();
 
-  // Announce loading state changes
-  useEffect(() => {
-    announce(message, 'polite');
-  }, [message, announce]);
-
-  useEffect(() => {
-    if (progress !== undefined) {
-      announce(`Progress: ${Math.round(progress)}% complete`, 'polite');
-    }
-  }, [progress, announce]);
+  // The Paper below is a `role="status"` live region, so message and progress
+  // changes are already announced by assistive technology. A second hidden
+  // live region would duplicate every message in the accessibility tree, so
+  // the visible text is the single source of truth.
   const getSizeProps = () => {
     switch (size) {
       case 'small':
@@ -183,6 +176,7 @@ const LoadingStateIndicator: React.FC<LoadingStateIndicatorProps> = ({
           <Skeleton 
             variant="rectangular" 
             height={skeletonHeight}
+            role="img"
             aria-label="Loading content line 1"
             sx={{
               animation: prefersReducedMotion ? 'none' : undefined,
@@ -192,6 +186,7 @@ const LoadingStateIndicator: React.FC<LoadingStateIndicatorProps> = ({
             variant="rectangular" 
             height={skeletonHeight} 
             width="80%"
+            role="img"
             aria-label="Loading content line 2"
             sx={{
               animation: prefersReducedMotion ? 'none' : undefined,
@@ -201,6 +196,7 @@ const LoadingStateIndicator: React.FC<LoadingStateIndicatorProps> = ({
             variant="rectangular" 
             height={skeletonHeight} 
             width="60%"
+            role="img"
             aria-label="Loading content line 3"
             sx={{
               animation: prefersReducedMotion ? 'none' : undefined,

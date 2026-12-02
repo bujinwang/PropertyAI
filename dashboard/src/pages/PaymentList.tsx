@@ -206,6 +206,12 @@ const PaymentList: React.FC = () => {
     }
   };
 
+  const formatEnumLabel = (value: string) =>
+    value
+      .split('_')
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ');
+
   const getMethodColor = (method: string) => {
     switch (method) {
       case 'cash': return 'success';
@@ -215,18 +221,6 @@ const PaymentList: React.FC = () => {
       default: return 'default';
     }
   };
-
-  if (isLoading) {
-    return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
-        <CircularProgress />
-      </Box>
-    );
-  }
-
-  if (error) {
-    return <Alert severity="error">Failed to fetch payment records</Alert>;
-  }
 
   return (
     <Box>
@@ -246,8 +240,10 @@ const PaymentList: React.FC = () => {
           />
 
           <FormControl sx={{ minWidth: 120 }}>
-            <InputLabel>Status</InputLabel>
+            <InputLabel id="payment-status-label">Status</InputLabel>
             <Select
+              labelId="payment-status-label"
+              id="payment-status"
               value={statusFilter}
               label="Status"
               onChange={handleStatusFilterChange}
@@ -262,8 +258,10 @@ const PaymentList: React.FC = () => {
           </FormControl>
 
           <FormControl sx={{ minWidth: 120 }}>
-            <InputLabel>Method</InputLabel>
+            <InputLabel id="payment-method-label">Method</InputLabel>
             <Select
+              labelId="payment-method-label"
+              id="payment-method"
               value={methodFilter}
               label="Method"
               onChange={handleMethodFilterChange}
@@ -315,6 +313,15 @@ const PaymentList: React.FC = () => {
         paymentId={editMode ? selectedPayment.id : undefined}
       />
 
+      {isLoading ? (
+        <Box display="flex" justifyContent="center" alignItems="center" gap={2} minHeight="200px">
+          <CircularProgress />
+          <Typography variant="body1" color="text.secondary">Loading...</Typography>
+        </Box>
+      ) : error ? (
+        <Alert severity="error">Failed to fetch payment records</Alert>
+      ) : (
+        <>
       <TableContainer component={Paper} sx={{ minHeight: 400 }}>
         <Table aria-label="Payment records table">
           <TableHead>
@@ -336,14 +343,14 @@ const PaymentList: React.FC = () => {
                 <TableCell>${payment.amount.toFixed(2)}</TableCell>
                 <TableCell>
                   <Chip
-                    label={payment.paymentMethod.replace('_', ' ')}
+                    label={formatEnumLabel(payment.paymentMethod)}
                     color={getMethodColor(payment.paymentMethod) as any}
                     size="small"
                   />
                 </TableCell>
                 <TableCell>
                   <Chip
-                    label={payment.status}
+                    label={formatEnumLabel(payment.status)}
                     color={getStatusColor(payment.status) as any}
                     size="small"
                   />
@@ -372,6 +379,8 @@ const PaymentList: React.FC = () => {
           aria-label="Payment records pagination"
         />
       </Box>
+        </>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={openDelete} onClose={handleCloseDelete}>

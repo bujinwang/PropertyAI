@@ -168,6 +168,9 @@ describe('Connector Framework', () => {
     it('should get connectors by status', () => {
       const mockDisconnectedConnector = {
         ...mockConnector,
+        // The registry is keyed by type+provider, so a second connector needs a
+        // distinct provider or it would overwrite the first one.
+        provider: 'experian',
         getStatus: jest.fn().mockReturnValue('disconnected'),
       };
 
@@ -231,6 +234,10 @@ describe('Connector Framework', () => {
     });
 
     it('should perform sync', async () => {
+      // sync() only runs for an initialised, connected connector.
+      await connector.initialize(config);
+      await connector.updateConfig({ status: 'connected' });
+
       // Mock the sync process
       connector.getPendingRequests = jest.fn().mockResolvedValue([]);
       connector.performSync = jest.fn().mockResolvedValue({
@@ -239,7 +246,14 @@ describe('Connector Framework', () => {
         errors: [],
       });
 
+      // Keep the measured duration deterministic (start/finish timestamps).
+      const dateNowSpy = jest
+        .spyOn(Date, 'now')
+        .mockReturnValueOnce(1_000_000)
+        .mockReturnValueOnce(1_000_042);
+
       const result = await connector.sync();
+      dateNowSpy.mockRestore();
 
       expect(result.success).toBe(true);
       expect(result.recordsProcessed).toBe(0);
@@ -248,6 +262,9 @@ describe('Connector Framework', () => {
     });
 
     it('should handle sync errors', async () => {
+      await connector.initialize(config);
+      await connector.updateConfig({ status: 'connected' });
+
       connector.getPendingRequests = jest.fn().mockRejectedValue(new Error('Database error'));
       connector.performSync = jest.fn().mockRejectedValue(new Error('Sync failed'));
 
@@ -278,13 +295,25 @@ describe('Connector Framework', () => {
 
       const result = await connector.submitBackgroundCheck(requestData);
 
-      expect(global.fetch).toHaveBeenCalledWith('/background-checks', {
+      expect(global.fetch).toHaveBeenCalledWith('https://api.transunion.com/background-checks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestData),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test_key',
+          'X-API-Secret': 'test_secret',
+        },
+        body: JSON.stringify({
+          applicant: {
+            firstName: 'John',
+            lastName: 'Doe',
+            email: 'john@example.com',
+          },
+          package: 'standard',
+        }),
       });
 
-      expect(result).toBe('bg_req_123');
+      // The connector returns its own local request id, not the provider's.
+      expect(result).toMatch(/^bg_\d+$/);
     });
 
     it('should get background check results', async () => {
@@ -308,7 +337,19 @@ describe('Connector Framework', () => {
 
       const result = await connector.getBackgroundCheckResults('bg_req_123');
 
-      expect(result).toEqual(mockResults);
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://api.transunion.com/background-checks/bg_req_123',
+        expect.objectContaining({ method: 'GET' })
+      );
+
+      expect(result).toMatchObject({
+        overallScore: 85,
+        riskLevel: 'low',
+        creditScore: 750,
+        criminalRecords: [],
+        employmentVerification: [],
+        referenceChecks: [],
+      });
     });
 
     it('should get supported packages', async () => {

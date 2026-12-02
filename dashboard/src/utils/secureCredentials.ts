@@ -227,20 +227,26 @@ class SecureCredentialsManager {
     return id;
   }
 
+  // Read the raw stored credential record (still encrypted)
+  private async getStoredCredential(id: string): Promise<CredentialStorage | null> {
+    const db = await this.openDatabase();
+    const transaction = db.transaction(['credentials'], 'readonly');
+    const store = transaction.objectStore('credentials');
+
+    const credential = await new Promise<CredentialStorage | undefined>((resolve, reject) => {
+      const request = store.get(id);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    db.close();
+    return credential ?? null;
+  }
+
   // Retrieve and decrypt credentials
   async getCredential(id: string): Promise<Record<string, any> | null> {
     try {
-      const db = await this.openDatabase();
-      const transaction = db.transaction(['credentials'], 'readonly');
-      const store = transaction.objectStore('credentials');
-
-      const credential = await new Promise<CredentialStorage>((resolve, reject) => {
-        const request = store.get(id);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-
-      db.close();
+      const credential = await this.getStoredCredential(id);
 
       if (credential) {
         // Check if credential has expired
@@ -261,12 +267,13 @@ class SecureCredentialsManager {
 
   // Update existing credential
   async updateCredential(id: string, data: Record<string, any>): Promise<void> {
-    const existingCredential = await this.getCredential(id);
+    const existingCredential = await this.getStoredCredential(id);
     if (!existingCredential) {
       throw new Error('Credential not found');
     }
 
-    const updatedData = { ...existingCredential, ...data };
+    const existingData = JSON.parse(await this.decrypt(existingCredential.encryptedData));
+    const updatedData = { ...existingData, ...data };
     const jsonData = JSON.stringify(updatedData);
     const encryptedData = await this.encrypt(jsonData);
 
@@ -276,6 +283,8 @@ class SecureCredentialsManager {
 
     await new Promise<void>((resolve, reject) => {
       const request = store.put({
+        // Preserve the stored metadata (id/type/name/createdAt) — the record is
+        // keyed by `id`, so dropping it corrupts the entry.
         ...existingCredential,
         encryptedData,
         updatedAt: new Date().toISOString(),
@@ -353,18 +362,20 @@ class SecureCredentialsManager {
 
   // Validate API key format
   validateApiKey(apiKey: string, provider?: string): boolean {
-    if (!apiKey || apiKey.length < 10) return false;
+    if (!apiKey) return false;
 
     // Provider-specific validation
     switch (provider) {
       case 'stripe':
-        return apiKey.startsWith('sk_') || apiKey.startsWith('pk_');
+        return /^[sp]k_(test|live)_.+/.test(apiKey);
       case 'paypal':
         return apiKey.length >= 20;
       case 'transunion':
         return /^\w{32}$/.test(apiKey);
       default:
-        return true; // Generic validation
+        // Generic keys still need to be long enough to be plausible; short
+        // placeholder strings such as "invalid_key" are rejected.
+        return apiKey.length >= 16;
     }
   }
 

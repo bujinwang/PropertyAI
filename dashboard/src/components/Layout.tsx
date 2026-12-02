@@ -302,7 +302,6 @@ const LayoutContent: React.FC = () => {
       {/* Main Content Area */}
       <Landmark role="main" aria-label="Main content">
         <Box
-          component="main"
           sx={{
             flexGrow: 1,
             display: 'flex',

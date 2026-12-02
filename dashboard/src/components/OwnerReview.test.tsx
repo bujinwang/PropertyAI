@@ -24,7 +24,18 @@ const renderWithProviders = (
   );
 };
 
+// Route the queue fetch and the approve/reject mutations to their own mocks.
+const installFetch = (applications: Array<{ id: string; tenant: { name: string }; property: { address: string } }>) => {
+  mockFetch.mockImplementation(async (url: string) => {
+    if (url === '/api/marketplace/applications/pending') {
+      return { ok: true, json: async () => ({ applications }) };
+    }
+    return { ok: true, json: async () => ({ success: true }) };
+  });
+};
+
 beforeEach(() => {
+  mockFetch.mockReset();
   global.fetch = mockFetch;
 });
 
@@ -35,56 +46,52 @@ describe('OwnerReview', () => {
   });
 
   test('approves application and invalidates queries', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ applications: [{ id: 'app1', tenant: { name: 'Test Tenant' }, property: { address: '123 Test St' } }] }),
-    });
+    installFetch([{ id: 'app1', tenant: { name: 'Test Tenant' }, property: { address: '123 Test St' } }]);
 
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
-    const { rerender } = renderWithProviders(<OwnerReview />, { wrapper: ({ children }) => (
+    const invalidateSpy = jest.spyOn(client, 'invalidateQueries');
+    render(
       <QueryClientProvider client={client}>
         <BrowserRouter>
-          {children}
+          <OwnerReview />
         </BrowserRouter>
       </QueryClientProvider>
-    ) });
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: /approve/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /approve/i }));
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/marketplace/application/app1/approve', expect.objectContaining({
         method: 'POST',
       }));
-      expect(client.invalidateQueries).toHaveBeenCalledWith(['pendingApplications']);
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['pendingApplications'] });
     });
   });
 
   test('rejects application and invalidates queries', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ applications: [{ id: 'app2', tenant: { name: 'Test Tenant' }, property: { address: '456 Test St' } }] }),
-    });
+    installFetch([{ id: 'app2', tenant: { name: 'Test Tenant' }, property: { address: '456 Test St' } }]);
 
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
-    const { rerender } = renderWithProviders(<OwnerReview />, { wrapper: ({ children }) => (
+    const invalidateSpy = jest.spyOn(client, 'invalidateQueries');
+    render(
       <QueryClientProvider client={client}>
         <BrowserRouter>
-          {children}
+          <OwnerReview />
         </BrowserRouter>
       </QueryClientProvider>
-    ) });
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: /reject/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /reject/i }));
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/marketplace/application/app2/reject', expect.objectContaining({
         method: 'POST',
       }));
-      expect(client.invalidateQueries).toHaveBeenCalledWith(['pendingApplications']);
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['pendingApplications'] });
     });
   });
 });

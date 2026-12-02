@@ -66,25 +66,51 @@ export const RiskLevelIndicator: React.FC<RiskLevelIndicatorProps> = ({
 
   if (variant === 'chip') {
     return (
-      <Chip
-        icon={getRiskLevelIcon(level)}
-        label={showLabel ? getRiskLevelLabel(level) : undefined}
-        color={getRiskLevelColor(level)}
-        size={size === 'large' ? 'medium' : 'small'}
-        variant="outlined"
-      />
+      <Box
+        display="flex"
+        alignItems="center"
+        gap={0.5}
+        role="img"
+        aria-label={`Risk level: ${getRiskLevelLabel(level)}${score !== undefined ? ` (Score: ${score})` : ''}`}
+      >
+        <Chip
+          icon={getRiskLevelIcon(level)}
+          label={showLabel ? getRiskLevelLabel(level) : undefined}
+          color={getRiskLevelColor(level)}
+          size={size === 'large' ? 'medium' : 'small'}
+          variant="outlined"
+        />
+        {score !== undefined && (
+          <Typography
+            variant={size === 'small' ? 'caption' : 'body2'}
+            fontWeight="medium"
+          >
+            ({score})
+          </Typography>
+        )}
+      </Box>
     );
   }
 
   if (variant === 'badge') {
     return (
-      <Badge
-        badgeContent={score}
-        color={getRiskLevelColor(level)}
-        max={100}
-      >
-        {getRiskLevelIcon(level)}
-      </Badge>
+      <Box display="flex" alignItems="center" gap={1}>
+        <Badge
+          badgeContent={score}
+          color={getRiskLevelColor(level)}
+          max={100}
+        >
+          {getRiskLevelIcon(level)}
+        </Badge>
+        {showLabel && (
+          <Typography
+            variant={size === 'small' ? 'caption' : size === 'large' ? 'body1' : 'body2'}
+            color="text.secondary"
+          >
+            {getRiskLevelLabel(level)}
+          </Typography>
+        )}
+      </Box>
     );
   }
 

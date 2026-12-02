@@ -34,10 +34,11 @@ describe('PredictionWidget', () => {
     );
 
     expect(screen.getByText('Occupancy Rate Prediction')).toBeInTheDocument();
-    expect(screen.getByText('85%')).toBeInTheDocument(); // Confidence chip
-    expect(screen.getByText('Current: 75% → Predicted (30 days)')).toBeInTheDocument();
-    expect(screen.getByText('$85')).toBeInTheDocument(); // Wait, formatValue for rate is %, but mock is 0.85 -> 85%
-    // Note: formatValue test - for rate, multiplies by 100
+    // Confidence is shown both on the chip and next to the confidence bar.
+    expect(screen.getAllByText('85%')).toHaveLength(2);
+    // Predicted value is formatted as a rate (0.85 -> 85.0%).
+    expect(screen.getByText('85.0%')).toBeInTheDocument();
+    expect(screen.getByText('Current: 75.0% → Predicted (30 days)')).toBeInTheDocument();
     expect(screen.getByText('Prediction Confidence')).toBeInTheDocument();
     // LinearProgress rendered
   });
@@ -50,8 +51,8 @@ describe('PredictionWidget', () => {
       />
     );
 
-    const trendIcon = screen.getByLabelText('trending-up'); // Assuming aria-label or testid
-    expect(trendIcon).toBeInTheDocument();
+    // The trend icon is exposed to assistive tech through its titleAccess label.
+    expect(screen.getByRole('img', { name: /trending up/i })).toBeInTheDocument();
   });
 
   test('shows details when toggled', () => {
@@ -66,7 +67,9 @@ describe('PredictionWidget', () => {
     fireEvent.click(detailsButton);
 
     expect(screen.getByText('Prediction Explanation')).toBeInTheDocument();
-    expect(screen.getByText('Based on recent market trends...')).toBeInTheDocument();
+    expect(
+      screen.getByText('Based on recent market trends and tenant retention patterns.')
+    ).toBeInTheDocument();
     expect(screen.getByText('Key Factors')).toBeInTheDocument();
     expect(screen.getByText('Market Demand (40%)')).toBeInTheDocument();
   });
@@ -95,8 +98,8 @@ describe('PredictionWidget', () => {
       />
     );
 
-    // MUI LinearProgress
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    // The indeterminate loading bar plus the determinate confidence bar.
+    expect(screen.getAllByRole('progressbar')).toHaveLength(2);
   });
 
   test('shows error state', () => {
@@ -135,8 +138,8 @@ describe('PredictionWidget', () => {
       />
     );
 
-    expect(screen.getByText('75%')).toBeInTheDocument(); // Current
-    expect(screen.getByText('85%')).toBeInTheDocument(); // Predicted
+    expect(screen.getByText('Current: 75.0% → Predicted (30 days)')).toBeInTheDocument();
+    expect(screen.getAllByText('85%')).toHaveLength(2); // confidence chip + bar caption
   });
 
   test('formats cost/revenue as currency', () => {
@@ -153,7 +156,7 @@ describe('PredictionWidget', () => {
       />
     );
 
-    expect(screen.getByText('$1,500')).toBeInTheDocument();
+    expect(screen.getByText('Current: $1,500 → Predicted (30 days)')).toBeInTheDocument();
     expect(screen.getByText('$1,200')).toBeInTheDocument();
   });
 

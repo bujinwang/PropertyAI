@@ -218,6 +218,8 @@ const FolderTree: React.FC<FolderTreeProps> = ({
           <ListItemIcon>
             <IconButton
               size="small"
+              aria-label={`Toggle ${node.name}`}
+              title={`Toggle ${node.name}`}
               onClick={(e) => {
                 e.stopPropagation();
                 handleToggle(node.id);

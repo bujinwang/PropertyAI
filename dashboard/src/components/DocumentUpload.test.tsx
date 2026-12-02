@@ -87,12 +87,16 @@ describe('DocumentUpload', () => {
   it('shows validation errors on submit with invalid data', async () => {
     renderDocumentUpload();
 
-    const submitButton = screen.getByRole('button', { name: /upload/i });
-    fireEvent.click(submitButton);
+    // An empty form cannot be submitted through the (disabled) Upload button,
+    // so exercise the Formik validation by submitting the form directly, the
+    // way an implicit form submission would.
+    const form = document.querySelector('form') as HTMLFormElement;
+    fireEvent.submit(form);
 
     await waitFor(() => {
       expect(screen.getByText(/name is required/i)).toBeInTheDocument();
     });
+    expect(mockUploadDocument).not.toHaveBeenCalled();
   });
 
   it('shows file validation error when no file selected', async () => {

@@ -37,26 +37,28 @@ describe('AI Components Integration', () => {
       );
 
       // Check AI content is properly identified
-      const aiContent = screen.getByTestId('ai-generated-content');
+      const aiContent = screen.getByRole('region');
       expect(aiContent).toHaveAttribute('data-ai-generated', 'true');
       expect(aiContent).toHaveAttribute('aria-label', expect.stringContaining('AI generated'));
 
-      // Check confidence indicator
-      const confidenceIndicator = screen.getByTestId('confidence-indicator');
-      expect(confidenceIndicator).toBeInTheDocument();
+      // Check the composed confidence indicator renders its score
       expect(screen.getByText('85%')).toBeInTheDocument();
 
-      // Test feedback functionality
+      // Test feedback functionality (submission is debounced)
       const thumbsUp = screen.getByLabelText(/mark as helpful/i);
       await user.click(thumbsUp);
       
-      expect(onFeedback).toHaveBeenCalledWith('positive', undefined);
+      await waitFor(() => {
+        expect(onFeedback).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'positive' })
+        );
+      });
 
       // Test accessibility
       await testAccessibility(aiContent);
     });
 
-    it('shows explanation tooltip when confidence is clicked', async () => {
+    it('shows explanation tooltip from the AI content explanation trigger', async () => {
       renderWithTheme(
         <AIGeneratedContent
           confidence={75}
@@ -66,8 +68,10 @@ describe('AI Components Integration', () => {
         </AIGeneratedContent>
       );
 
-      const confidenceIndicator = screen.getByTestId('confidence-indicator');
-      await user.hover(confidenceIndicator);
+      // AIGeneratedContent owns the explanation; it is exposed through its
+      // explanation trigger rather than the nested confidence indicator.
+      const explanationTrigger = screen.getByLabelText('View AI explanation');
+      await user.hover(explanationTrigger);
 
       await waitFor(() => {
         expect(screen.getByText(/analysis based on 6 months/i)).toBeInTheDocument();
@@ -88,14 +92,16 @@ describe('AI Components Integration', () => {
         />
       );
 
-      // Check suggestion is displayed
+      // Check suggestion is displayed (confidence is part of the chip label)
       expect(screen.getByText(/increase rent by 5%/i)).toBeInTheDocument();
-      expect(screen.getByText('82%')).toBeInTheDocument();
+      expect(screen.getByText(/\(82%\)/)).toBeInTheDocument();
 
       // Test approval
       const approveButton = screen.getByLabelText(/mark as helpful/i);
       await user.click(approveButton);
-      expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }));
+      await waitFor(() => {
+        expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }));
+      });
 
       unmount();
 
@@ -111,7 +117,9 @@ describe('AI Components Integration', () => {
 
       const rejectButton = screen.getByLabelText(/mark as not helpful/i);
       await user.click(rejectButton);
-      expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }));
+      await waitFor(() => {
+        expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }));
+      });
     });
 
     it('allows detailed feedback with comments', async () => {
@@ -140,9 +148,11 @@ describe('AI Components Integration', () => {
       const submitButton = screen.getByText(/^submit$/i);
       await user.click(submitButton);
 
-      expect(onFeedback).toHaveBeenCalledWith(
-        expect.objectContaining({ comment: 'HVAC was recently serviced' })
-      );
+      await waitFor(() => {
+        expect(onFeedback).toHaveBeenCalledWith(
+          expect.objectContaining({ comment: 'HVAC was recently serviced' })
+        );
+      });
     });
   });
 
@@ -187,7 +197,7 @@ describe('AI Components Integration', () => {
       );
 
       expect(screen.getByText(/analyzing property data/i)).toBeInTheDocument();
-      expect(screen.getByText(/estimated time: 5 seconds/i)).toBeInTheDocument();
+      expect(screen.getByText(/estimated time: ~5s/i)).toBeInTheDocument();
 
       // Test progress variant
       rerender(
@@ -210,7 +220,7 @@ describe('AI Components Integration', () => {
         />
       );
 
-      expect(screen.getByTestId('skeleton-loader')).toBeInTheDocument();
+      expect(screen.getByLabelText('Loading content line 1')).toBeInTheDocument();
     });
 
     it('announces loading state changes to screen readers', async () => {
@@ -269,13 +279,17 @@ describe('AI Components Integration', () => {
       renderWithTheme(<TestComposition />);
 
       // Check all components are rendered
-      expect(screen.getByTestId('ai-generated-content')).toBeInTheDocument();
-      expect(screen.getAllByTestId('suggestion-chip')).toHaveLength(2);
-      expect(screen.getByTestId('confidence-indicator')).toBeInTheDocument();
+      const aiContent = screen.getByRole('region');
+      expect(aiContent).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('group', { name: 'AI suggestion with feedback options' })
+      ).toHaveLength(2);
+      expect(
+        screen.getByRole('group', { name: 'AI confidence indicator' })
+      ).toBeInTheDocument();
 
       // Test accessibility of the entire composition
-      const container = screen.getByTestId('ai-generated-content').parentElement!;
-      await testAccessibility(container);
+      await testAccessibility(aiContent.parentElement!);
     });
   });
 

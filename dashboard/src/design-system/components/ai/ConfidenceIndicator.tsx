@@ -87,6 +87,7 @@ const ConfidenceIndicator: React.FC<ConfidenceIndicatorProps> = memo(({
     <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
       <Box sx={{ width: '100%', mr: showNumericalScore ? 1 : 0 }}>
         <LinearProgress 
+          {...props}
           ref={progressRef}
           variant="determinate" 
           value={confidence} 
@@ -107,7 +108,6 @@ const ConfidenceIndicator: React.FC<ConfidenceIndicatorProps> = memo(({
               transition: prefersReducedMotion ? 'none' : undefined,
             }
           }}
-          {...props} 
         />
       </Box>
       {showNumericalScore && (
@@ -129,6 +129,7 @@ const ConfidenceIndicator: React.FC<ConfidenceIndicatorProps> = memo(({
   const renderCircularIndicator = () => (
     <Box sx={{ position: 'relative', display: 'inline-flex' }}>
       <CircularProgress
+        {...props}
         variant="determinate"
         value={confidence}
         size={circularSize}
@@ -143,7 +144,6 @@ const ConfidenceIndicator: React.FC<ConfidenceIndicatorProps> = memo(({
           color: progressBarColor,
           transition: prefersReducedMotion ? 'none' : undefined,
         }}
-        {...props}
       />
       {showNumericalScore && (
         <Box

@@ -73,6 +73,8 @@ const FinancialReports: React.FC = () => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
     }).format(amount);
   };
 
@@ -92,7 +94,9 @@ const FinancialReports: React.FC = () => {
     return (
       <Container maxWidth="xl" sx={{ py: 4 }}>
         <Box sx={{ mb: 4 }}>
-          <Skeleton variant="text" width="40%" height={40} />
+          <Typography variant="h3" component="h1" gutterBottom>
+            Financial Reports
+          </Typography>
           <Skeleton variant="text" width="60%" height={24} />
         </Box>
         <Box sx={{ display: 'flex', gap: 3, mb: 3, flexWrap: 'wrap' }}>
@@ -154,7 +158,7 @@ const FinancialReports: React.FC = () => {
             Export PDF
           </Button>
           <Tooltip title="Refresh data">
-            <IconButton onClick={() => refetch()}>
+            <IconButton onClick={() => refetch()} aria-label="Refresh data">
               <RefreshIcon />
             </IconButton>
           </Tooltip>
@@ -168,8 +172,10 @@ const FinancialReports: React.FC = () => {
         </Typography>
         <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
           <FormControl sx={{ minWidth: 150 }} size="small">
-            <InputLabel>Report Type</InputLabel>
+            <InputLabel id="report-type-label">Report Type</InputLabel>
             <Select
+              labelId="report-type-label"
+              id="report-type"
               value={selectedReport.type || 'monthly'}
               onChange={(e) => handleReportTypeChange(e.target.value as 'monthly' | 'quarterly' | 'annual')}
               label="Report Type"

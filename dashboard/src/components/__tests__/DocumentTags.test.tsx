@@ -111,7 +111,8 @@ describe('DocumentTags', () => {
 
     renderWithProviders(<DocumentTags documents={mockDocuments} />);
 
-    const deleteButton = screen.getByTitle('Delete');
+    // Chips render the custom Delete icon as their delete affordance.
+    const deleteButton = screen.getAllByTestId('DeleteIcon')[0];
     fireEvent.click(deleteButton);
 
     await waitFor(() => {
@@ -127,8 +128,11 @@ describe('DocumentTags', () => {
     const bulkTagButton = screen.getByText('Bulk Tag');
     fireEvent.click(bulkTagButton);
 
-    const tagInput = screen.getByLabelText('Select tags');
+    // Free-text tagging: type into the "add new tag" field and press Enter to
+    // add it to the selection, then apply.
+    const tagInput = screen.getByLabelText('Or add new tag');
     fireEvent.change(tagInput, { target: { value: 'bulk-tag' } });
+    fireEvent.keyPress(tagInput, { key: 'Enter', code: 'Enter', charCode: 13 });
 
     const applyButton = screen.getByText('Apply Tags');
     fireEvent.click(applyButton);
@@ -177,7 +181,7 @@ describe('DocumentTags', () => {
     const manageTagsButton = screen.getByText('Manage Tags');
     fireEvent.click(manageTagsButton);
 
-    expect(screen.getByText('Manage Tags')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Manage Tags' })).toBeInTheDocument();
     expect(screen.getByText('View and manage all available tags')).toBeInTheDocument();
   });
 });

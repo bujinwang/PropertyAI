@@ -138,8 +138,9 @@ const LeaseList: React.FC = () => {
 
   if (isLoading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
+      <Box display="flex" justifyContent="center" alignItems="center" gap={2} minHeight="200px">
         <CircularProgress />
+        <Typography variant="body1" color="text.secondary">Loading...</Typography>
       </Box>
     );
   }

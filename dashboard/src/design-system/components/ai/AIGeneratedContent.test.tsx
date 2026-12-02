@@ -136,12 +136,15 @@ describe('AIGeneratedContent', () => {
 
       await user.click(screen.getByLabelText('Mark as helpful'));
 
-      expect(mockOnFeedback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'positive',
-          timestamp: expect.any(Date),
-        })
-      );
+      // Feedback submission is debounced, so the callback is eventually async.
+      await waitFor(() => {
+        expect(mockOnFeedback).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'positive',
+            timestamp: expect.any(Date),
+          })
+        );
+      });
     });
 
     it('calls onFeedback with negative feedback when thumbs down is clicked', async () => {
@@ -154,12 +157,14 @@ describe('AIGeneratedContent', () => {
 
       await user.click(screen.getByLabelText('Mark as not helpful'));
 
-      expect(mockOnFeedback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'negative',
-          timestamp: expect.any(Date),
-        })
-      );
+      await waitFor(() => {
+        expect(mockOnFeedback).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'negative',
+            timestamp: expect.any(Date),
+          })
+        );
+      });
     });
 
     it('opens feedback form when expand button is clicked', async () => {
@@ -194,13 +199,15 @@ describe('AIGeneratedContent', () => {
       // Submit positive feedback
       await user.click(screen.getByText('Helpful'));
 
-      expect(mockOnFeedback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'positive',
-          comment: 'This was very helpful!',
-          timestamp: expect.any(Date),
-        })
-      );
+      await waitFor(() => {
+        expect(mockOnFeedback).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'positive',
+            comment: 'This was very helpful!',
+            timestamp: expect.any(Date),
+          })
+        );
+      });
     });
 
     it('displays submitted feedback status', async () => {

@@ -60,6 +60,9 @@ export const scoreProperty = async (propertyId: string, criteria: { locationPref
 // Core matching algorithm (basic TF-IDF for now)
 export const generateMatches = async (tenantId: string, propertyIds?: string[]) => {
   const tenant = await tenantService.getTenant(tenantId);
+  if (!tenant) {
+    throw new Error('Tenant not found');
+  }
   const screeningStatus = tenant.screeningStatus || { status: 'pending' };
   if (screeningStatus.status === 'pending') {
     throw new Error('Tenant screening pending - cannot generate matches');

@@ -149,7 +149,15 @@ export abstract class AbstractConnector implements BaseConnector {
       this.config.errorMessage = error instanceof Error ? error.message : 'Sync failed';
       this.config.retryCount++;
 
-      throw error;
+      // Sync failures are reported through `SyncResult.success` rather than
+      // thrown, so callers can batch results from many connectors.
+      return {
+        success: false,
+        recordsProcessed: 0,
+        errors: [error instanceof Error ? error.message : 'Sync failed'],
+        duration: Date.now() - startTime,
+        timestamp: new Date().toISOString(),
+      };
     }
   }
 
@@ -252,7 +260,7 @@ export function createConnectorConfig(
 ): ConnectorConfig {
   return {
     id: `${type}_${provider}_${Date.now()}`,
-    name: `${provider} ${type.replace('_', ' ')}`,
+    name: `${provider.charAt(0).toUpperCase()}${provider.slice(1)} ${type.replace('_', ' ')}`,
     type,
     provider,
     status: 'disconnected',
@@ -308,5 +316,7 @@ export function shouldRetry(error: Error, retryCount: number, maxRetries: number
     'not_found',
   ];
 
-  return !nonRetryableErrors.some(msg => error.message.toLowerCase().includes(msg));
+  const normalizedMessage = error.message.toLowerCase().replace(/[\s-]+/g, '_');
+
+  return !nonRetryableErrors.some(msg => normalizedMessage.includes(msg));
 }

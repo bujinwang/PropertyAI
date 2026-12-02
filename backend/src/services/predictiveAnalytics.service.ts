@@ -12,6 +12,28 @@ import { aiOrchestrationService } from './aiOrchestration.service';
 const DEFAULT_ML_API_URL = 'http://localhost:5001';
 const DEFAULT_ML_API_TIMEOUT_MS = 5000;
 
+/**
+ * The price and tenant-screening models used to be hardcoded to
+ * `http://localhost:5000/predict`, a host that serves nothing: port 5000 is
+ * AirPlay on macOS and neither Flask app under `predictive-analytics/` exposes a
+ * `/predict` route. The endpoint is now configurable, and the call fails fast
+ * when it is unset instead of hanging on a dead connection (axios has no default
+ * timeout). `pricing.service` already falls back to its own calculation when this
+ * throws, so the fail-fast path is the normal one until a model is deployed.
+ */
+const PREDICTION_API_URL = process.env.PREDICTION_API_URL;
+const PREDICTION_API_TIMEOUT_MS =
+  Number.parseInt(process.env.PREDICTION_API_TIMEOUT ?? '', 10) || 5000;
+
+function requirePredictionApi(): string {
+  if (!PREDICTION_API_URL) {
+    throw new Error(
+      'Prediction model endpoint is not configured (set PREDICTION_API_URL)'
+    );
+  }
+  return PREDICTION_API_URL.replace(/\/$/, '');
+}
+
 export type ChurnRiskLevel = 'low' | 'medium' | 'high';
 
 export interface ChurnPredictionFeatures {
@@ -366,7 +388,9 @@ class PredictiveAnalyticsService {
 
   async getPriceRecommendation(propertyData: any): Promise<any> {
     try {
-      const response = await axios.post('http://localhost:5000/predict', [propertyData]);
+      const response = await axios.post(`${requirePredictionApi()}/predict`, [propertyData], {
+        timeout: PREDICTION_API_TIMEOUT_MS,
+      });
       const recommendedPrice = response.data[0];
       return { recommendedPrice };
     } catch (error) {
@@ -381,7 +405,9 @@ class PredictiveAnalyticsService {
    */
   async predictTenantScreeningIssues(applicationData: any): Promise<any> {
     try {
-      const response = await axios.post('http://localhost:5000/predict', applicationData);
+      const response = await axios.post(`${requirePredictionApi()}/predict`, applicationData, {
+        timeout: PREDICTION_API_TIMEOUT_MS,
+      });
       return response.data;
     } catch (error) {
       throw new Error(`Prediction API error: ${error}`);

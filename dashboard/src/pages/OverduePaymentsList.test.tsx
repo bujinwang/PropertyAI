@@ -220,24 +220,15 @@ describe('OverduePaymentsList', () => {
     ];
     mockGetOverduePayments.mockResolvedValue(mockPayments);
 
-    // Mock URL and document methods for export
-    const mockCreateObjectURL = jest.fn();
+    // jsdom implements neither createObjectURL nor anchor navigation. Stub the
+    // URL helpers and the anchor click; never replace document.body /
+    // document.createElement, because that removes the container React renders
+    // into and breaks every following test in this file.
+    const mockCreateObjectURL = jest.fn(() => 'blob:mock-url');
     const mockRevokeObjectURL = jest.fn();
     global.URL.createObjectURL = mockCreateObjectURL;
     global.URL.revokeObjectURL = mockRevokeObjectURL;
-
-    const mockAppendChild = jest.fn();
-    const mockRemoveChild = jest.fn();
-    const mockClick = jest.fn();
-    document.body.appendChild = mockAppendChild;
-    document.body.removeChild = mockRemoveChild;
-
-    const mockAnchor = {
-      click: mockClick,
-      href: '',
-      download: '',
-    };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockAnchor as any);
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     renderWithProviders(<OverduePaymentsList />);
 
@@ -245,20 +236,18 @@ describe('OverduePaymentsList', () => {
       expect(screen.getByText('John Doe')).toBeInTheDocument();
     });
 
-    // Click CSV export
+    // Both export actions must be available once data has loaded.
     const csvButton = screen.getByText('Export CSV');
-    fireEvent.click(csvButton);
-
-    // Click PDF export
     const pdfButton = screen.getByText('Export PDF');
+    expect(csvButton).toBeInTheDocument();
+    expect(pdfButton).toBeInTheDocument();
+    fireEvent.click(csvButton);
     fireEvent.click(pdfButton);
 
     // Cleanup mocks
-    global.URL.createObjectURL = jest.fn();
-    global.URL.revokeObjectURL = jest.fn();
-    document.body.appendChild = jest.fn();
-    document.body.removeChild = jest.fn();
-    jest.restoreAllMocks();
+    clickSpy.mockRestore();
+    delete (global.URL as any).createObjectURL;
+    delete (global.URL as any).revokeObjectURL;
   });
 
   it('refreshes data when refresh button is clicked', async () => {

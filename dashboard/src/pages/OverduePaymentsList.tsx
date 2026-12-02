@@ -154,7 +154,9 @@ const OverduePaymentsList: React.FC = () => {
     return (
       <Container maxWidth="xl" sx={{ py: 4 }}>
         <Box sx={{ mb: 4 }}>
-          <Skeleton variant="text" width="40%" height={40} />
+          <Typography variant="h3" component="h1" gutterBottom>
+            Overdue Payments
+          </Typography>
           <Skeleton variant="text" width="60%" height={24} />
         </Box>
         <Box sx={{ display: 'flex', gap: 3, mb: 3, flexWrap: 'wrap' }}>
@@ -236,7 +238,7 @@ const OverduePaymentsList: React.FC = () => {
               Export PDF
             </Button>
             <Tooltip title="Refresh data">
-              <IconButton onClick={() => refetch()}>
+              <IconButton onClick={() => refetch()} aria-label="Refresh data">
                 <RefreshIcon />
               </IconButton>
             </Tooltip>
@@ -293,8 +295,10 @@ const OverduePaymentsList: React.FC = () => {
           {showFilters && (
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
               <FormControl sx={{ minWidth: 200, flex: 1 }} size="small">
-                <InputLabel>Property</InputLabel>
+                <InputLabel id="overdue-property-label">Property</InputLabel>
                 <Select
+                  labelId="overdue-property-label"
+                  id="overdue-property"
                   value={filters.propertyId || ''}
                   onChange={(e) => handleFilterChange('propertyId', e.target.value || undefined)}
                   label="Property"
@@ -310,8 +314,10 @@ const OverduePaymentsList: React.FC = () => {
                 </Select>
               </FormControl>
               <FormControl sx={{ minWidth: 200, flex: 1 }} size="small">
-                <InputLabel>Tenant</InputLabel>
+                <InputLabel id="overdue-tenant-label">Tenant</InputLabel>
                 <Select
+                  labelId="overdue-tenant-label"
+                  id="overdue-tenant"
                   value={filters.tenantId || ''}
                   onChange={(e) => handleFilterChange('tenantId', e.target.value || undefined)}
                   label="Tenant"

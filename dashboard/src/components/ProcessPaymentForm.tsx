@@ -203,10 +203,12 @@ const ProcessPaymentForm: React.FC<ProcessPaymentFormProps> = ({
                     </FormControl>
 
                     <FormControl fullWidth error={Boolean(touched.currency && errors.currency)}>
-                      <InputLabel>Currency</InputLabel>
+                      <InputLabel id="process-payment-currency-label">Currency</InputLabel>
                       <Field
                         as={Select}
+                        id="process-payment-currency"
                         name="currency"
+                        labelId="process-payment-currency-label"
                         label="Currency"
                         required
                         onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('currency', e.target.value)}
@@ -250,10 +252,12 @@ const ProcessPaymentForm: React.FC<ProcessPaymentFormProps> = ({
                       </Alert>
                     ) : (
                       <FormControl fullWidth error={Boolean(touched.paymentMethodId && errors.paymentMethodId)}>
-                        <InputLabel>Select Payment Method</InputLabel>
+                        <InputLabel id="process-payment-method-label">Select Payment Method</InputLabel>
                         <Field
                           as={Select}
+                          id="process-payment-method"
                           name="paymentMethodId"
+                          labelId="process-payment-method-label"
                           label="Select Payment Method"
                           required
                           onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('paymentMethodId', e.target.value)}

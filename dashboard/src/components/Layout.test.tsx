@@ -1,8 +1,8 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ThemeProvider, createTheme } from '@mui/material/styles';
 import Layout from './Layout';
+import { ThemeProvider } from '../contexts/ThemeContext';
 
 // Mock the AuthContext as the Header component uses it
 jest.mock('../contexts/AuthContext', () => ({
@@ -12,12 +12,13 @@ jest.mock('../contexts/AuthContext', () => ({
   }),
 }));
 
-const theme = createTheme();
-
 describe('Layout Component', () => {
   beforeEach(() => {
+    // Header renders ThemeSwitcher, which reads the app-level theme context
+    // (`useThemeMode`) and therefore needs the application ThemeProvider, not
+    // a bare MUI ThemeProvider.
     render(
-      <ThemeProvider theme={theme}>
+      <ThemeProvider>
         <MemoryRouter>
           <Layout />
         </MemoryRouter>

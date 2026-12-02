@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import NotificationTemplates from './NotificationTemplates';
 import { dashboardService } from '../services/dashboardService';
@@ -61,7 +61,9 @@ describe('NotificationTemplates', () => {
     const createButton = screen.getByText('Create Template');
     fireEvent.click(createButton);
 
-    expect(screen.getByText('Create Template')).toBeInTheDocument();
+    // The page button and the dialog title both read "Create Template".
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create Template' })).toBeInTheDocument();
   });
 
   it('displays templates in table', async () => {
@@ -115,17 +117,19 @@ describe('NotificationTemplates', () => {
     fireEvent.click(createButton);
 
     // Fill form
-    fireEvent.change(screen.getByLabelText('Template Name'), {
+    fireEvent.change(screen.getByLabelText(/template name/i), {
       target: { value: 'New Template' },
     });
-    fireEvent.change(screen.getByLabelText('Subject'), {
+    fireEvent.change(screen.getByLabelText(/subject/i), {
       target: { value: 'New Subject' },
     });
-    fireEvent.change(screen.getByLabelText('Content'), {
+    fireEvent.change(screen.getByLabelText(/content/i), {
       target: { value: 'New Content' },
     });
 
-    const createDialogButton = screen.getAllByText('Create')[1]; // Second "Create" button in dialog
+    // Submit the dialog via its "Create" action button.
+    const dialog = screen.getByRole('dialog');
+    const createDialogButton = within(dialog).getByRole('button', { name: 'Create' });
     fireEvent.click(createDialogButton);
 
     await waitFor(() => {

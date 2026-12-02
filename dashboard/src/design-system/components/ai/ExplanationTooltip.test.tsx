@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe, toHaveNoViolations } from 'jest-axe';
 import { ThemeProvider } from '@mui/material/styles';
@@ -131,7 +131,8 @@ describe('ExplanationTooltip', () => {
       await waitFor(() => {
         expect(screen.getByText('Data Quality')).toBeInTheDocument();
         expect(screen.getByText('The input data was complete and accurate (Weight: 40%)')).toBeInTheDocument();
-        expect(screen.getByLabelText('Impact: positive')).toBeInTheDocument();
+        // Two of the three factors have a positive impact.
+        expect(screen.getAllByLabelText('Impact: positive')).toHaveLength(2);
       });
     });
 
@@ -354,7 +355,9 @@ describe('ExplanationTooltip', () => {
         const factorsList = screen.getByRole('list', { name: 'AI decision factors' });
         expect(factorsList).toBeInTheDocument();
         
-        const factorItems = screen.getAllByRole('listitem');
+        // Scope to the factors list: the limitations section is a separate
+        // list whose items are also exposed as listitems.
+        const factorItems = within(factorsList).getAllByRole('listitem');
         expect(factorItems).toHaveLength(mockAIExplanation.factors!.length);
       });
     });
@@ -448,10 +451,11 @@ describe('ExplanationTooltip', () => {
       await user.hover(trigger);
 
       await waitFor(() => {
-        const positiveChip = screen.getByLabelText('Impact: positive');
+        // Two positive factors and one neutral factor in the fixture.
+        const positiveChips = screen.getAllByLabelText('Impact: positive');
         const neutralChip = screen.getByLabelText('Impact: neutral');
         
-        expect(positiveChip).toBeInTheDocument();
+        expect(positiveChips).toHaveLength(2);
         expect(neutralChip).toBeInTheDocument();
       });
     });

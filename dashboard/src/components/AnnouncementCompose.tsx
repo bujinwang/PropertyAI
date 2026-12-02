@@ -260,8 +260,10 @@ const AnnouncementCompose: React.FC<AnnouncementComposeProps> = ({
 
             <Grid item xs={12} sm={6}>
               <FormControl fullWidth>
-                <InputLabel>Priority</InputLabel>
+                <InputLabel id="announcement-priority-label">Priority</InputLabel>
                 <Select
+                  labelId="announcement-priority-label"
+                  id="announcement-priority"
                   value={priority}
                   label="Priority"
                   onChange={(e) => setPriority(e.target.value as typeof priority)}

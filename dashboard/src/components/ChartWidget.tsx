@@ -164,21 +164,21 @@ const ChartWidget: React.FC<ChartWidgetProps> = ({
         >
           {onRefresh && (
             <Tooltip title="Refresh">
-              <IconButton size="small" onClick={onRefresh} disabled={loading}>
+              <IconButton size="small" onClick={onRefresh} disabled={loading} aria-label="Refresh">
                 <RefreshIcon />
               </IconButton>
             </Tooltip>
           )}
           {onSettings && (
             <Tooltip title="Settings">
-              <IconButton size="small" onClick={onSettings}>
+              <IconButton size="small" onClick={onSettings} aria-label="Settings">
                 <SettingsIcon />
               </IconButton>
             </Tooltip>
           )}
           {onFullscreen && (
             <Tooltip title="Fullscreen">
-              <IconButton size="small" onClick={onFullscreen}>
+              <IconButton size="small" onClick={onFullscreen} aria-label="Fullscreen">
                 <FullscreenIcon />
               </IconButton>
             </Tooltip>

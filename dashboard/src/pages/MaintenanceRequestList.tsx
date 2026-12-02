@@ -148,8 +148,9 @@ const MaintenanceRequestList: React.FC = () => {
 
   if (isLoading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
+      <Box display="flex" justifyContent="center" alignItems="center" gap={2} minHeight="200px">
         <CircularProgress />
+        <Typography variant="body1" color="text.secondary">Loading...</Typography>
       </Box>
     );
   }
@@ -176,8 +177,10 @@ const MaintenanceRequestList: React.FC = () => {
           />
 
           <FormControl sx={{ minWidth: 120 }}>
-            <InputLabel>Status</InputLabel>
+            <InputLabel id="maintenance-status-label">Status</InputLabel>
             <Select
+              labelId="maintenance-status-label"
+              id="maintenance-status"
               value={statusFilter}
               label="Status"
               onChange={handleStatusFilterChange}
@@ -192,8 +195,10 @@ const MaintenanceRequestList: React.FC = () => {
           </FormControl>
 
           <FormControl sx={{ minWidth: 120 }}>
-            <InputLabel>Priority</InputLabel>
+            <InputLabel id="maintenance-priority-label">Priority</InputLabel>
             <Select
+              labelId="maintenance-priority-label"
+              id="maintenance-priority"
               value={priorityFilter}
               label="Priority"
               onChange={handlePriorityFilterChange}

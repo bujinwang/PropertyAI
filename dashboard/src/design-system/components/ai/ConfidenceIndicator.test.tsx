@@ -53,25 +53,25 @@ describe('ConfidenceIndicator', () => {
     it('displays high confidence level for scores >= 80', () => {
       renderWithTheme(<ConfidenceIndicator confidence={90} colorCoded />);
       
-      expect(screen.getByText('High')).toBeInTheDocument();
+      expect(screen.getByText('high')).toBeInTheDocument();
     });
 
-    it('displays good confidence level for scores >= 70', () => {
+    it('displays medium confidence level for scores of 60-79', () => {
       renderWithTheme(<ConfidenceIndicator confidence={75} colorCoded />);
       
-      expect(screen.getByText('Good')).toBeInTheDocument();
+      expect(screen.getByText('medium')).toBeInTheDocument();
     });
 
-    it('displays moderate confidence level for scores >= 60', () => {
-      renderWithTheme(<ConfidenceIndicator confidence={65} colorCoded />);
+    it('displays medium confidence level at the 60 boundary', () => {
+      renderWithTheme(<ConfidenceIndicator confidence={60} colorCoded />);
       
-      expect(screen.getByText('Moderate')).toBeInTheDocument();
+      expect(screen.getByText('medium')).toBeInTheDocument();
     });
 
     it('displays low confidence level for scores < 60', () => {
       renderWithTheme(<ConfidenceIndicator confidence={45} colorCoded />);
       
-      expect(screen.getByText('Low')).toBeInTheDocument();
+      expect(screen.getByText('low')).toBeInTheDocument();
     });
 
     it('does not display confidence level chip when colorCoded is false', () => {
@@ -147,7 +147,9 @@ describe('ConfidenceIndicator', () => {
     });
 
     it('applies error color for low confidence', () => {
-      renderWithTheme(<ConfidenceIndicator confidence={35} colorCoded />);
+      // 55 sits in the component's "low" band (< 60) and maps to the
+      // "Low confidence" description used by the progress bar label.
+      renderWithTheme(<ConfidenceIndicator confidence={55} colorCoded />);
       
       const progressBar = screen.getByRole('progressbar');
       expect(progressBar).toHaveAttribute('aria-label', expect.stringContaining('Low confidence'));
@@ -182,8 +184,9 @@ describe('ConfidenceIndicator', () => {
     it('has proper ARIA attributes for confidence level chip', () => {
       renderWithTheme(<ConfidenceIndicator confidence={85} colorCoded />);
       
-      const chip = screen.getByText('High');
-      expect(chip).toHaveAttribute('aria-label', 'Confidence level: High');
+      // The accessible name lives on the Chip root, so query by it directly.
+      const chip = screen.getByLabelText('Confidence level: high');
+      expect(chip).toHaveTextContent('high');
     });
 
     it('has proper group role and label', () => {

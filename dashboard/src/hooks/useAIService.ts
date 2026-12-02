@@ -4,7 +4,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { queryKeys, cacheUtils } from '../config/queryClient';
+import { queryKeys } from '../config/queryClient';
 import { 
   aiCommunicationService, 
   aiRiskAssessmentService, 
@@ -44,14 +44,15 @@ export const useUpdateResponseSettings = () => {
     mutationFn: (settings: Partial<ResponseSettings>) =>
       aiCommunicationService.updateResponseSettings(settings),
     onMutate: async (newSettings) => {
-      // Cancel outgoing queries
-      await cacheUtils.cancelQueries(queryKeys.communication.settings());
+      // Use the client from the provider (not the module singleton) so the
+      // optimistic write lands in the same cache the caller reads from.
+      await queryClient.cancelQueries({ queryKey: queryKeys.communication.settings() });
       
       // Snapshot previous value
       const previousSettings = queryClient.getQueryData(queryKeys.communication.settings());
       
       // Optimistically update
-      cacheUtils.setOptimisticData(
+      queryClient.setQueryData(
         queryKeys.communication.settings(),
         (old: ResponseSettings | undefined) => ({
           ...old,
@@ -118,11 +119,11 @@ export const useUpdateToneStyleConfig = () => {
     mutationFn: (config: Partial<ToneStyleConfig>) =>
       aiCommunicationService.updateToneStyleConfig(config),
     onMutate: async (newConfig) => {
-      await cacheUtils.cancelQueries(queryKeys.communication.toneStyle());
+      await queryClient.cancelQueries({ queryKey: queryKeys.communication.toneStyle() });
       
       const previousConfig = queryClient.getQueryData(queryKeys.communication.toneStyle());
       
-      cacheUtils.setOptimisticData(
+      queryClient.setQueryData(
         queryKeys.communication.toneStyle(),
         (old: ToneStyleConfig | undefined) => ({
           ...old,

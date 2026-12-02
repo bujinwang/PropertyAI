@@ -81,20 +81,18 @@ describe('RoleList', () => {
       expect(screen.getByText('Admin')).toBeInTheDocument();
     });
 
-    // Check for role level chips
-    const adminChip = screen.getAllByText('Admin')[1]; // First is role name, second is level
-    const managerChip = screen.getByText('Manager');
-
-    expect(adminChip).toBeInTheDocument();
-    expect(managerChip).toBeInTheDocument();
+    // Level chips use the level -> label mapping (4 = Tenant, 3 = Staff).
+    expect(screen.getAllByText('Admin')).toHaveLength(1); // role name only
+    expect(screen.getByText('Tenant')).toBeInTheDocument();
+    expect(screen.getByText('Staff')).toBeInTheDocument();
   });
 
   it('shows permission count', async () => {
     renderWithProviders(<RoleList />);
 
     await waitFor(() => {
-      expect(screen.getByText('2 permissions')).toBeInTheDocument();
-      expect(screen.getByText('2 permissions')).toBeInTheDocument();
+      // Both roles have two permissions.
+      expect(screen.getAllByText('2 permissions')).toHaveLength(2);
     });
   });
 

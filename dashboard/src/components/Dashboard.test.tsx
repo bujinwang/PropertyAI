@@ -112,17 +112,17 @@ describe('Dashboard Integration', () => {
     await waitFor(() => {
       // Check for Vacant Units Summary
       expect(screen.getByText('Vacant Units Summary')).toBeInTheDocument();
-      expect(screen.getByText('1 units available')).toBeInTheDocument();
+      expect(screen.getByText('1 unit available')).toBeInTheDocument();
       expect(screen.getByText('Unit 101')).toBeInTheDocument();
 
       // Check for Maintenance Requests List
       expect(screen.getByText('Recent Maintenance Requests')).toBeInTheDocument();
-      expect(screen.getByText('1 requests')).toBeInTheDocument();
+      expect(screen.getByText('1 request')).toBeInTheDocument();
       expect(screen.getByText('Fix leaky faucet')).toBeInTheDocument();
 
       // Check for Overdue Payments Alerts
       expect(screen.getByText('Overdue Payments Alerts')).toBeInTheDocument();
-      expect(screen.getByText('1 alerts')).toBeInTheDocument();
+      expect(screen.getByText('1 alert')).toBeInTheDocument();
       expect(screen.getByText('Unit 101: John Doe')).toBeInTheDocument();
     });
   });
@@ -179,8 +179,12 @@ describe('Dashboard Integration', () => {
 
     renderWithProviders(<Dashboard />);
 
-    // Check that all components are rendered in grid items
-    const gridItems = screen.getAllByRole('gridcell');
-    expect(gridItems).toHaveLength(3); // Three components in grid
+    // Check that all three widgets are rendered inside the responsive grid.
+    // MUI's Grid renders plain divs (no ARIA gridcell role), so assert on the
+    // grid container and its content instead.
+    const gridContainer = document.querySelector('.MuiGridLegacy-container');
+    expect(gridContainer).not.toBeNull();
+    // The three dashboard widgets are the three responsive grid items.
+    expect(gridContainer?.querySelectorAll('.MuiGridLegacy-item')).toHaveLength(3);
   });
 });

@@ -3,6 +3,9 @@ import api from '../api';
 
 // Mock the API module
 jest.mock('../api', () => ({
+  // `esModuleInterop` makes the service's `import api from './api'` resolve to
+  // the module's default export, so the mock must declare itself as an ES module.
+  __esModule: true,
   default: {
     get: jest.fn(),
     post: jest.fn(),
@@ -40,7 +43,7 @@ describe('dashboardService - Lease methods', () => {
         total: 1,
       };
 
-      mockApi.get.mockResolvedValue(mockResponse);
+      mockApi.get.mockResolvedValue({ data: mockResponse });
 
       const result = await dashboardService.getLeases(1, 10, 'John');
 
@@ -54,7 +57,7 @@ describe('dashboardService - Lease methods', () => {
         total: 0,
       };
 
-      mockApi.get.mockResolvedValue(mockResponse);
+      mockApi.get.mockResolvedValue({ data: mockResponse });
 
       await dashboardService.getLeases(1, 10);
 
@@ -81,7 +84,7 @@ describe('dashboardService - Lease methods', () => {
         updatedAt: '2024-01-01T00:00:00Z',
       };
 
-      mockApi.post.mockResolvedValue(mockResponse);
+      mockApi.post.mockResolvedValue({ data: mockResponse });
 
       const result = await dashboardService.createLease(leaseData);
 
@@ -111,7 +114,7 @@ describe('dashboardService - Lease methods', () => {
         updatedAt: '2024-01-02T00:00:00Z',
       };
 
-      mockApi.put.mockResolvedValue(mockResponse);
+      mockApi.put.mockResolvedValue({ data: mockResponse });
 
       const result = await dashboardService.updateLease(leaseId, updateData);
 
@@ -124,7 +127,7 @@ describe('dashboardService - Lease methods', () => {
     it('should delete a lease', async () => {
       const leaseId = 'lease1';
 
-      mockApi.delete.mockResolvedValue(undefined);
+      mockApi.delete.mockResolvedValue({ data: undefined });
 
       await dashboardService.deleteLease(leaseId);
 

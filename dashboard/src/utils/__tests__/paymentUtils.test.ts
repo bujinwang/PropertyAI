@@ -273,9 +273,10 @@ describe('PaymentUtils', () => {
         limit: 10,
       });
 
+      // The service only appends params that were explicitly supplied and calls
+      // `fetch` with a single argument, so no `offset` default is sent.
       expect(global.fetch).toHaveBeenCalledWith(
-        '/api/vendor-payments/history/tenant_123?status=completed&limit=10&offset=0',
-        undefined
+        '/api/vendor-payments/history/tenant_123?status=completed&limit=10'
       );
 
       expect(result).toEqual(mockResponse);

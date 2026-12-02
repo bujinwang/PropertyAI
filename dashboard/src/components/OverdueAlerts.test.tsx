@@ -109,10 +109,10 @@ describe('OverdueAlerts', () => {
       expect(screen.getByText('Overdue Payments Alerts')).toBeInTheDocument();
       expect(screen.getByText('2 alerts')).toBeInTheDocument();
       expect(screen.getByText('Unit 101: John Doe')).toBeInTheDocument();
-      expect(screen.getByText('Rent payment of $1500 is 5 days overdue.')).toBeInTheDocument();
+      expect(screen.getByText(/Rent payment of \$1500 is 5 days overdue\./)).toBeInTheDocument();
       expect(screen.getByText('Payment method: Bank Transfer')).toBeInTheDocument();
       expect(screen.getByText('Unit 102: Jane Smith')).toBeInTheDocument();
-      expect(screen.getByText('Rent payment of $1700 is 15 days overdue.')).toBeInTheDocument();
+      expect(screen.getByText(/Rent payment of \$1700 is 15 days overdue\./)).toBeInTheDocument();
       expect(screen.getByText('Payment method: Credit Card')).toBeInTheDocument();
     });
   });
@@ -137,10 +137,10 @@ describe('OverdueAlerts', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Unit 101: John Doe')).toBeInTheDocument();
-      expect(screen.getByText('1 alerts')).toBeInTheDocument();
+      expect(screen.getByText('1 alert')).toBeInTheDocument();
     });
 
-    const dismissButton = screen.getByLabelText('Dismiss alert');
+    const dismissButton = screen.getByLabelText(/dismiss alert for unit 101/i);
     fireEvent.click(dismissButton);
 
     await waitFor(() => {
@@ -170,7 +170,7 @@ describe('OverdueAlerts', () => {
     renderWithProviders(<OverdueAlerts />);
 
     await waitFor(() => {
-      const acknowledgeButton = screen.getByLabelText('Acknowledge payment');
+      const acknowledgeButton = screen.getByLabelText(/acknowledge payment for unit 101/i);
       fireEvent.click(acknowledgeButton);
       expect(consoleSpy).toHaveBeenCalledWith('Acknowledge payment:', '1');
     });
@@ -220,11 +220,11 @@ describe('OverdueAlerts', () => {
 
     await waitFor(() => {
       // 5 days overdue should be info severity
-      expect(screen.getByText('Rent payment of $1500 is 5 days overdue.')).toBeInTheDocument();
+      expect(screen.getByText(/Rent payment of \$1500 is 5 days overdue\./)).toBeInTheDocument();
       // 20 days overdue should be warning severity
-      expect(screen.getByText('Rent payment of $1700 is 20 days overdue.')).toBeInTheDocument();
+      expect(screen.getByText(/Rent payment of \$1700 is 20 days overdue\./)).toBeInTheDocument();
       // 35 days overdue should be error severity
-      expect(screen.getByText('Rent payment of $1600 is 35 days overdue.')).toBeInTheDocument();
+      expect(screen.getByText(/Rent payment of \$1600 is 35 days overdue\./)).toBeInTheDocument();
     });
   });
 
@@ -258,8 +258,8 @@ describe('OverdueAlerts', () => {
     renderWithProviders(<OverdueAlerts />);
 
     await waitFor(() => {
-      expect(screen.getByText('Rent payment of $1500 is 1 day overdue.')).toBeInTheDocument();
-      expect(screen.getByText('Rent payment of $1700 is 5 days overdue.')).toBeInTheDocument();
+      expect(screen.getByText(/Rent payment of \$1500 is 1 day overdue\./)).toBeInTheDocument();
+      expect(screen.getByText(/Rent payment of \$1700 is 5 days overdue\./)).toBeInTheDocument();
     });
   });
 });

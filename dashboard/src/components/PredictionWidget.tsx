@@ -59,9 +59,9 @@ const PredictionWidget: React.FC<PredictionWidgetProps> = ({
   const getTrendIcon = (trend: string) => {
     switch (trend) {
       case 'up':
-        return <TrendingUpIcon color="success" />;
+        return <TrendingUpIcon color="success" titleAccess="Trending up" />;
       case 'down':
-        return <TrendingDownIcon color="error" />;
+        return <TrendingDownIcon color="error" titleAccess="Trending down" />;
       default:
         return null;
     }
@@ -95,7 +95,7 @@ const PredictionWidget: React.FC<PredictionWidgetProps> = ({
           {error}
         </Alert>
         {onRefresh && (
-          <IconButton onClick={onRefresh} disabled={loading}>
+          <IconButton onClick={onRefresh} disabled={loading} aria-label="Refresh Prediction">
             <RefreshIcon />
           </IconButton>
         )}

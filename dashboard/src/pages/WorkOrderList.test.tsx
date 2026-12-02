@@ -114,7 +114,11 @@ describe('WorkOrderList', () => {
     const searchInput = screen.getByPlaceholderText('Search work orders by description or assigned staff...');
     fireEvent.change(searchInput, { target: { value: 'John' } });
 
-    expect(dashboardService.getWorkOrders).toHaveBeenCalledWith(1, 10, 'John');
+    // The debounced-less search triggers a new query, so the call lands on a
+    // later tick than the change event.
+    await waitFor(() => {
+      expect(dashboardService.getWorkOrders).toHaveBeenCalledWith(1, 10, 'John');
+    });
   });
 
   it('handles pagination', async () => {

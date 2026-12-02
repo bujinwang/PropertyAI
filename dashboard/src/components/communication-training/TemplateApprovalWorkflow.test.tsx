@@ -22,9 +22,13 @@ const mockAuthContext = {
   logout: jest.fn()
 };
 
+// Mutable so individual tests can act as a different signed-in user; the
+// module mock is evaluated once, so `jest.doMock` cannot rewire it.
+let currentAuthContext = mockAuthContext;
+
 jest.mock('../../contexts/AuthContext', () => ({
   ...jest.requireActual('../../contexts/AuthContext'),
-  useAuth: () => mockAuthContext
+  useAuth: () => currentAuthContext
 }));
 
 const theme = createTheme();
@@ -73,6 +77,7 @@ const renderComponent = (props: Partial<React.ComponentProps<typeof TemplateAppr
 describe('TemplateApprovalWorkflow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    currentAuthContext = mockAuthContext;
   });
 
   it('renders template approval queue with pending templates', () => {
@@ -95,7 +100,7 @@ describe('TemplateApprovalWorkflow', () => {
     
     expect(screen.getByText(/Category: Maintenance/)).toBeInTheDocument();
     expect(screen.getByText(/Trigger: maintenance requests/)).toBeInTheDocument();
-    expect(screen.getByText(/Created by AI System/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Created by AI System/)).toHaveLength(2);
   });
 
   it('opens review modal when view button is clicked', async () => {
@@ -160,24 +165,11 @@ describe('TemplateApprovalWorkflow', () => {
   });
 
   it('does not render for users without approver role', () => {
-    // Mock user without approver role
-    const mockNonApproverUser = {
-      ...mockUser,
-      role: 'tenant'
-    };
-    
-    // Create a new mock context with non-approver user
-    const mockNonApproverContext = {
+    currentAuthContext = {
       ...mockAuthContext,
-      user: mockNonApproverUser
+      user: { ...mockUser, role: 'tenant' },
     };
-    
-    // Mock the useAuth hook to return the non-approver context
-    jest.doMock('../../contexts/AuthContext', () => ({
-      ...jest.requireActual('../../contexts/AuthContext'),
-      useAuth: () => mockNonApproverContext
-    }));
-    
+
     const { container } = renderComponent();
     expect(container.firstChild).toBeNull();
   });

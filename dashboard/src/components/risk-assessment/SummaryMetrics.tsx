@@ -56,9 +56,9 @@ export const SummaryMetrics: React.FC<SummaryMetricsProps> = ({
      <Grid xs={12} sm={6} md={3} key={index}>
       <Card>
        <CardContent>
-        <Skeleton variant="text" width="60%" height={24} />
-        <Skeleton variant="text" width="40%" height={32} />
-        <Skeleton variant="text" width="80%" height={20} />
+        <Skeleton variant="text" width="60%" height={24} data-testid="skeleton" />
+        <Skeleton variant="text" width="40%" height={32} data-testid="skeleton" />
+        <Skeleton variant="text" width="80%" height={20} data-testid="skeleton" />
        </CardContent>
       </Card>
      </Grid>

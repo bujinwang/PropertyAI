@@ -178,6 +178,7 @@ const TemplateApprovalWorkflow: React.FC<TemplateApprovalWorkflowProps> = ({
                         onClick={() => handleViewTemplate(template)}
                         color="primary"
                         disabled={isLoading}
+                        aria-label={`View template ${template.title}`}
                       >
                         <VisibilityIcon />
                       </IconButton>

@@ -146,8 +146,14 @@ const NotificationList: React.FC = () => {
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
-        <CircularProgress />
+      <Box>
+        <Typography variant="h4" component="h1" gutterBottom>
+          Notifications & Announcements
+        </Typography>
+        <Box display="flex" justifyContent="center" alignItems="center" gap={2} minHeight="200px">
+          <CircularProgress />
+          <Typography variant="body1" color="text.secondary">Loading...</Typography>
+        </Box>
       </Box>
     );
   }

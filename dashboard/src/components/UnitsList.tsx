@@ -27,6 +27,12 @@ interface UnitsListProps {
   onAssignmentChange?: () => void; // Callback for parent to refetch data
 }
 
+const TENANT_STATUS_LABELS: Record<Unit['occupancyStatus'], string> = {
+  occupied: 'Occupied',
+  vacant: 'Vacant',
+  maintenance: 'Maintenance',
+};
+
 const UnitsList: React.FC<UnitsListProps> = ({ units, propertyId, onEdit, onDelete, onAssignmentChange }) => {
   const [openAssignModal, setOpenAssignModal] = useState(false);
   const [assignMode, setAssignMode] = useState<'assign' | 'unassign'>('assign');
@@ -137,17 +143,32 @@ const UnitsList: React.FC<UnitsListProps> = ({ units, propertyId, onEdit, onDele
                 <TableCell>{unit.unitNumber}</TableCell>
                 <TableCell>{unit.type}</TableCell>
                 <TableCell>{unit.occupancyStatus}</TableCell>
-                <TableCell>{unit.occupancyStatus === 'occupied' ? 'Occupied' : 'Vacant'}</TableCell>
-                <TableCell>${unit.rentAmount.toFixed(2)}</TableCell>
+                <TableCell>{TENANT_STATUS_LABELS[unit.occupancyStatus]}</TableCell>
+                <TableCell>
+                  ${unit.rentAmount.toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </TableCell>
                 <TableCell>{unit.bedrooms || '-'}</TableCell>
                 <TableCell>{unit.bathrooms || '-'}</TableCell>
                 <TableCell>{unit.squareFeet || '-'}</TableCell>
                 <TableCell>{unit.description ? unit.description.substring(0, 50) + '...' : '-'}</TableCell>
                 <TableCell>
-                  <IconButton onClick={() => onEdit(unit)} color="primary" size="small">
+                  <IconButton
+                    onClick={() => onEdit(unit)}
+                    color="primary"
+                    size="small"
+                    aria-label={`Edit unit ${unit.unitNumber}`}
+                  >
                     <EditIcon />
                   </IconButton>
-                  <IconButton onClick={() => onDelete(unit.id)} color="error" size="small">
+                  <IconButton
+                    onClick={() => onDelete(unit.id)}
+                    color="error"
+                    size="small"
+                    aria-label={`Delete unit ${unit.unitNumber}`}
+                  >
                     <DeleteIcon />
                   </IconButton>
                   {unit.occupancyStatus === 'vacant' && (

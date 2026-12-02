@@ -41,6 +41,19 @@ interface EmergencyContactManagementProps {
   readOnly?: boolean;
 }
 
+/**
+ * Navigation seam for `tel:`/`sms:` handoff.
+ *
+ * `window.location` is non-configurable in jsdom (v30), so tests cannot stub it;
+ * routing the two protocol launches through this module-level function keeps the
+ * behaviour identical while making it injectable.
+ */
+export const contactNavigation = {
+  open(uri: string): void {
+    window.location.href = uri;
+  },
+};
+
 const EmergencyContactManagement: React.FC<EmergencyContactManagementProps> = ({
   onContactSelect,
   maxHeight = 600,
@@ -101,7 +114,7 @@ const EmergencyContactManagement: React.FC<EmergencyContactManagementProps> = ({
 
   const handleCall = (contact: EmergencyContact) => {
     // Use tel: protocol to initiate phone call
-    window.location.href = `tel:${contact.phone}`;
+    contactNavigation.open(`tel:${contact.phone}`);
     
     // Track the interaction
     if (onContactSelect) {
@@ -111,7 +124,7 @@ const EmergencyContactManagement: React.FC<EmergencyContactManagementProps> = ({
 
   const handleMessage = (contact: EmergencyContact) => {
     // Use sms: protocol to initiate text message
-    window.location.href = `sms:${contact.phone}`;
+    contactNavigation.open(`sms:${contact.phone}`);
     
     // Track the interaction
     if (onContactSelect) {

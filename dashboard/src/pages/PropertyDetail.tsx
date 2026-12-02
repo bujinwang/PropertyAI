@@ -54,6 +54,7 @@ const PropertyDetail: React.FC = () => {
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingUnitId, setDeletingUnitId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [openBulkForm, setOpenBulkForm] = useState(false);
 
   // For assignment
@@ -135,10 +136,11 @@ const PropertyDetail: React.FC = () => {
 
   const handleDelete = async (unitId: string) => {
     try {
+      setActionError(null);
       await dashboardService.deleteUnit(unitId);
       refetchData();
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete unit');
+    } catch {
+      setActionError('Failed to delete unit');
     }
   };
 
@@ -285,6 +287,12 @@ const PropertyDetail: React.FC = () => {
                 </Button>
               </Box>
             </Box>
+
+            {actionError && (
+              <Alert severity="error" sx={{ mb: 2 }} onClose={() => setActionError(null)}>
+                {actionError}
+              </Alert>
+            )}
 
             <UnitsList
               units={units}

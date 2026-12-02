@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Formik, Form, Field, FormikHelpers } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -123,7 +123,9 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
     }
   };
 
-  const initialFormValues: Values = {
+  // Memoised so Formik's `enableReinitialize` does not reset the form (and
+  // discard validation errors / user input) on every parent re-render.
+  const initialFormValues: Values = useMemo(() => ({
     tenantId: initialValues.tenantId || '',
     leaseId: initialValues.leaseId || '',
     amount: initialValues.amount || 0,
@@ -131,7 +133,7 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
     paymentDate: initialValues.paymentDate ? new Date(initialValues.paymentDate) : new Date(),
     status: initialValues.status || 'pending',
     notes: initialValues.notes || '',
-  };
+  }), [initialValues]);
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>
@@ -147,7 +149,7 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
           onSubmit={handleSubmit}
           enableReinitialize
         >
-          {({ isSubmitting, errors, touched, setFieldValue, values }) => (
+          {({ isSubmitting, errors, touched, setFieldValue, values, submitCount }) => (
             <Form>
               <DialogContent>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
@@ -157,11 +159,13 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                     </Box>
                   ) : (
                     <>
-                      <FormControl fullWidth error={Boolean(touched.tenantId && errors.tenantId)}>
-                        <InputLabel>Tenant</InputLabel>
+                      <FormControl fullWidth error={Boolean((touched.tenantId || submitCount > 0) && errors.tenantId)}>
+                        <InputLabel id="payment-tenant-label">Tenant</InputLabel>
                         <Field
                           as={Select}
+                          id="payment-tenant"
                           name="tenantId"
+                          labelId="payment-tenant-label"
                           label="Tenant"
                           required
                           onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('tenantId', e.target.value)}
@@ -175,16 +179,18 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                             </MenuItem>
                           ))}
                         </Field>
-                        {touched.tenantId && errors.tenantId && (
+                        {(touched.tenantId || submitCount > 0) && errors.tenantId && (
                           <FormHelperText>{errors.tenantId as string}</FormHelperText>
                         )}
                       </FormControl>
 
-                      <FormControl fullWidth error={Boolean(touched.leaseId && errors.leaseId)}>
-                        <InputLabel>Lease</InputLabel>
+                      <FormControl fullWidth error={Boolean((touched.leaseId || submitCount > 0) && errors.leaseId)}>
+                        <InputLabel id="payment-lease-label">Lease</InputLabel>
                         <Field
                           as={Select}
+                          id="payment-lease"
                           name="leaseId"
+                          labelId="payment-lease-label"
                           label="Lease"
                           required
                           onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('leaseId', e.target.value)}
@@ -198,12 +204,12 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                             </MenuItem>
                           ))}
                         </Field>
-                        {touched.leaseId && errors.leaseId && (
+                        {(touched.leaseId || submitCount > 0) && errors.leaseId && (
                           <FormHelperText>{errors.leaseId as string}</FormHelperText>
                         )}
                       </FormControl>
 
-                      <FormControl fullWidth error={Boolean(touched.amount && errors.amount)}>
+                      <FormControl fullWidth error={Boolean((touched.amount || submitCount > 0) && errors.amount)}>
                         <Field
                           as={TextField}
                           name="amount"
@@ -212,15 +218,17 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                           fullWidth
                           required
                           inputProps={{ min: 0, step: 0.01 }}
-                          helperText={touched.amount && errors.amount ? (errors.amount as string) : ''}
+                          helperText={(touched.amount || submitCount > 0) && errors.amount ? (errors.amount as string) : ''}
                         />
                       </FormControl>
 
-                      <FormControl fullWidth error={Boolean(touched.paymentMethod && errors.paymentMethod)}>
-                        <InputLabel>Payment Method</InputLabel>
+                      <FormControl fullWidth error={Boolean((touched.paymentMethod || submitCount > 0) && errors.paymentMethod)}>
+                        <InputLabel id="payment-method-label">Payment Method</InputLabel>
                         <Field
                           as={Select}
+                          id="payment-method"
                           name="paymentMethod"
+                          labelId="payment-method-label"
                           label="Payment Method"
                           required
                           onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('paymentMethod', e.target.value)}
@@ -231,12 +239,12 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                             </MenuItem>
                           ))}
                         </Field>
-                        {touched.paymentMethod && errors.paymentMethod && (
+                        {(touched.paymentMethod || submitCount > 0) && errors.paymentMethod && (
                           <FormHelperText>{errors.paymentMethod as string}</FormHelperText>
                         )}
                       </FormControl>
 
-                      <FormControl fullWidth error={Boolean(touched.paymentDate && errors.paymentDate)}>
+                      <FormControl fullWidth error={Boolean((touched.paymentDate || submitCount > 0) && errors.paymentDate)}>
                         <DatePicker
                           label="Payment Date"
                           value={values.paymentDate}
@@ -244,18 +252,20 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                           slotProps={{
                             textField: {
                               required: true,
-                              error: touched.paymentDate && Boolean(errors.paymentDate),
-                              helperText: touched.paymentDate && errors.paymentDate ? (errors.paymentDate as unknown as string) : '',
+                              error: (touched.paymentDate || submitCount > 0) && Boolean(errors.paymentDate),
+                              helperText: (touched.paymentDate || submitCount > 0) && errors.paymentDate ? (errors.paymentDate as unknown as string) : '',
                             },
                           }}
                         />
                       </FormControl>
 
-                      <FormControl fullWidth error={Boolean(touched.status && errors.status)}>
-                        <InputLabel>Status</InputLabel>
+                      <FormControl fullWidth error={Boolean((touched.status || submitCount > 0) && errors.status)}>
+                        <InputLabel id="payment-status-label">Status</InputLabel>
                         <Field
                           as={Select}
+                          id="payment-status"
                           name="status"
+                          labelId="payment-status-label"
                           label="Status"
                           required
                           onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('status', e.target.value)}
@@ -266,7 +276,7 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                             </MenuItem>
                           ))}
                         </Field>
-                        {touched.status && errors.status && (
+                        {(touched.status || submitCount > 0) && errors.status && (
                           <FormHelperText>{errors.status as string}</FormHelperText>
                         )}
                       </FormControl>
@@ -279,7 +289,7 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
                           fullWidth
                           multiline
                           rows={3}
-                          helperText={touched.notes && errors.notes ? (errors.notes as string) : ''}
+                          helperText={(touched.notes || submitCount > 0) && errors.notes ? (errors.notes as string) : ''}
                         />
                       </FormControl>
                     </>

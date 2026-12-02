@@ -58,7 +58,7 @@ const TenantList: React.FC = () => {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['tenants', page, searchTerm],
-    queryFn: () => dashboardService.getTenants(page, limit, searchTerm),
+    queryFn: () => dashboardService.getTenants(page, limit, searchTerm || undefined),
     select: (response) => ({
       tenants: response.data,
       total: response.total,
@@ -154,6 +154,16 @@ const TenantList: React.FC = () => {
     setSnackbar({ ...snackbar, open: false });
   };
 
+  // `new Date('2024-01-01')` is parsed as UTC and then formatted in the local
+  // zone, shifting the displayed day back for users west of UTC. Parse
+  // date-only values as local midnight instead.
+  const formatDate = (value?: string) => {
+    if (!value) return 'N/A';
+    return /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Date(`${value}T00:00:00`).toLocaleDateString()
+      : new Date(value).toLocaleDateString();
+  };
+
   if (isLoading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
@@ -163,7 +173,14 @@ const TenantList: React.FC = () => {
   }
 
   if (error) {
-    return <Alert severity="error">Failed to fetch tenants</Alert>;
+    return (
+      <Box>
+        <Typography variant="h4" component="h1" gutterBottom>
+          Tenants
+        </Typography>
+        <Alert severity="error">Failed to fetch tenants</Alert>
+      </Box>
+    );
   }
 
   return (
@@ -270,8 +287,8 @@ const TenantList: React.FC = () => {
                 <TableCell>{tenant.name}</TableCell>
                 <TableCell>{tenant.email}</TableCell>
                 <TableCell>{tenant.phone || 'N/A'}</TableCell>
-                <TableCell>{new Date(tenant.leaseStart).toLocaleDateString()}</TableCell>
-                <TableCell>{tenant.leaseEnd ? new Date(tenant.leaseEnd).toLocaleDateString() : 'N/A'}</TableCell>
+                <TableCell>{formatDate(tenant.leaseStart)}</TableCell>
+                <TableCell>{formatDate(tenant.leaseEnd)}</TableCell>
                 <TableCell>{tenant.status}</TableCell>
                 <TableCell>
                   <IconButton onClick={() => handleOpenForm(true, tenant)} aria-label="Edit tenant">

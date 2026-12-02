@@ -83,8 +83,8 @@ describe('AssociationModal', () => {
     renderWithProviders(<AssociationModal {...defaultProps} />);
 
     expect(screen.getByText('Associate Lease to Tenant & Unit')).toBeInTheDocument();
-    expect(screen.getByLabelText('Select Available Tenant')).toBeInTheDocument();
-    expect(screen.getByLabelText('Select Vacant Unit')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Select Available Tenant/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Select Vacant Unit/)).toBeInTheDocument();
     expect(screen.getByText('Associate')).toBeInTheDocument();
   });
 
@@ -94,7 +94,7 @@ describe('AssociationModal', () => {
     );
 
     expect(screen.getByText('Renew Lease')).toBeInTheDocument();
-    expect(screen.getByLabelText('New End Date')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /New End Date/ })).toBeInTheDocument();
     expect(screen.getByText('Renew')).toBeInTheDocument();
   });
 
@@ -113,17 +113,17 @@ describe('AssociationModal', () => {
     renderWithProviders(<AssociationModal {...defaultProps} />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Select Available Tenant')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Select Available Tenant/)).toBeInTheDocument();
     });
 
     // Select tenant
-    const tenantSelect = screen.getByLabelText('Select Available Tenant');
+    const tenantSelect = screen.getByLabelText(/Select Available Tenant/);
     fireEvent.mouseDown(tenantSelect);
     const tenantOption = screen.getByText('John Doe (john@example.com)');
     fireEvent.click(tenantOption);
 
     // Select unit
-    const unitSelect = screen.getByLabelText('Select Vacant Unit');
+    const unitSelect = screen.getByLabelText(/Select Vacant Unit/);
     fireEvent.mouseDown(unitSelect);
     const unitOption = screen.getByText('101 - 123 Main St');
     fireEvent.click(unitOption);
@@ -151,17 +151,26 @@ describe('AssociationModal', () => {
 
     renderWithProviders(<AssociationModal {...defaultProps} mode="renew" />);
 
-    // Set new end date
-    const dateInput = screen.getByLabelText('New End Date');
-    fireEvent.change(dateInput, { target: { value: '2024-12-31' } });
+    // The pickers field is a set of contenteditable sections; focus each one
+    // and type into it the way a keyboard user would.
+    const typeSection = (sectionName: string, value: string) => {
+      const section = screen.getByRole('spinbutton', { name: sectionName });
+      fireEvent.focus(section);
+      section.textContent = value;
+      fireEvent.input(section);
+    };
+    typeSection('Month', '12');
+    typeSection('Day', '31');
+    typeSection('Year', '2024');
 
     // Submit
     const submitButton = screen.getByText('Renew');
+    await waitFor(() => expect(submitButton).toBeEnabled());
     fireEvent.click(submitButton);
 
     // Check confirmation dialog appears
-    expect(screen.getByText('Confirm Lease Renewal')).toBeInTheDocument();
-    expect(screen.getByText('Are you sure you want to renew this lease?')).toBeInTheDocument();
+    expect(await screen.findByText('Confirm Lease Renewal')).toBeInTheDocument();
+    expect(screen.getByText(/Are you sure you want to renew this lease\?/)).toBeInTheDocument();
 
     // Confirm
     const confirmButton = screen.getByText('Confirm Renewal');
@@ -171,7 +180,7 @@ describe('AssociationModal', () => {
       expect(mockDashboardService.renewLease).toHaveBeenCalledWith('lease-1', '2024-12-31');
       expect(mockOnSubmit).toHaveBeenCalledWith({
         mode: 'renew',
-        newEndDate: expect.any(Date),
+        newEndDate: '2024-12-31',
       });
     });
   });

@@ -39,12 +39,14 @@ describe('FolderTree', () => {
     jest.clearAllMocks();
   });
 
-  it('renders folder tree with create button', () => {
+  it('renders folder tree with create button', async () => {
     mockGetFolders.mockResolvedValue([]);
 
     renderWithProviders(<FolderTree />);
 
-    expect(screen.getByText('Folders')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Folders')).toBeInTheDocument();
+    });
     expect(screen.getByTitle('Create new folder')).toBeInTheDocument();
   });
 
@@ -74,16 +76,22 @@ describe('FolderTree', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Root Folder')).toBeInTheDocument();
+    });
+
+    // Nested folders only render once their parent is expanded.
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Root Folder' }));
+
+    await waitFor(() => {
       expect(screen.getByText('Sub Folder')).toBeInTheDocument();
     });
   });
 
-  it('opens create folder dialog', () => {
+  it('opens create folder dialog', async () => {
     mockGetFolders.mockResolvedValue([]);
 
     renderWithProviders(<FolderTree />);
 
-    const createButton = screen.getByTitle('Create new folder');
+    const createButton = await screen.findByTitle('Create new folder');
     fireEvent.click(createButton);
 
     expect(screen.getByText('Create New Folder')).toBeInTheDocument();
@@ -103,7 +111,7 @@ describe('FolderTree', () => {
 
     renderWithProviders(<FolderTree />);
 
-    const createButton = screen.getByTitle('Create new folder');
+    const createButton = await screen.findByTitle('Create new folder');
     fireEvent.click(createButton);
 
     const nameInput = screen.getByLabelText('Folder Name');

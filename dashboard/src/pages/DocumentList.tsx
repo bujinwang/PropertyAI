@@ -95,12 +95,12 @@ const DocumentList: React.FC = () => {
     onSuccess: (blob, id) => {
       const doc = data?.documents.find(d => d.id === id);
       const url = URL.createObjectURL(blob);
-      const link = (globalThis as any).document.createElement('a');
+      const link = document.createElement('a');
       link.href = url;
       link.download = doc?.name || 'document';
-      (globalThis as any).document.body.appendChild(link);
+      document.body.appendChild(link);
       link.click();
-      (globalThis as any).document.body.removeChild(link);
+      document.body.removeChild(link);
       URL.revokeObjectURL(url);
       setSnackbar({ open: true, message: 'Document downloaded successfully', severity: 'success' });
     },
@@ -179,7 +179,7 @@ const DocumentList: React.FC = () => {
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    return (bytes / Math.pow(k, i)).toFixed(2) + ' ' + sizes[i];
   };
 
   const getFileTypeColor = (fileType: string) => {
@@ -190,18 +190,6 @@ const DocumentList: React.FC = () => {
     if (type.includes('jpg') || type.includes('png') || type.includes('jpeg')) return 'warning';
     return 'default';
   };
-
-  if (isLoading) {
-    return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
-        <CircularProgress />
-      </Box>
-    );
-  }
-
-  if (error) {
-    return <Alert severity="error">Failed to fetch documents</Alert>;
-  }
 
   return (
     <Box>
@@ -221,8 +209,10 @@ const DocumentList: React.FC = () => {
           />
 
           <FormControl sx={{ minWidth: 120 }}>
-            <InputLabel>File Type</InputLabel>
+            <InputLabel id="document-file-type-label">File Type</InputLabel>
             <Select
+              labelId="document-file-type-label"
+              id="document-file-type"
               value={typeFilter}
               label="File Type"
               onChange={handleTypeFilterChange}
@@ -239,8 +229,10 @@ const DocumentList: React.FC = () => {
           </FormControl>
 
           <FormControl sx={{ minWidth: 120 }}>
-            <InputLabel>Entity Type</InputLabel>
+            <InputLabel id="document-entity-type-label">Entity Type</InputLabel>
             <Select
+              labelId="document-entity-type-label"
+              id="document-entity-type"
               value={entityFilter}
               label="Entity Type"
               onChange={handleEntityFilterChange}
@@ -289,6 +281,15 @@ const DocumentList: React.FC = () => {
         documentId={editMode ? selectedDocument.id : undefined}
       />
 
+      {isLoading ? (
+        <Box display="flex" justifyContent="center" alignItems="center" gap={2} minHeight="200px">
+          <CircularProgress />
+          <Typography variant="body1" color="text.secondary">Loading...</Typography>
+        </Box>
+      ) : error ? (
+        <Alert severity="error">Failed to fetch documents</Alert>
+      ) : (
+        <>
       <TableContainer component={Paper} sx={{ minHeight: 400 }}>
         <Table aria-label="Documents table">
           <TableHead>
@@ -379,6 +380,8 @@ const DocumentList: React.FC = () => {
           aria-label="Documents pagination"
         />
       </Box>
+        </>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={openDelete} onClose={handleCloseDelete}>

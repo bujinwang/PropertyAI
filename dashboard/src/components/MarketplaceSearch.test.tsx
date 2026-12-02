@@ -31,7 +31,8 @@ describe('MarketplaceSearch', () => {
   test('performs search on button click', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => [{ id: 'match1', property: { address: '123 Main St' }, matchScore: 0.8 }],
+      // The search endpoint responds with `{ matches: [...] }`.
+      json: async () => ({ matches: [{ id: 'match1', property: { address: '123 Main St' }, matchScore: 0.8 }] }),
     });
 
     renderWithQueryClient(<MarketplaceSearch />);
@@ -41,16 +42,20 @@ describe('MarketplaceSearch', () => {
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/marketplace/search', expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ searchTerm: 'Seattle apartment', filters: {} }),
+        body: JSON.stringify({
+          searchTerm: 'Seattle apartment',
+          filters: { location: '', priceRange: [0, 0], amenities: [] },
+        }),
       }));
-      expect(screen.getByText('123 Main St')).toBeInTheDocument();
+      expect(screen.getByText(/123 Main St/)).toBeInTheDocument();
     });
   });
 
   test('displays matches list', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => [{ id: 'match1', property: { address: '123 Main St' }, matchScore: 0.8 }],
+      // The search endpoint responds with `{ matches: [...] }`.
+      json: async () => ({ matches: [{ id: 'match1', property: { address: '123 Main St' }, matchScore: 0.8 }] }),
     });
 
     renderWithQueryClient(<MarketplaceSearch />);
@@ -58,7 +63,7 @@ describe('MarketplaceSearch', () => {
     fireEvent.click(screen.getByRole('button', { name: /search/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Score: 0.8')).toBeInTheDocument();
+      expect(screen.getByText(/Score: 0\.8/)).toBeInTheDocument();
     });
   });
 });

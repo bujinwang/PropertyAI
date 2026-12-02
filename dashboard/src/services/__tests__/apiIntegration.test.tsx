@@ -12,6 +12,7 @@ import {
   useUpdateResponseSettings,
   useRiskAssessmentMetrics,
   useEmergencyAlerts,
+  useUpdateAlertStatus,
   useRecommendations,
   useVerificationStatus,
   useBuildingHealthOverview,
@@ -71,13 +72,16 @@ describe('API Integration Layer', () => {
     it('should handle query errors gracefully', async () => {
       const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
       
-      // Simulate query error
+      // A cache updater that throws propagates to the caller and is surfaced via
+      // the error boundary rather than being logged by the query cache.
       const error = new Error('API Error');
-      testQueryClient.setQueryData(['test'], () => {
-        throw error;
-      });
+      expect(() => {
+        testQueryClient.setQueryData(['test'], () => {
+          throw error;
+        });
+      }).toThrow(error);
 
-      expect(consoleSpy).not.toHaveBeenCalled(); // Error should be handled by error boundary
+      expect(consoleSpy).not.toHaveBeenCalled();
       consoleSpy.mockRestore();
     });
   });
@@ -121,11 +125,22 @@ describe('API Integration Layer', () => {
       aiService.aiCommunicationService.getResponseSettings.mockResolvedValue(initialSettings);
       aiService.aiCommunicationService.updateResponseSettings.mockResolvedValue(updatedSettings);
 
+      // The shared test client sets `gcTime: 0`, which garbage-collects the
+      // observed-less cache entry before the assertion can read it, so use a
+      // client that retains optimistic data (like the production client does).
+      const optimisticClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: false },
+          mutations: { retry: false },
+        },
+      });
+      testQueryClient = optimisticClient;
+
       // First, set up initial data
-      testQueryClient.setQueryData(['communication', 'settings'], initialSettings);
+      optimisticClient.setQueryData(['communication', 'settings'], initialSettings);
 
       const { result } = renderHook(() => useUpdateResponseSettings(), {
-        wrapper: createWrapper(testQueryClient),
+        wrapper: createWrapper(optimisticClient),
       });
 
       // Trigger mutation
@@ -376,15 +391,18 @@ describe('API Integration Layer', () => {
         status: 'resolved',
       });
 
-      const { result } = renderHook(() => useEmergencyAlerts(), {
+      // A mutation (not a query) is what invalidates the cached queries.
+      const { result } = renderHook(() => useUpdateAlertStatus(), {
         wrapper: createWrapper(testQueryClient),
       });
+
+      result.current.mutate({ alertId: 'alert-1', status: 'resolved' });
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true);
       });
 
-      // Verify that cache invalidation would be called on mutations
+      // Verify that cache invalidation is triggered by the mutation's onSuccess
       expect(invalidateSpy).toHaveBeenCalled();
     });
 
@@ -430,8 +448,17 @@ describe('API Integration Layer', () => {
         .mockRejectedValueOnce(new Error('Temporary Error'))
         .mockResolvedValue({ triggers: [], delay: 0, escalationRules: [] });
 
+      // The shared test client disables retries; this test exercises the
+      // production retry configuration (3 attempts, no backoff delay).
+      const retryQueryClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: 3, retryDelay: 0, gcTime: 0 },
+        },
+      });
+      testQueryClient = retryQueryClient;
+
       const { result } = renderHook(() => useResponseSettings(), {
-        wrapper: createWrapper(testQueryClient),
+        wrapper: createWrapper(retryQueryClient),
       });
 
       await waitFor(() => {

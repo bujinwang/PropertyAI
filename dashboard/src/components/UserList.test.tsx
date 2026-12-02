@@ -140,11 +140,10 @@ describe('UserList', () => {
 
     const statusSelect = screen.getByLabelText('Status');
     fireEvent.mouseDown(statusSelect);
-    const activeOption = screen.getByText('Active');
-    fireEvent.click(activeOption);
+    fireEvent.click(screen.getByRole('option', { name: 'Active' }));
 
     await waitFor(() => {
-      expect(mockDashboardService.getUsers).toHaveBeenCalledWith(1, 10, { status: 'active' });
+      expect(mockDashboardService.getUsers).toHaveBeenCalledWith(1, 10, { search: '', status: 'active' });
     });
   });
 
@@ -157,11 +156,10 @@ describe('UserList', () => {
 
     const roleSelect = screen.getByLabelText('Role');
     fireEvent.mouseDown(roleSelect);
-    const adminOption = screen.getByText('Admin');
-    fireEvent.click(adminOption);
+    fireEvent.click(screen.getByRole('option', { name: 'Admin' }));
 
     await waitFor(() => {
-      expect(mockDashboardService.getUsers).toHaveBeenCalledWith(1, 10, { roleId: 'admin-role' });
+      expect(mockDashboardService.getUsers).toHaveBeenCalledWith(1, 10, { search: '', roleId: 'admin-role' });
     });
   });
 
@@ -248,8 +246,7 @@ describe('UserList', () => {
     // Change role
     const roleSelect = screen.getByLabelText('Change Role');
     fireEvent.mouseDown(roleSelect);
-    const managerOption = screen.getByText('Manager');
-    fireEvent.click(managerOption);
+    fireEvent.click(screen.getByRole('option', { name: 'Manager' }));
 
     expect(mockOnBulkRoleChange).toHaveBeenCalledWith(['1'], 'manager-role');
   });

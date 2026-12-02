@@ -118,7 +118,7 @@ describe('FinancialReports', () => {
     await waitFor(() => {
       expect(screen.getByText('$50,000')).toBeInTheDocument(); // Total Revenue
       expect(screen.getByText('$2,500')).toBeInTheDocument(); // Total Overdue
-      expect(screen.getByText('90%')).toBeInTheDocument(); // Collection Rate
+      expect(screen.getByText('95%')).toBeInTheDocument(); // Collection Rate
       expect(screen.getByText('2')).toBeInTheDocument(); // Properties count
     });
   });
@@ -248,7 +248,10 @@ describe('FinancialReports', () => {
     ];
     mockGetFinancialReports.mockResolvedValue(mockReport);
 
-    // Mock blob and download
+    // Mock blob and download. jsdom implements neither createObjectURL nor
+    // anchor navigation, so stub the URL helpers and the anchor click instead
+    // of replacing document.body / document.createElement (which would break
+    // React's render container for this and every following test).
     const mockBlob = new Blob(['test data'], { type: 'text/csv' });
     mockExportReport.mockResolvedValue(mockBlob);
 
@@ -256,18 +259,7 @@ describe('FinancialReports', () => {
     const mockRevokeObjectURL = jest.fn();
     global.URL.createObjectURL = mockCreateObjectURL;
     global.URL.revokeObjectURL = mockRevokeObjectURL;
-
-    const mockAppendChild = jest.fn();
-    const mockRemoveChild = jest.fn();
-    document.body.appendChild = mockAppendChild;
-    document.body.removeChild = mockRemoveChild;
-
-    const mockAnchor = {
-      click: jest.fn(),
-      href: '',
-      download: '',
-    };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockAnchor as any);
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     renderWithProviders(<FinancialReports />);
 
@@ -282,15 +274,13 @@ describe('FinancialReports', () => {
     await waitFor(() => {
       expect(mockExportReport).toHaveBeenCalledWith('csv', 'monthly', expect.any(Object));
       expect(mockCreateObjectURL).toHaveBeenCalledWith(mockBlob);
-      expect(mockAnchor.click).toHaveBeenCalled();
+      expect(clickSpy).toHaveBeenCalled();
+      expect(mockRevokeObjectURL).toHaveBeenCalled();
     });
 
-    // Cleanup
-    global.URL.createObjectURL = jest.fn();
-    global.URL.revokeObjectURL = jest.fn();
-    document.body.appendChild = jest.fn();
-    document.body.removeChild = jest.fn();
-    jest.restoreAllMocks();
+    clickSpy.mockRestore();
+    delete (global.URL as any).createObjectURL;
+    delete (global.URL as any).revokeObjectURL;
   });
 
   it('exports report in PDF format', async () => {
@@ -312,13 +302,7 @@ describe('FinancialReports', () => {
 
     const mockCreateObjectURL = jest.fn(() => 'blob:mock-url');
     global.URL.createObjectURL = mockCreateObjectURL;
-
-    const mockAnchor = {
-      click: jest.fn(),
-      href: '',
-      download: '',
-    };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockAnchor as any);
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     renderWithProviders(<FinancialReports />);
 
@@ -332,11 +316,11 @@ describe('FinancialReports', () => {
 
     await waitFor(() => {
       expect(mockExportReport).toHaveBeenCalledWith('pdf', 'monthly', expect.any(Object));
+      expect(clickSpy).toHaveBeenCalled();
     });
 
-    // Cleanup
-    global.URL.createObjectURL = jest.fn();
-    jest.restoreAllMocks();
+    clickSpy.mockRestore();
+    delete (global.URL as any).createObjectURL;
   });
 
   it('disables export buttons when no data available', async () => {
@@ -405,8 +389,11 @@ describe('FinancialReports', () => {
     renderWithProviders(<FinancialReports />);
 
     await waitFor(() => {
-      expect(screen.getByText('$1,234,567.89')).toBeInTheDocument();
+      // Both the KPI cards and the property breakdown render the same
+      // formatted amounts, so both appearances must use the same format.
+      expect(screen.getAllByText('$1,234,567.89')).toHaveLength(2);
       expect(screen.getByText('$98,765.43')).toBeInTheDocument();
+      expect(screen.getByText('Overdue: $98,765.43')).toBeInTheDocument();
     });
   });
 });

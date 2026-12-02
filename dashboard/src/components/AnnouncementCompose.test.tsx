@@ -16,16 +16,20 @@ jest.mock('../services/dashboardService', () => ({
 
 // Mock react-router-dom
 jest.mock('react-router-dom', () => ({
-  useNavigate: jest.fn(),
+  useNavigate: () => mockNavigate,
 }));
 
-// Mock MUI date pickers
-jest.mock('@mui/x-date-pickers', () => ({
+// Mock MUI date pickers. The component imports the pickers through their
+// per-module entry points (`@mui/x-date-pickers/DateTimePicker`, etc.), so the
+// package-root mock alone does not intercept them and the real
+// LocalizationProvider rejects the mocked adapter. Mock each subpath instead.
+jest.mock('@mui/x-date-pickers/DateTimePicker', () => ({
   DateTimePicker: ({ label }: any) => <div data-testid={`datetime-picker-${label}`} />,
+}));
+
+jest.mock('@mui/x-date-pickers/LocalizationProvider', () => ({
   LocalizationProvider: ({ children }: any) => <div>{children}</div>,
 }));
-
-jest.mock('@mui/x-date-pickers/AdapterDateFns');
 
 const mockGetNotificationTemplates = dashboardService.getNotificationTemplates as jest.MockedFunction<typeof dashboardService.getNotificationTemplates>;
 const mockGetProperties = dashboardService.getProperties as jest.MockedFunction<typeof dashboardService.getProperties>;
@@ -65,8 +69,8 @@ describe('AnnouncementCompose', () => {
       expect(screen.getByText('Create Announcement')).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText('Announcement Title')).toBeInTheDocument();
-    expect(screen.getByLabelText('Announcement Content')).toBeInTheDocument();
+    expect(screen.getByLabelText(/announcement title/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/announcement content/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Priority')).toBeInTheDocument();
   });
 
@@ -105,12 +109,15 @@ describe('AnnouncementCompose', () => {
     });
 
     // Fill out the form
-    fireEvent.change(screen.getByLabelText('Announcement Title'), {
+    fireEvent.change(screen.getByLabelText(/announcement title/i), {
       target: { value: 'Test Announcement' },
     });
-    fireEvent.change(screen.getByLabelText('Announcement Content'), {
+    fireEvent.change(screen.getByLabelText(/announcement content/i), {
       target: { value: 'Test content' },
     });
+
+    // At least one recipient group is required by the form's validation.
+    fireEvent.click(screen.getByText('ALL TENANTS'));
 
     const publishButton = screen.getByText('Publish');
     fireEvent.click(publishButton);
@@ -119,7 +126,7 @@ describe('AnnouncementCompose', () => {
       expect(mockCreateAnnouncement).toHaveBeenCalledWith({
         title: 'Test Announcement',
         content: 'Test content',
-        recipientGroups: [],
+        recipientGroups: ['all-tenants'],
         propertyIds: [],
         tenantIds: [],
         priority: 'medium',

@@ -58,7 +58,7 @@ describe('DocumentSearch', () => {
 
     expect(screen.getByLabelText(/search documents/i)).toBeInTheDocument();
     expect(screen.getByText(/show filters/i)).toBeInTheDocument();
-    expect(screen.getByText(/search/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^search$/i })).toBeInTheDocument();
   });
 
   it('shows filters when show filters button is clicked', () => {
@@ -99,7 +99,7 @@ describe('DocumentSearch', () => {
     renderWithProviders(<DocumentSearch />);
 
     const searchInput = screen.getByLabelText(/search documents/i);
-    const searchButton = screen.getByText(/search/i);
+    const searchButton = screen.getByRole('button', { name: /^search$/i });
 
     fireEvent.change(searchInput, { target: { value: 'test document' } });
     fireEvent.click(searchButton);
@@ -137,7 +137,7 @@ describe('DocumentSearch', () => {
     renderWithProviders(<DocumentSearch />);
 
     const searchInput = screen.getByLabelText(/search documents/i);
-    const searchButton = screen.getByText(/search/i);
+    const searchButton = screen.getByRole('button', { name: /^search$/i });
 
     fireEvent.change(searchInput, { target: { value: 'test' } });
     fireEvent.click(searchButton);
@@ -155,7 +155,7 @@ describe('DocumentSearch', () => {
     renderWithProviders(<DocumentSearch />);
 
     const searchInput = screen.getByLabelText(/search documents/i);
-    const searchButton = screen.getByText(/search/i);
+    const searchButton = screen.getByRole('button', { name: /^search$/i });
 
     fireEvent.change(searchInput, { target: { value: 'nonexistent' } });
     fireEvent.click(searchButton);
@@ -195,7 +195,7 @@ describe('DocumentSearch', () => {
 
     // Perform search to get results
     const searchInput = screen.getByLabelText(/search documents/i);
-    const searchButton = screen.getByText(/search/i);
+    const searchButton = screen.getByRole('button', { name: /^search$/i });
     fireEvent.change(searchInput, { target: { value: 'test' } });
     fireEvent.click(searchButton);
 
@@ -203,9 +203,9 @@ describe('DocumentSearch', () => {
       expect(screen.getByText('Test Document.pdf')).toBeInTheDocument();
     });
 
-    // Select document
-    const checkbox = screen.getByRole('checkbox');
-    fireEvent.click(checkbox);
+    // Select the result row checkbox (the first checkbox is the header select-all)
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[1]);
 
     // Check bulk actions appear
     expect(screen.getByText(/bulk actions/i)).toBeInTheDocument();
@@ -240,7 +240,7 @@ describe('DocumentSearch', () => {
 
     // Perform search
     const searchInput = screen.getByLabelText(/search documents/i);
-    const searchButton = screen.getByText(/search/i);
+    const searchButton = screen.getByRole('button', { name: /^search$/i });
     fireEvent.change(searchInput, { target: { value: 'test' } });
     fireEvent.click(searchButton);
 
@@ -261,7 +261,7 @@ describe('DocumentSearch', () => {
     renderWithProviders(<DocumentSearch />);
 
     const searchInput = screen.getByLabelText(/search documents/i);
-    const searchButton = screen.getByText(/search/i);
+    const searchButton = screen.getByRole('button', { name: /^search$/i });
 
     fireEvent.change(searchInput, { target: { value: 'test' } });
     fireEvent.click(searchButton);
@@ -276,7 +276,7 @@ describe('DocumentSearch', () => {
     renderWithProviders(<DocumentSearch />);
 
     const searchInput = screen.getByLabelText(/search documents/i);
-    const searchButton = screen.getByText(/search/i);
+    const searchButton = screen.getByRole('button', { name: /^search$/i });
 
     fireEvent.change(searchInput, { target: { value: 'test' } });
     fireEvent.click(searchButton);

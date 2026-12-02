@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Formik, Form, Field, FormikHelpers } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -136,7 +136,10 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
     }
   };
 
-  const initialFormValues: Values = {
+  // Memoised: re-creating this object on every render (with fresh `new Date()`
+  // defaults) makes Formik's `enableReinitialize` reset the form and wipe
+  // validation errors / user input.
+  const initialFormValues: Values = useMemo(() => ({
     tenantId: initialValues?.tenantId || '',
     unitId: initialValues?.unitId || '',
     startDate: initialValues?.startDate ? new Date(initialValues.startDate) : new Date(),
@@ -144,10 +147,7 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
     rentAmount: initialValues?.rentAmount || 0,
     paymentFrequency: initialValues?.paymentFrequency || 'monthly',
     status: initialValues?.status || 'active',
-  };
-
-  const selectedTenant = tenants.find(t => t.id === initialFormValues.tenantId);
-  const selectedUnit = units.find(u => u.id === initialFormValues.unitId);
+  }), [initialValues]);
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>
@@ -163,15 +163,15 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
           onSubmit={handleSubmit}
           enableReinitialize
         >
-          {({ isSubmitting, errors, touched, setFieldValue, values }) => (
+          {({ isSubmitting, errors, touched, setFieldValue, values, submitCount }) => (
             <Form>
               <DialogContent>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
-                  <FormControl fullWidth error={Boolean(touched.tenantId && errors.tenantId)}>
+                  <FormControl fullWidth error={Boolean((touched.tenantId || submitCount > 0) && errors.tenantId)}>
                     <Autocomplete
                       options={tenants}
                       getOptionLabel={(option) => `${option.name} (${option.email})`}
-                      value={selectedTenant || null}
+                      value={tenants.find(t => t.id === values.tenantId) || null}
                       onChange={(event, newValue) => {
                         setFieldValue('tenantId', newValue?.id || '');
                       }}
@@ -180,19 +180,19 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                           {...params}
                           label="Tenant"
                           required
-                          error={touched.tenantId && Boolean(errors.tenantId)}
-                          helperText={touched.tenantId && errors.tenantId}
+                          error={(touched.tenantId || submitCount > 0) && Boolean(errors.tenantId)}
+                          helperText={(touched.tenantId || submitCount > 0) ? errors.tenantId : ''}
                         />
                       )}
                       loading={loading}
                     />
                   </FormControl>
 
-                  <FormControl fullWidth error={Boolean(touched.unitId && errors.unitId)}>
+                  <FormControl fullWidth error={Boolean((touched.unitId || submitCount > 0) && errors.unitId)}>
                     <Autocomplete
                       options={units}
                       getOptionLabel={(option) => `${option.unitNumber} - ${option.address}`}
-                      value={selectedUnit || null}
+                      value={units.find(u => u.id === values.unitId) || null}
                       onChange={(event, newValue) => {
                         setFieldValue('unitId', newValue?.id || '');
                       }}
@@ -201,8 +201,8 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                           {...params}
                           label="Unit"
                           required
-                          error={touched.unitId && Boolean(errors.unitId)}
-                          helperText={touched.unitId && errors.unitId}
+                          error={(touched.unitId || submitCount > 0) && Boolean(errors.unitId)}
+                          helperText={(touched.unitId || submitCount > 0) ? errors.unitId : ''}
                         />
                       )}
                       loading={loading}
@@ -210,7 +210,7 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                   </FormControl>
 
                   <Box sx={{ display: 'flex', gap: 2 }}>
-                    <FormControl fullWidth error={Boolean(touched.startDate && errors.startDate)}>
+                    <FormControl fullWidth error={Boolean((touched.startDate || submitCount > 0) && errors.startDate)}>
                       <DatePicker
                         label="Start Date"
                         value={values.startDate}
@@ -218,14 +218,14 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                         slotProps={{
                           textField: {
                             required: true,
-                            error: touched.startDate && Boolean(errors.startDate),
-                            helperText: touched.startDate && errors.startDate ? (errors.startDate as unknown as string) : '',
+                            error: (touched.startDate || submitCount > 0) && Boolean(errors.startDate),
+                            helperText: (touched.startDate || submitCount > 0) && errors.startDate ? (errors.startDate as unknown as string) : '',
                           },
                         }}
                       />
                     </FormControl>
 
-                    <FormControl fullWidth error={Boolean(touched.endDate && errors.endDate)}>
+                    <FormControl fullWidth error={Boolean((touched.endDate || submitCount > 0) && errors.endDate)}>
                       <DatePicker
                         label="End Date"
                         value={values.endDate}
@@ -234,15 +234,15 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                         slotProps={{
                           textField: {
                             required: true,
-                            error: touched.endDate && Boolean(errors.endDate),
-                            helperText: touched.endDate && errors.endDate ? (errors.endDate as unknown as string) : '',
+                            error: (touched.endDate || submitCount > 0) && Boolean(errors.endDate),
+                            helperText: (touched.endDate || submitCount > 0) && errors.endDate ? (errors.endDate as unknown as string) : '',
                           },
                         }}
                       />
                     </FormControl>
                   </Box>
 
-                  <FormControl fullWidth error={Boolean(touched.rentAmount && errors.rentAmount)}>
+                  <FormControl fullWidth error={Boolean((touched.rentAmount || submitCount > 0) && errors.rentAmount)}>
                     <Field
                       as={TextField}
                       name="rentAmount"
@@ -250,16 +250,18 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                       type="number"
                       fullWidth
                       required
-                      helperText={touched.rentAmount && errors.rentAmount ? (errors.rentAmount as string) : ''}
+                      helperText={(touched.rentAmount || submitCount > 0) && errors.rentAmount ? (errors.rentAmount as string) : ''}
                     />
                   </FormControl>
 
                   <Box sx={{ display: 'flex', gap: 2 }}>
-                    <FormControl fullWidth error={Boolean(touched.paymentFrequency && errors.paymentFrequency)}>
-                      <InputLabel>Payment Frequency</InputLabel>
+                    <FormControl fullWidth error={Boolean((touched.paymentFrequency || submitCount > 0) && errors.paymentFrequency)}>
+                      <InputLabel id="lease-payment-frequency-label">Payment Frequency</InputLabel>
                       <Field
                         as={Select}
+                        id="lease-payment-frequency"
                         name="paymentFrequency"
+                        labelId="lease-payment-frequency-label"
                         label="Payment Frequency"
                         required
                         onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('paymentFrequency', e.target.value)}
@@ -273,16 +275,18 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                           </MenuItem>
                         ))}
                       </Field>
-                      {touched.paymentFrequency && errors.paymentFrequency && (
+                      {(touched.paymentFrequency || submitCount > 0) && errors.paymentFrequency && (
                         <FormHelperText>{errors.paymentFrequency as string}</FormHelperText>
                       )}
                     </FormControl>
 
-                    <FormControl fullWidth error={Boolean(touched.status && errors.status)}>
-                      <InputLabel>Status</InputLabel>
+                    <FormControl fullWidth error={Boolean((touched.status || submitCount > 0) && errors.status)}>
+                      <InputLabel id="lease-status-label">Status</InputLabel>
                       <Field
                         as={Select}
+                        id="lease-status"
                         name="status"
+                        labelId="lease-status-label"
                         label="Status"
                         required
                         onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('status', e.target.value)}
@@ -296,7 +300,7 @@ const LeaseForm: React.FC<LeaseFormProps> = ({
                           </MenuItem>
                         ))}
                       </Field>
-                      {touched.status && errors.status && (
+                      {(touched.status || submitCount > 0) && errors.status && (
                         <FormHelperText>{errors.status as string}</FormHelperText>
                       )}
                     </FormControl>

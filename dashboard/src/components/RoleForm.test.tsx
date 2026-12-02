@@ -14,6 +14,27 @@ jest.mock('../services/dashboardService', () => ({
 
 const mockDashboardService = dashboardService as jest.Mocked<typeof dashboardService>;
 
+const submitForm = () => {
+  fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+};
+
+const openPermissions = () => {
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: /permissions/i }));
+};
+
+// While the Select menu is open the rest of the dialog is aria-hidden, so the
+// option must be queried by role inside the popover and closed from there.
+const choosePermissionOption = (label: string) => {
+  const option = screen.getByRole('option', { name: label });
+  fireEvent.click(option);
+  fireEvent.keyDown(option, { key: 'Escape' });
+};
+
+const selectPermission = (label: string) => {
+  openPermissions();
+  choosePermissionOption(label);
+};
+
 describe('RoleForm', () => {
   const mockPermissions = [
     { id: '1', name: 'users:create', description: 'Create users', resource: 'users', action: 'create', createdAt: '', updatedAt: '' },
@@ -63,12 +84,12 @@ describe('RoleForm', () => {
   it('validates required fields', async () => {
     render(<RoleForm open onClose={() => {}} />);
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Name is required')).toBeInTheDocument();
       expect(screen.getByText('Description is required')).toBeInTheDocument();
+      expect(screen.getByText('At least one permission is required')).toBeInTheDocument();
     });
   });
 
@@ -88,14 +109,10 @@ describe('RoleForm', () => {
     fireEvent.change(screen.getByLabelText(/role name/i), { target: { value: 'New Role' } });
     fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'New description' } });
 
-    // Select permissions
-    const permissionSelect = screen.getByLabelText(/permissions/i);
-    fireEvent.mouseDown(permissionSelect);
-    const createOption = screen.getByText('users: Create');
-    fireEvent.click(createOption);
+    // Select permissions (the UI labels them "<Resource> - <Action>").
+    selectPermission('Users - Create');
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(mockDashboardService.createRole).toHaveBeenCalledWith({
@@ -127,8 +144,7 @@ describe('RoleForm', () => {
     // Change name
     fireEvent.change(screen.getByDisplayValue('Test Role'), { target: { value: 'Updated Role' } });
 
-    const submitButton = screen.getByText('Update');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(mockDashboardService.updateRole).toHaveBeenCalledWith('1', {
@@ -145,21 +161,18 @@ describe('RoleForm', () => {
   it('handles permission selection', async () => {
     render(<RoleForm open onClose={() => {}} />);
 
-    const permissionSelect = screen.getByLabelText(/permissions/i);
+    const permissionSelect = screen.getByRole('combobox', { name: /permissions/i });
     fireEvent.mouseDown(permissionSelect);
 
     await waitFor(() => {
-      expect(screen.getByText('users: Create')).toBeInTheDocument();
-      expect(screen.getByText('users: Read')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Users - Create' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Users - Read' })).toBeInTheDocument();
     });
 
-    const createOption = screen.getByText('users: Create');
-    fireEvent.click(createOption);
+    choosePermissionOption('Users - Create');
 
-    // Close dropdown
-    fireEvent.keyDown(permissionSelect, { key: 'Escape' });
-
-    expect(screen.getByText('users-create (1)')).toBeInTheDocument();
+    expect(screen.getByText('Selected Permissions (1):')).toBeInTheDocument();
+    expect(screen.getAllByText('Users - Create').length).toBeGreaterThan(0);
   });
 
   it('handles custom permissions toggle', () => {
@@ -181,13 +194,19 @@ describe('RoleForm', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('users-create')).toBeInTheDocument();
+      expect(screen.getByText('Selected Permissions (2):')).toBeInTheDocument();
     });
 
-    const removeButton = screen.getAllByTestId('CancelIcon')[0]; // Chip delete icon
-    fireEvent.click(removeButton);
+    // Deselect the first permission through the multi-select.
+    openPermissions();
+    choosePermissionOption('Users - Create');
 
-    expect(screen.queryByText('users-create')).not.toBeInTheDocument();
+    expect(screen.getByText('Selected Permissions (1):')).toBeInTheDocument();
+    // The closed menu's options stay mounted, so assert on the selected-value
+    // rendering inside the combobox instead of the whole document.
+    await waitFor(() => {
+      expect(document.getElementById('role-permissions')?.textContent).not.toContain('Users - Create');
+    });
   });
 
   it('handles API errors', async () => {
@@ -198,12 +217,12 @@ describe('RoleForm', () => {
     // Fill required fields
     fireEvent.change(screen.getByLabelText(/role name/i), { target: { value: 'Test' } });
     fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'Test' } });
+    selectPermission('Users - Create');
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
-      expect(screen.getByText('Failed to update profile')).toBeInTheDocument();
+      expect(screen.getByText(/failed to save role/i)).toBeInTheDocument();
     });
   });
 

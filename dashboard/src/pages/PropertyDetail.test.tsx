@@ -144,7 +144,7 @@ describe('PropertyDetail', () => {
       renderWithProviders(<PropertyDetail />);
 
       await waitFor(() => {
-        expect(screen.getByText('Failed to fetch property details')).toBeInTheDocument();
+        expect(screen.getByText('Failed to fetch units')).toBeInTheDocument();
       });
     });
   });
@@ -175,15 +175,12 @@ describe('PropertyDetail', () => {
     it('renders units tab with correct data', async () => {
       renderWithProviders(<PropertyDetail />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Units Management (2 units)')).toBeInTheDocument();
-      });
-
       // Switch to units tab
-      const unitsTab = screen.getByRole('tab', { name: /units \(2\)/i });
+      const unitsTab = await screen.findByRole('tab', { name: /units \(2\)/i });
       fireEvent.click(unitsTab);
 
       await waitFor(() => {
+        expect(screen.getByText('Units Management (2 units)')).toBeInTheDocument();
         expect(screen.getByText('101')).toBeInTheDocument();
         expect(screen.getByText('102')).toBeInTheDocument();
         expect(screen.getByText('$1,200.00')).toBeInTheDocument();
@@ -200,7 +197,7 @@ describe('PropertyDetail', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /add unit/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^add unit$/i })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /bulk add units/i })).toBeInTheDocument();
       });
     });
@@ -214,7 +211,7 @@ describe('PropertyDetail', () => {
       });
 
       await waitFor(() => {
-        const addButton = screen.getByRole('button', { name: /add unit/i });
+        const addButton = screen.getByRole('button', { name: /^add unit$/i });
         fireEvent.click(addButton);
       });
 

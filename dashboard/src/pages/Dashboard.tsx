@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Box, Tab, Tabs } from '@mui/material';
+import { Box, Tab, Tabs, Typography } from '@mui/material';
+import { GridLegacy as Grid } from '@mui/material';
 import PaymentHistory from '../components/PaymentHistory';
 import AnalyticsDashboard from '../components/AnalyticsDashboard';
-// Assume existing imports for other tabs: PropertiesTab, TenantsTab, etc.
+import VacantUnitsSummary from '../components/VacantUnitsSummary';
+import MaintenanceRequestsList from '../components/MaintenanceRequestsList';
+import OverdueAlerts from '../components/OverdueAlerts';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -40,37 +43,42 @@ const Dashboard = () => {
 
   return (
     <Box sx={{ width: '100%' }}>
+      <Box sx={{ mb: 2 }}>
+        <Typography variant="h4" component="h1" gutterBottom>
+          Dashboard
+        </Typography>
+        <Typography variant="body1" color="text.secondary">
+          Vacancies, maintenance requests and overdue payments at a glance
+        </Typography>
+      </Box>
+
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={value} onChange={handleChange} aria-label="dashboard tabs">
-          {/* Existing tabs */}
-          <Tab label="Properties" {...a11yProps(0)} />
-          <Tab label="Tenants" {...a11yProps(1)} />
-          {/* ... other existing tabs */}
-          
-          {/* New Payments tab */}
-          <Tab label="Payments" {...a11yProps(3)} />
-          <Tab label="Analytics" {...a11yProps(4)} />
+          <Tab label="Overview" {...a11yProps(0)} />
+          <Tab label="Payments" {...a11yProps(1)} />
+          <Tab label="Analytics" {...a11yProps(2)} />
         </Tabs>
       </Box>
-      
+
       <TabPanel value={value} index={0}>
-        {/* Existing Properties content */}
-        Properties Tab Content
+        <Grid container spacing={3}>
+          <Grid item xs={12} md={4}>
+            <VacantUnitsSummary />
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <MaintenanceRequestsList />
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <OverdueAlerts />
+          </Grid>
+        </Grid>
       </TabPanel>
-      
+
       <TabPanel value={value} index={1}>
-        {/* Existing Tenants content */}
-        Tenants Tab Content
-      </TabPanel>
-      
-      {/* ... other existing panels */}
-      
-      {/* New Payments panel */}
-      <TabPanel value={value} index={3}>
         <PaymentHistory />
       </TabPanel>
 
-      <TabPanel value={value} index={4}>
+      <TabPanel value={value} index={2}>
         <AnalyticsDashboard />
       </TabPanel>
     </Box>

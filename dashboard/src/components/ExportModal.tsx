@@ -178,8 +178,10 @@ const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, currentFilters
         <Grid container spacing={2} sx={{ mt: 1 }}>
           <Grid item xs={12} sm={6}>
             <FormControl fullWidth>
-              <InputLabel>Format</InputLabel>
+              <InputLabel id="export-format-label">Format</InputLabel>
               <Select
+                labelId="export-format-label"
+                id="export-format"
                 value={format}
                 label="Format"
                 onChange={(e) => setFormat(e.target.value as 'pdf' | 'csv')}
@@ -193,8 +195,10 @@ const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, currentFilters
 
           <Grid item xs={12} sm={6}>
             <FormControl fullWidth>
-              <InputLabel>Template</InputLabel>
+              <InputLabel id="export-template-label">Template</InputLabel>
               <Select
+                labelId="export-template-label"
+                id="export-template"
                 value={template}
                 label="Template"
                 onChange={(e) => setTemplate(e.target.value as 'tax' | 'audit')}
@@ -243,8 +247,10 @@ const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, currentFilters
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={12} sm={6}>
               <FormControl fullWidth>
-                <InputLabel>Frequency</InputLabel>
+                <InputLabel id="export-frequency-label">Frequency</InputLabel>
                 <Select
+                  labelId="export-frequency-label"
+                  id="export-frequency"
                   value={scheduleFrequency}
                   label="Frequency"
                   onChange={(e) => setScheduleFrequency(e.target.value as 'weekly' | 'monthly')}
@@ -287,7 +293,7 @@ const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, currentFilters
           <Button
             onClick={handleScheduleExport}
             variant="contained"
-            disabled={isExporting || !scheduleEmail}
+            disabled={isExporting}
             startIcon={<Schedule />}
           >
             Schedule Export

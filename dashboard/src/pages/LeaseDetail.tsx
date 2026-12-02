@@ -124,6 +124,17 @@ const LeaseDetail: React.FC = () => {
     setSnackbar({ ...snackbar, open: false });
   };
 
+  // Date-only API values ("2024-01-01") are parsed as UTC by `new Date` and
+  // then formatted in the local zone, which shifts them a day back for users
+  // west of UTC. Parse date-only values as local midnight instead.
+  const formatDate = (value?: string) => {
+    if (!value) return 'N/A';
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Date(`${value}T00:00:00`)
+      : new Date(value);
+    return date.toLocaleDateString();
+  };
+
   const getPaymentStatusColor = (status: string) => {
     switch (status) {
       case 'paid': return 'success';
@@ -194,11 +205,11 @@ const LeaseDetail: React.FC = () => {
               </Box>
               <Box>
                 <Typography variant="subtitle2" color="text.secondary">Start Date</Typography>
-                <Typography>{new Date(lease.startDate).toLocaleDateString()}</Typography>
+                <Typography>{formatDate(lease.startDate)}</Typography>
               </Box>
               <Box>
                 <Typography variant="subtitle2" color="text.secondary">End Date</Typography>
-                <Typography>{new Date(lease.endDate).toLocaleDateString()}</Typography>
+                <Typography>{formatDate(lease.endDate)}</Typography>
               </Box>
               <Box>
                 <Typography variant="subtitle2" color="text.secondary">Rent Amount</Typography>
@@ -236,7 +247,7 @@ const LeaseDetail: React.FC = () => {
               <TableBody>
                 {payments.map((payment) => (
                   <TableRow key={payment.id}>
-                    <TableCell>{new Date(payment.dueDate).toLocaleDateString()}</TableCell>
+                    <TableCell>{formatDate(payment.dueDate)}</TableCell>
                     <TableCell>${payment.amount.toLocaleString()}</TableCell>
                     <TableCell>
                       <Chip
@@ -246,7 +257,7 @@ const LeaseDetail: React.FC = () => {
                       />
                     </TableCell>
                     <TableCell>
-                      {payment.paidDate ? new Date(payment.paidDate).toLocaleDateString() : 'N/A'}
+                      {formatDate(payment.paidDate)}
                     </TableCell>
                     <TableCell>
                       {payment.status !== 'paid' && (

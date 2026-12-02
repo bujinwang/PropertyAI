@@ -267,8 +267,33 @@ export class BackgroundCheckConnector extends AbstractConnector {
   }
 
   async getBackgroundCheckResults(requestId: string): Promise<BackgroundCheckResult | null> {
-    // Fetch results from database
-    return null; // Mock implementation
+    try {
+      const response = await this.makeRequest(`/background-checks/${requestId}`, 'GET');
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const data = await response.json();
+      const results = data?.results ?? data ?? {};
+
+      return {
+        overallScore:
+          typeof results.overallScore === 'number'
+            ? results.overallScore
+            : this.calculateOverallScore(results),
+        riskLevel: results.riskLevel ?? this.determineRiskLevel(results),
+        criminalRecords: results.criminalRecords ?? [],
+        creditScore: results.creditScore,
+        employmentVerification: results.employmentVerification ?? [],
+        referenceChecks: results.referenceChecks ?? [],
+        reportUrl: results.reportUrl,
+        expiresAt: results.expiresAt ?? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+      };
+    } catch (error) {
+      console.error('[BackgroundCheck] Failed to fetch results:', error);
+      return null;
+    }
   }
 
   async getSupportedPackages(): Promise<string[]> {

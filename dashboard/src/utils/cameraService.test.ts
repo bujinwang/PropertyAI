@@ -455,10 +455,14 @@ describe('CameraService', () => {
       const result = await cameraServiceInstance.switchCamera();
 
       expect(result).toBe(true);
-      expect(mockMediaDevices.getUserMedia).toHaveBeenCalledWith({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false
-      });
+      // The performance optimizer enriches the base constraints with resolution
+      // caps and frame-rate hints, so assert the switching-specific + audio parts.
+      expect(mockMediaDevices.getUserMedia).toHaveBeenCalledWith(
+        expect.objectContaining({
+          video: expect.objectContaining({ facingMode: 'environment' }),
+          audio: false,
+        })
+      );
     });
   });
 

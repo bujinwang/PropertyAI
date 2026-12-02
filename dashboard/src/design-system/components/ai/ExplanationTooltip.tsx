@@ -39,14 +39,18 @@ const ExplanationTooltip: React.FC<ExplanationTooltipProps> = ({
     setIsOpen(false);
     announce('Explanation closed', 'polite');
   };
+
+  // `content` may be either a short string or a structured AI explanation.
+  // The structured variant carries a second paragraph that describes the
+  // tooltip, so it needs an extra `aria-describedby` relationship.
+  const isAIContent = typeof content !== 'string';
+
   const renderContent = () => {
-    if (typeof content === 'string') {
+    if (!isAIContent) {
       return (
         <Box 
           ref={tooltipRef}
           sx={{ maxWidth }}
-          role="tooltip"
-          aria-labelledby="tooltip-title"
         >
           <Typography 
             id="tooltip-title"
@@ -68,9 +72,6 @@ const ExplanationTooltip: React.FC<ExplanationTooltipProps> = ({
       <Box 
         ref={tooltipRef}
         sx={{ maxWidth }}
-        role="tooltip"
-        aria-labelledby="tooltip-title"
-        aria-describedby="tooltip-content"
       >
         <Typography 
           id="tooltip-title"
@@ -182,6 +183,15 @@ const ExplanationTooltip: React.FC<ExplanationTooltipProps> = ({
       onOpen={handleOpen}
       onClose={handleClose}
       slotProps={{
+        // MUI renders the tooltip inside a Popper root that already carries
+        // role="tooltip". The accessible name/description comes from the
+        // content we render above, so wire those relationships on the element
+        // that actually has the tooltip role instead of duplicating the role
+        // on a nested div.
+        popper: {
+          'aria-labelledby': 'tooltip-title',
+          ...(isAIContent ? { 'aria-describedby': 'tooltip-content' } : {}),
+        },
         tooltip: {
           sx: {
             backgroundColor: 'background.paper',
@@ -203,15 +213,13 @@ const ExplanationTooltip: React.FC<ExplanationTooltipProps> = ({
     >
       {React.isValidElement(children) ? 
         React.cloneElement(children, {
-          'aria-describedby': isOpen ? 'tooltip-content' : undefined,
-          'aria-expanded': isOpen,
+          'aria-describedby': isOpen && isAIContent ? 'tooltip-content' : undefined,
           onKeyDown: handleKeyDown,
         }) : 
         <span 
           tabIndex={0}
           role="button"
-          aria-describedby={isOpen ? 'tooltip-content' : undefined}
-          aria-expanded={isOpen}
+          aria-describedby={isOpen && isAIContent ? 'tooltip-content' : undefined}
           onKeyDown={handleKeyDown}
         >
           {children}

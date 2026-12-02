@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Formik, Form, Field, FormikHelpers } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -93,6 +93,7 @@ const RoleForm: React.FC<RoleFormProps> = ({
 }) => {
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [loadingPermissions, setLoadingPermissions] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchPermissions = async () => {
@@ -125,18 +126,21 @@ const RoleForm: React.FC<RoleFormProps> = ({
       onClose();
     } catch (error) {
       console.error('Error saving role:', error);
+      setSubmitError('Failed to save role. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const initialFormValues: Values = {
+  // Memoised so Formik's `enableReinitialize` does not reset the form on every
+  // parent re-render (which would discard validation errors and user input).
+  const initialFormValues: Values = useMemo(() => ({
     name: initialValues.name || '',
     description: initialValues.description || '',
     level: initialValues.level || 4,
     permissions: initialValues.permissions || [],
     customPermissions: initialValues.customPermissions || false,
-  };
+  }), [initialValues]);
 
   const getPermissionLabel = (permission: string) => {
     const [resource, action] = permission.split(':');
@@ -156,22 +160,27 @@ const RoleForm: React.FC<RoleFormProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ isSubmitting, errors, touched, setFieldValue, values }) => (
+        {({ isSubmitting, errors, touched, setFieldValue, values, submitCount }) => (
           <Form>
             <DialogContent>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
-                <FormControl fullWidth error={Boolean(touched.name && errors.name)}>
+                {submitError && (
+                  <Alert severity="error" onClose={() => setSubmitError(null)}>
+                    {submitError}
+                  </Alert>
+                )}
+                <FormControl fullWidth error={Boolean((touched.name || submitCount > 0) && errors.name)}>
                   <Field
                     as={TextField}
                     name="name"
                     label="Role Name"
                     fullWidth
                     required
-                    helperText={touched.name && errors.name ? (errors.name as string) : ''}
+                    helperText={(touched.name || submitCount > 0) && errors.name ? (errors.name as string) : ''}
                   />
                 </FormControl>
 
-                <FormControl fullWidth error={Boolean(touched.description && errors.description)}>
+                <FormControl fullWidth error={Boolean((touched.description || submitCount > 0) && errors.description)}>
                   <Field
                     as={TextField}
                     name="description"
@@ -180,15 +189,17 @@ const RoleForm: React.FC<RoleFormProps> = ({
                     required
                     multiline
                     rows={3}
-                    helperText={touched.description && errors.description ? (errors.description as string) : ''}
+                    helperText={(touched.description || submitCount > 0) && errors.description ? (errors.description as string) : ''}
                   />
                 </FormControl>
 
-                <FormControl fullWidth error={Boolean(touched.level && errors.level)}>
-                  <InputLabel>Role Level</InputLabel>
+                <FormControl fullWidth error={Boolean((touched.level || submitCount > 0) && errors.level)}>
+                  <InputLabel id="role-level-label">Role Level</InputLabel>
                   <Field
                     as={Select}
+                    id="role-level"
                     name="level"
+                    labelId="role-level-label"
                     label="Role Level"
                     required
                     onChange={(e: React.ChangeEvent<{ value: unknown }>) => setFieldValue('level', e.target.value)}
@@ -202,16 +213,18 @@ const RoleForm: React.FC<RoleFormProps> = ({
                       </MenuItem>
                     ))}
                   </Field>
-                  {touched.level && errors.level && (
+                  {(touched.level || submitCount > 0) && errors.level && (
                     <FormHelperText>{errors.level as string}</FormHelperText>
                   )}
                 </FormControl>
 
-                <FormControl fullWidth error={Boolean(touched.permissions && errors.permissions)}>
-                  <InputLabel>Permissions</InputLabel>
+                <FormControl fullWidth error={Boolean((touched.permissions || submitCount > 0) && errors.permissions)}>
+                  <InputLabel id="role-permissions-label">Permissions</InputLabel>
                   <Field
                     as={Select}
+                    id="role-permissions"
                     name="permissions"
+                    labelId="role-permissions-label"
                     label="Permissions"
                     multiple
                     value={values.permissions}
@@ -234,7 +247,7 @@ const RoleForm: React.FC<RoleFormProps> = ({
                       </MenuItem>
                     ))}
                   </Field>
-                  {touched.permissions && errors.permissions && (
+                  {(touched.permissions || submitCount > 0) && errors.permissions && (
                     <FormHelperText>{errors.permissions as string}</FormHelperText>
                   )}
                 </FormControl>

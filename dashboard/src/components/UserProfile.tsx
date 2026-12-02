@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Formik, Form, Field, FormikHelpers } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -149,7 +149,9 @@ const UserProfile: React.FC<UserProfileProps> = ({
     }
   };
 
-  const initialFormValues: Values = {
+  // Memoised so Formik's `enableReinitialize` does not reset the form on every
+  // parent re-render (which would discard validation errors and user input).
+  const initialFormValues: Values = useMemo(() => ({
     name: user?.name || '',
     email: user?.email || '',
     phone: user?.phone || '',
@@ -162,7 +164,7 @@ const UserProfile: React.FC<UserProfileProps> = ({
       },
       language: 'en',
     },
-  };
+  }), [user]);
 
   if (loading) {
     return (
@@ -187,7 +189,7 @@ const UserProfile: React.FC<UserProfileProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ isSubmitting, errors, touched, setFieldValue, values }) => (
+        {({ isSubmitting, errors, touched, setFieldValue, values, submitCount }) => (
           <Form>
             <DialogContent>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
@@ -208,9 +210,10 @@ const UserProfile: React.FC<UserProfileProps> = ({
                       id="profile-image"
                       type="file"
                       onChange={handleImageChange}
+                      aria-label="Upload profile image"
                     />
                     <label htmlFor="profile-image">
-                      <IconButton color="primary" component="span">
+                      <IconButton color="primary" component="span" aria-label="Change profile picture">
                         <PhotoCamera />
                       </IconButton>
                     </label>
@@ -227,18 +230,18 @@ const UserProfile: React.FC<UserProfileProps> = ({
                   Basic Information
                 </Typography>
 
-                <FormControl fullWidth error={Boolean(touched.name && errors.name)}>
+                <FormControl fullWidth error={Boolean((touched.name || submitCount > 0) && errors.name)}>
                   <Field
                     as={TextField}
                     name="name"
                     label="Full Name"
                     fullWidth
                     required
-                    helperText={touched.name && errors.name ? (errors.name as string) : ''}
+                    helperText={(touched.name || submitCount > 0) && errors.name ? (errors.name as string) : ''}
                   />
                 </FormControl>
 
-                <FormControl fullWidth error={Boolean(touched.email && errors.email)}>
+                <FormControl fullWidth error={Boolean((touched.email || submitCount > 0) && errors.email)}>
                   <Field
                     as={TextField}
                     name="email"
@@ -246,7 +249,7 @@ const UserProfile: React.FC<UserProfileProps> = ({
                     type="email"
                     fullWidth
                     required
-                    helperText={touched.email && errors.email ? (errors.email as string) : ''}
+                    helperText={(touched.email || submitCount > 0) && errors.email ? (errors.email as string) : ''}
                   />
                 </FormControl>
 
@@ -268,10 +271,12 @@ const UserProfile: React.FC<UserProfileProps> = ({
                 </Typography>
 
                 <FormControl fullWidth>
-                  <InputLabel>Theme</InputLabel>
+                  <InputLabel id="profile-theme-label">Theme</InputLabel>
                   <Field
                     as={Select}
+                    id="profile-theme"
                     name="preferences.theme"
+                    labelId="profile-theme-label"
                     label="Theme"
                     value={values.preferences.theme}
                     onChange={(e: any) => setFieldValue('preferences.theme', e.target.value)}
@@ -282,10 +287,12 @@ const UserProfile: React.FC<UserProfileProps> = ({
                 </FormControl>
 
                 <FormControl fullWidth>
-                  <InputLabel>Language</InputLabel>
+                  <InputLabel id="profile-language-label">Language</InputLabel>
                   <Field
                     as={Select}
+                    id="profile-language"
                     name="preferences.language"
+                    labelId="profile-language-label"
                     label="Language"
                     value={values.preferences.language}
                     onChange={(e: any) => setFieldValue('preferences.language', e.target.value)}

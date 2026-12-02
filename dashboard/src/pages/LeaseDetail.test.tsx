@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import LeaseDetail from './LeaseDetail';
 import { dashboardService } from '../services/dashboardService';
 
@@ -26,10 +26,14 @@ const queryClient = new QueryClient({
 });
 
 const renderWithProviders = (component: React.ReactElement) => {
+  // LeaseDetail reads the lease id from the route (`useParams`), so it has to
+  // be mounted on a matching route instead of at an arbitrary location.
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        {component}
+      <MemoryRouter initialEntries={['/leases/lease-1']}>
+        <Routes>
+          <Route path="/leases/:id" element={component} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -114,7 +118,8 @@ describe('LeaseDetail', () => {
       expect(screen.getByText('Payment History')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('$1,500')).toBeInTheDocument();
+    // Both mock payments are $1,500
+    expect(screen.getAllByText('$1,500')).toHaveLength(2);
     expect(screen.getByText('paid')).toBeInTheDocument();
     expect(screen.getByText('pending')).toBeInTheDocument();
   });
@@ -140,10 +145,11 @@ describe('LeaseDetail', () => {
       expect(screen.getByText('Payment History')).toBeInTheDocument();
     });
 
-    // Find and click the mark paid button for pending payment
+    // Only payments that aren't paid yet render the action, so payment-2 is
+    // the single button in the table.
     const markPaidButtons = screen.getAllByLabelText('Mark as paid');
-    const pendingPaymentButton = markPaidButtons[1]; // Second payment is pending
-    fireEvent.click(pendingPaymentButton);
+    expect(markPaidButtons).toHaveLength(1);
+    fireEvent.click(markPaidButtons[0]);
 
     await waitFor(() => {
       expect(mockDashboardService.markPaymentPaid).toHaveBeenCalledWith('payment-2');

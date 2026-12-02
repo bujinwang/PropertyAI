@@ -26,6 +26,10 @@ const renderMaintenanceRequestForm = (props: Partial<Parameters<typeof Maintenan
   return render(<MaintenanceRequestForm {...defaultProps} {...props} />);
 };
 
+const submitForm = () => {
+  fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+};
+
 const mockTenants = [
   {
     id: 'tenant1',
@@ -81,11 +85,11 @@ describe('MaintenanceRequestForm', () => {
       expect(screen.getByText('Create New Maintenance Request')).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText('Tenant')).toBeInTheDocument();
-    expect(screen.getByLabelText('Unit')).toBeInTheDocument();
-    expect(screen.getByLabelText('Description')).toBeInTheDocument();
-    expect(screen.getByLabelText('Priority')).toBeInTheDocument();
-    expect(screen.getByLabelText('Status')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /tenant/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /unit/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/description/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/priority/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/status/i)).toBeInTheDocument();
   });
 
   it('loads tenants and units on mount', async () => {
@@ -100,14 +104,26 @@ describe('MaintenanceRequestForm', () => {
   it('displays tenant options in autocomplete', async () => {
     renderMaintenanceRequestForm();
 
+    const tenantInput = screen.getByRole('combobox', { name: /tenant/i });
+    await waitFor(() => expect(tenantInput).not.toBeDisabled());
+    fireEvent.change(tenantInput, { target: { value: 'John' } });
+
     await waitFor(() => {
       expect(screen.getByText('John Doe (john@example.com)')).toBeInTheDocument();
+    });
+
+    fireEvent.change(tenantInput, { target: { value: 'Jane' } });
+    await waitFor(() => {
       expect(screen.getByText('Jane Smith (jane@example.com)')).toBeInTheDocument();
     });
   });
 
   it('displays unit options in autocomplete', async () => {
     renderMaintenanceRequestForm();
+
+    const unitInput = screen.getByRole('combobox', { name: /unit/i });
+    await waitFor(() => expect(unitInput).not.toBeDisabled());
+    fireEvent.change(unitInput, { target: { value: '10' } });
 
     await waitFor(() => {
       expect(screen.getByText('101 - 123 Main St, Apt 101')).toBeInTheDocument();
@@ -122,8 +138,7 @@ describe('MaintenanceRequestForm', () => {
       expect(screen.getByText('Create New Maintenance Request')).toBeInTheDocument();
     });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Tenant is required')).toBeInTheDocument();
@@ -139,11 +154,10 @@ describe('MaintenanceRequestForm', () => {
       expect(screen.getByText('Create New Maintenance Request')).toBeInTheDocument();
     });
 
-    const descriptionInput = screen.getByLabelText('Description');
+    const descriptionInput = screen.getByLabelText(/description/i);
     fireEvent.change(descriptionInput, { target: { value: 'Hi' } });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Description must be at least 10 characters')).toBeInTheDocument();
@@ -176,7 +190,7 @@ describe('MaintenanceRequestForm', () => {
     });
 
     // Fill out the form
-    const descriptionInput = screen.getByLabelText('Description');
+    const descriptionInput = screen.getByLabelText(/description/i);
     fireEvent.change(descriptionInput, { target: { value: 'Leaky faucet in kitchen needs repair' } });
 
     expect(descriptionInput).toHaveValue('Leaky faucet in kitchen needs repair');

@@ -43,7 +43,7 @@ const WorkOrderList: React.FC = () => {
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
 
   const { data: response, isLoading, error, refetch } = useQuery({
-    queryKey: queryKeys.dashboard.workOrders(),
+    queryKey: [...queryKeys.dashboard.workOrders(), page, rowsPerPage, searchTerm],
     queryFn: () => dashboardService.getWorkOrders(page + 1, rowsPerPage, searchTerm || undefined),
   });
 
@@ -127,6 +127,9 @@ const WorkOrderList: React.FC = () => {
         />
         <CardContent>
           <Skeleton variant="rectangular" height={400} aria-label="Loading work orders content" />
+          <Typography variant="body1" color="text.secondary" sx={{ mt: 2 }} align="center">
+            Loading work orders
+          </Typography>
         </CardContent>
       </Card>
     );

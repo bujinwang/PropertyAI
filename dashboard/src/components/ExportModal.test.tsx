@@ -88,17 +88,20 @@ describe('ExportModal', () => {
       json: () => Promise.resolve(mockResponse)
     });
 
-    // Mock download functionality
-    const mockCreateElement = jest.spyOn(document, 'createElement');
-    const mockLink = {
-      href: '',
-      download: '',
-      click: jest.fn()
-    };
-    mockCreateElement.mockReturnValue(mockLink as any);
-
-    const mockAppendChild = jest.spyOn(document.body, 'appendChild').mockReturnValue(document.body);
-    const mockRemoveChild = jest.spyOn(document.body, 'removeChild').mockReturnValue(document.body);
+    // Capture the anchor the component creates for the download and stub its
+    // click, while leaving every other createElement call intact.
+    const originalCreateElement = document.createElement.bind(document);
+    const createdAnchors: HTMLAnchorElement[] = [];
+    const mockCreateElement = jest
+      .spyOn(document, 'createElement')
+      .mockImplementation(((tagName: string, options?: ElementCreationOptions) => {
+        const element = originalCreateElement(tagName, options);
+        if (tagName === 'a') {
+          element.click = jest.fn();
+          createdAnchors.push(element as HTMLAnchorElement);
+        }
+        return element;
+      }) as typeof document.createElement);
 
     render(<ExportModal {...defaultProps} />);
 
@@ -125,14 +128,13 @@ describe('ExportModal', () => {
 
     // Verify download was triggered
     await waitFor(() => {
-      expect(mockLink.click).toHaveBeenCalled();
-      expect(mockLink.href).toBe('data:application/pdf;base64,base64-encoded-data');
-      expect(mockLink.download).toContain('analytics-export-tax-');
+      expect(createdAnchors).toHaveLength(1);
+      expect(createdAnchors[0].click).toHaveBeenCalled();
+      expect(createdAnchors[0].href).toBe('data:application/pdf;base64,base64-encoded-data');
+      expect(createdAnchors[0].download).toContain('analytics-export-tax-');
     });
 
     mockCreateElement.mockRestore();
-    mockAppendChild.mockRestore();
-    mockRemoveChild.mockRestore();
   });
 
   it('handles successful export with signed URL for large files', async () => {

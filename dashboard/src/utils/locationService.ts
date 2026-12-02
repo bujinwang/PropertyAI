@@ -108,7 +108,20 @@ class LocationService {
           console.log('[Location] Permission state changed to:', permission.state);
         });
 
-        return { permissions, secureContext: isSecureContext };
+        if (permission.state === 'denied') {
+          return {
+            permissions,
+            secureContext: isSecureContext,
+            error: 'Location permission denied by user'
+          };
+        }
+
+        if (permission.state !== 'prompt') {
+          return { permissions, secureContext: isSecureContext };
+        }
+
+        // State is "prompt" (undecided): fall through and probe real access so
+        // the caller gets a concrete answer instead of an unresolved prompt.
       } catch (error) {
         console.warn('[Location] Error checking permissions:', error);
       }
@@ -152,11 +165,18 @@ class LocationService {
     });
   }
 
+  // Current location object. Kept as a separate, overridable seam because
+  // `window.location` is non-configurable in jsdom and cannot be swapped in tests.
+  protected getLocation(): { protocol: string; hostname: string } {
+    return window.location;
+  }
+
   // Check if running in secure context
   private isSecureContext(): boolean {
-    return window.location.protocol === 'https:' ||
-           window.location.hostname === 'localhost' ||
-           window.location.hostname === '127.0.0.1';
+    const location = this.getLocation();
+    return location.protocol === 'https:' ||
+           location.hostname === 'localhost' ||
+           location.hostname === '127.0.0.1';
   }
 
   // Get current position

@@ -7,6 +7,29 @@ import LeaseList from '../pages/LeaseList';
 import AssociationModal from './AssociationModal';
 import { dashboardService } from '../services/dashboardService';
 
+// MUI X v7 renders its date fields as editable contenteditable sections, which
+// cannot be driven by a plain `change` event. The workflow under test is the
+// renewal/association flow, so replace the picker with a native date input that
+// exercises the same `onChange(new Date)` contract.
+jest.mock('@mui/x-date-pickers/DatePicker', () => ({
+  DatePicker: ({ label, value, onChange, slotProps }: any) => (
+    <div>
+      <label htmlFor={`date-picker-${label}`}>{label}</label>
+      <input
+        id={`date-picker-${label}`}
+        type="date"
+        value={value instanceof Date && !Number.isNaN(value.getTime()) ? value.toISOString().slice(0, 10) : ''}
+        onChange={(event) =>
+          onChange(
+            event.target.value ? new Date(`${event.target.value}T00:00:00`) : null
+          )
+        }
+        required={Boolean(slotProps?.textField?.required)}
+      />
+    </div>
+  ),
+}));
+
 // Mock the dashboard service
 jest.mock('../services/dashboardService', () => ({
   dashboardService: {
@@ -20,7 +43,7 @@ jest.mock('../services/dashboardService', () => ({
 
 const mockDashboardService = dashboardService as jest.Mocked<typeof dashboardService>;
 
-const queryClient = new QueryClient({
+const createQueryClient = () => new QueryClient({
   defaultOptions: {
     queries: {
       retry: false,
@@ -31,14 +54,21 @@ const queryClient = new QueryClient({
   },
 });
 
+// A fresh cache per render keeps the three workflow tests independent.
 const renderWithProviders = (component: React.ReactElement) => {
   return render(
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter>
         {component}
       </MemoryRouter>
     </QueryClientProvider>
   );
+};
+
+const selectAutocompleteOption = async (label: RegExp, search: string, optionText: string) => {
+  const input = screen.getByRole('combobox', { name: label });
+  fireEvent.change(input, { target: { value: search } });
+  fireEvent.click(await screen.findByText(optionText));
 };
 
 describe('Lease Association Integration', () => {
@@ -111,19 +141,15 @@ describe('Lease Association Integration', () => {
     });
 
     // Select tenant
-    const tenantSelect = screen.getByLabelText('Select Available Tenant');
-    fireEvent.mouseDown(tenantSelect);
-    const tenantOption = await screen.findByText('John Doe (john@example.com)');
-    fireEvent.click(tenantOption);
+    await selectAutocompleteOption(/select available tenant/i, 'John', 'John Doe (john@example.com)');
 
     // Select unit
-    const unitSelect = screen.getByLabelText('Select Vacant Unit');
-    fireEvent.mouseDown(unitSelect);
-    const unitOption = await screen.findByText('101 - 123 Main St');
-    fireEvent.click(unitOption);
+    await selectAutocompleteOption(/select vacant unit/i, '101', '101 - 123 Main St');
 
-    // Submit association
+    // Submit association (validation runs asynchronously before the form is
+    // considered valid).
     const submitButton = screen.getByText('Associate');
+    await waitFor(() => expect(submitButton).not.toBeDisabled());
     fireEvent.click(submitButton);
 
     // Wait for API call
@@ -227,17 +253,11 @@ describe('Lease Association Integration', () => {
       expect(screen.getByText('Associate Lease to Tenant & Unit')).toBeInTheDocument();
     });
 
-    const tenantSelect = screen.getByLabelText('Select Available Tenant');
-    fireEvent.mouseDown(tenantSelect);
-    const tenantOption = await screen.findByText('John Doe (john@example.com)');
-    fireEvent.click(tenantOption);
-
-    const unitSelect = screen.getByLabelText('Select Vacant Unit');
-    fireEvent.mouseDown(unitSelect);
-    const unitOption = await screen.findByText('101 - 123 Main St');
-    fireEvent.click(unitOption);
+    await selectAutocompleteOption(/select available tenant/i, 'John', 'John Doe (john@example.com)');
+    await selectAutocompleteOption(/select vacant unit/i, '101', '101 - 123 Main St');
 
     const submitButton = screen.getByText('Associate');
+    await waitFor(() => expect(submitButton).not.toBeDisabled());
     fireEvent.click(submitButton);
 
     // Wait for data refresh

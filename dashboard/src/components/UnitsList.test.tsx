@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -115,13 +115,14 @@ describe('UnitsList', () => {
       expect(screen.getByText('Tenant')).toBeInTheDocument();
       expect(screen.getByText('Rent ($)')).toBeInTheDocument();
 
-      // Check unit data
-      expect(screen.getByText('101')).toBeInTheDocument();
-      expect(screen.getByText('apartment')).toBeInTheDocument();
-      expect(screen.getByText('vacant')).toBeInTheDocument();
-      expect(screen.getByText('$1,200.00')).toBeInTheDocument();
-      expect(screen.getByText('2')).toBeInTheDocument(); // bedrooms
-      expect(screen.getByText('1')).toBeInTheDocument(); // bathrooms
+      // Check unit data, scoped to the row for unit 101 because several units
+      // share the same type / bedroom / bathroom values.
+      const unit101Row = screen.getByText('101').closest('tr') as HTMLElement;
+      expect(within(unit101Row).getByText('apartment')).toBeInTheDocument();
+      expect(within(unit101Row).getByText('vacant')).toBeInTheDocument();
+      expect(within(unit101Row).getByText('$1,200.00')).toBeInTheDocument();
+      expect(within(unit101Row).getByText('2')).toBeInTheDocument(); // bedrooms
+      expect(within(unit101Row).getByText('1')).toBeInTheDocument(); // bathrooms
     });
 
     it('renders empty state when no units', () => {
@@ -133,14 +134,14 @@ describe('UnitsList', () => {
     it('shows assign button for vacant units', () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const assignButtons = screen.getAllByRole('button', { name: /assign tenant/i });
+      const assignButtons = screen.getAllByRole('button', { name: /^assign tenant$/i });
       expect(assignButtons).toHaveLength(1); // Only one vacant unit
     });
 
     it('shows unassign button for occupied units', () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const unassignButtons = screen.getAllByRole('button', { name: /unassign tenant/i });
+      const unassignButtons = screen.getAllByRole('button', { name: /^unassign tenant$/i });
       expect(unassignButtons).toHaveLength(1); // Only one occupied unit
     });
 
@@ -193,7 +194,7 @@ describe('UnitsList', () => {
     it('opens assignment modal for vacant unit', async () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const assignButton = screen.getByRole('button', { name: /assign tenant/i });
+      const assignButton = screen.getByRole('button', { name: /^assign tenant$/i });
       fireEvent.click(assignButton);
 
       await waitFor(() => {
@@ -205,7 +206,7 @@ describe('UnitsList', () => {
     it('opens unassign modal for occupied unit', async () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const unassignButton = screen.getByRole('button', { name: /unassign tenant/i });
+      const unassignButton = screen.getByRole('button', { name: /^unassign tenant$/i });
       fireEvent.click(unassignButton);
 
       await waitFor(() => {
@@ -217,14 +218,14 @@ describe('UnitsList', () => {
     it('does not show assign button for maintenance units', () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const assignButtons = screen.queryAllByRole('button', { name: /assign tenant/i });
+      const assignButtons = screen.queryAllByRole('button', { name: /^assign tenant$/i });
       expect(assignButtons).toHaveLength(1); // Only the vacant unit should have assign button
     });
 
     it('does not show unassign button for vacant units', () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const unassignButtons = screen.queryAllByRole('button', { name: /unassign tenant/i });
+      const unassignButtons = screen.queryAllByRole('button', { name: /^unassign tenant$/i });
       expect(unassignButtons).toHaveLength(1); // Only the occupied unit should have unassign button
     });
   });
@@ -237,7 +238,7 @@ describe('UnitsList', () => {
 
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const assignButton = screen.getByRole('button', { name: /assign tenant/i });
+      const assignButton = screen.getByRole('button', { name: /^assign tenant$/i });
       fireEvent.click(assignButton);
 
       await waitFor(() => {
@@ -256,7 +257,7 @@ describe('UnitsList', () => {
 
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const unassignButton = screen.getByRole('button', { name: /unassign tenant/i });
+      const unassignButton = screen.getByRole('button', { name: /^unassign tenant$/i });
       fireEvent.click(unassignButton);
 
       await waitFor(() => {
@@ -271,7 +272,7 @@ describe('UnitsList', () => {
     it('passes correct unitId to assignment modal', async () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const assignButton = screen.getByRole('button', { name: /assign tenant/i });
+      const assignButton = screen.getByRole('button', { name: /^assign tenant$/i });
       fireEvent.click(assignButton);
 
       await waitFor(() => {
@@ -285,7 +286,7 @@ describe('UnitsList', () => {
     it('passes correct propertyId to assignment modal', async () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const assignButton = screen.getByRole('button', { name: /assign tenant/i });
+      const assignButton = screen.getByRole('button', { name: /^assign tenant$/i });
       fireEvent.click(assignButton);
 
       await waitFor(() => {
@@ -300,8 +301,8 @@ describe('UnitsList', () => {
     it('has proper ARIA labels for action buttons', () => {
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      expect(screen.getByRole('button', { name: /assign tenant/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /unassign tenant/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^assign tenant$/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^unassign tenant$/i })).toBeInTheDocument();
       expect(screen.getAllByRole('button', { name: /edit/i })).toHaveLength(3);
       expect(screen.getAllByRole('button', { name: /delete/i })).toHaveLength(3);
     });
@@ -331,7 +332,8 @@ describe('UnitsList', () => {
 
       renderWithProviders(<UnitsList {...defaultProps} units={unitsWithMissingFields} />);
 
-      expect(screen.getByText('-')).toBeInTheDocument(); // Should show dash for missing fields
+      // bedrooms, bathrooms, squareFeet and description are all missing
+      expect(screen.getAllByText('-')).toHaveLength(4);
     });
 
     it('handles units with undefined phone and leaseEnd', () => {
@@ -353,7 +355,7 @@ describe('UnitsList', () => {
 
       renderWithProviders(<UnitsList {...defaultProps} />);
 
-      const assignButton = screen.getByRole('button', { name: /assign tenant/i });
+      const assignButton = screen.getByRole('button', { name: /^assign tenant$/i });
       fireEvent.click(assignButton);
 
       await waitFor(() => {

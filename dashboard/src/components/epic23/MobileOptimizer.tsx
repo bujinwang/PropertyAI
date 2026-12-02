@@ -20,6 +20,16 @@ const MobileOptimizer: React.FC<MobileOptimizerProps> = ({ children }) => {
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
+  // Run the mobile-only setup (service worker + response caching) whenever the
+  // viewport becomes mobile. Without this effect `handleCache` was dead code
+  // and none of the offline behaviour was ever activated.
+  useEffect(() => {
+    if (!isMobile) return;
+    void handleCache(undefined);
+    // handleCache is stable for this purpose; re-running per render is wrong.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile]);
+
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -67,18 +77,29 @@ const MobileOptimizer: React.FC<MobileOptimizerProps> = ({ children }) => {
 
   // Caching logic (from previous)
   const handleCache = async (data: any) => {
-    if (isMobile) {
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js');
-      }
-      // Basic caching with Cache API
+    if (!isMobile) return;
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js');
+    }
+
+    // Basic caching with the Cache API, when the browser provides it.
+    if (typeof caches !== 'undefined') {
       caches.open('propertyAI-cache').then(cache => {
         // Cache example API response (integrate with actual fetches in children)
-        fetch('/api/predictive-maintenance').then(response => response.clone()).then(res => {
-          cache.put('/api/predictive-maintenance', res);
-        });
+        fetch('/api/predictive-maintenance')
+          .then(response => response.clone())
+          .then(res => {
+            cache.put('/api/predictive-maintenance', res);
+          })
+          .catch(() => {
+            // Caching is best-effort; a failed request must not break the UI.
+          });
       });
-      // IndexedDB caching
+    }
+
+    // IndexedDB caching, when available.
+    if (typeof indexedDB !== 'undefined') {
       const request = indexedDB.open('propertyAI', 1);
       request.onsuccess = (e) => {
         const db = (e.target as IDBOpenDBRequest).result;

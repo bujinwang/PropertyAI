@@ -194,8 +194,10 @@ const UserList: React.FC<UserListProps> = ({
           />
 
           <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel>Status</InputLabel>
+            <InputLabel id="users-status-filter-label">Status</InputLabel>
             <Select
+              labelId="users-status-filter-label"
+              id="users-status-filter"
               value={statusFilter}
               label="Status"
               onChange={handleStatusFilterChange}
@@ -211,8 +213,10 @@ const UserList: React.FC<UserListProps> = ({
           </FormControl>
 
           <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel>Role</InputLabel>
+            <InputLabel id="users-role-filter-label">Role</InputLabel>
             <Select
+              labelId="users-role-filter-label"
+              id="users-role-filter"
               value={roleFilter}
               label="Role"
               onChange={handleRoleFilterChange}
@@ -275,8 +279,10 @@ const UserList: React.FC<UserListProps> = ({
             )}
             {onBulkRoleChange && (
               <FormControl size="small" sx={{ minWidth: 120 }}>
-                <InputLabel>Change Role</InputLabel>
+                <InputLabel id="users-bulk-role-label">Change Role</InputLabel>
                 <Select
+                  labelId="users-bulk-role-label"
+                  id="users-bulk-role"
                   label="Change Role"
                   onChange={(e) => handleBulkRoleChange(e.target.value as string)}
                 >
@@ -313,6 +319,7 @@ const UserList: React.FC<UserListProps> = ({
                     indeterminate={selected.length > 0 && selected.length < users.length}
                     checked={users.length > 0 && selected.length === users.length}
                     onChange={handleSelectAll}
+                    inputProps={{ 'aria-label': 'Select all users' }}
                   />
                 </TableCell>
               )}

@@ -155,8 +155,11 @@ describe('DocumentList', () => {
 
     renderWithProviders(<DocumentList />);
 
+    // MUI Select is a combobox, not a native <select>: open it and click the
+    // option instead of dispatching a `change` on the (hidden) input.
     const typeFilter = screen.getByLabelText('File Type');
-    fireEvent.change(typeFilter, { target: { value: 'pdf' } });
+    fireEvent.mouseDown(typeFilter);
+    fireEvent.click(screen.getByText('PDF'));
 
     await waitFor(() => {
       expect(mockGetDocuments).toHaveBeenCalledWith(1, 10, expect.objectContaining({
@@ -200,29 +203,15 @@ describe('DocumentList', () => {
     mockGetDocuments.mockResolvedValue({ data: mockDocuments, total: 1 });
     mockDownloadDocument.mockResolvedValue(new Blob(['test content']));
 
-    // Mock URL.createObjectURL and related functions
+    // jsdom implements neither createObjectURL nor anchor navigation. Stub the
+    // URL helpers and the anchor click; replacing globalThis.document would
+    // remove the container React renders into and break this and every
+    // following test in the file.
     const mockCreateObjectURL = jest.fn(() => 'mock-url');
     const mockRevokeObjectURL = jest.fn();
     global.URL.createObjectURL = mockCreateObjectURL;
     global.URL.revokeObjectURL = mockRevokeObjectURL;
-
-    // Mock document methods
-    const mockClick = jest.fn();
-    const mockCreateElement = jest.fn(() => ({
-      click: mockClick,
-      setAttribute: jest.fn(),
-      style: {},
-    }));
-    const mockAppendChild = jest.fn();
-    const mockRemoveChild = jest.fn();
-
-    (globalThis as any).document = {
-      createElement: mockCreateElement,
-      body: {
-        appendChild: mockAppendChild,
-        removeChild: mockRemoveChild,
-      },
-    };
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     renderWithProviders(<DocumentList />);
 
@@ -236,9 +225,13 @@ describe('DocumentList', () => {
     await waitFor(() => {
       expect(mockDownloadDocument).toHaveBeenCalledWith('1');
       expect(mockCreateObjectURL).toHaveBeenCalled();
-      expect(mockClick).toHaveBeenCalled();
+      expect(clickSpy).toHaveBeenCalled();
       expect(mockRevokeObjectURL).toHaveBeenCalled();
     });
+
+    clickSpy.mockRestore();
+    delete (global.URL as any).createObjectURL;
+    delete (global.URL as any).revokeObjectURL;
   });
 
   it('handles document deletion', async () => {

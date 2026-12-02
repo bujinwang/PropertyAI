@@ -89,7 +89,9 @@ describe('MarketSummaryCard', () => {
     expect(screen.getByText('Market Intelligence Summary')).toBeInTheDocument();
     expect(screen.getByText('Favorable')).toBeInTheDocument();
     expect(screen.getByText(/Current market conditions show strong rental demand/)).toBeInTheDocument();
-    expect(screen.getByTestId('confidence-indicator')).toHaveTextContent('Confidence: 85%');
+    // One indicator for the summary and one for the recommendation.
+    const confidenceIndicators = screen.getAllByTestId('confidence-indicator');
+    expect(confidenceIndicators[0]).toHaveTextContent('Confidence: 85%');
   });
 
   it('displays key insights correctly', () => {
@@ -107,9 +109,9 @@ describe('MarketSummaryCard', () => {
     expect(screen.getByText('AI Recommendations')).toBeInTheDocument();
     expect(screen.getByText('Optimize Pricing Strategy')).toBeInTheDocument();
 
-    // Click to expand recommendation
-    const expandButton = screen.getByRole('button', { name: /expand/i });
-    fireEvent.click(expandButton);
+    // The recommendation is an accordion; its summary button is named after
+    // the recommendation it expands.
+    fireEvent.click(screen.getByRole('button', { name: /Optimize Pricing Strategy/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Consider 2-3% rent increase for renewals based on market trends')).toBeInTheDocument();

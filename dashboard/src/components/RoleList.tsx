@@ -195,6 +195,7 @@ const RoleList: React.FC<RoleListProps> = ({
                     indeterminate={selected.length > 0 && selected.length < roles.length}
                     checked={roles.length > 0 && selected.length === roles.length}
                     onChange={handleSelectAll}
+                    inputProps={{ 'aria-label': 'Select all roles' }}
                   />
                 </TableCell>
               )}

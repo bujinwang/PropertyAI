@@ -1,63 +1,82 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { useEffect, useState } from 'react'; // For hook testing
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import MobileOptimizer from './MobileOptimizer';
 
-// Mock window.matchMedia
-Object.defineProperty(window, 'matchMedia', {
-  writable: true,
-  value: jest.fn().mockImplementation(query => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: jest.fn(), // deprecated
-    removeListener: jest.fn(), // deprecated
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
-  })),
-});
+// Controllable matchMedia implementation: the component subscribes to the
+// media query's `change` event, so the tests flip the viewport through it
+// (which is what a real resize does) instead of relying on window.resize.
+let mediaMatches = false;
+const mediaListeners = new Set<(event: { matches: boolean }) => void>();
+
+const mockMatchMedia = jest.fn((query: string) => ({
+  matches: mediaMatches,
+  media: query,
+  onchange: null,
+  addEventListener: (_event: string, listener: (event: { matches: boolean }) => void) => {
+    mediaListeners.add(listener);
+  },
+  removeEventListener: (_event: string, listener: (event: { matches: boolean }) => void) => {
+    mediaListeners.delete(listener);
+  },
+  addListener: (listener: (event: { matches: boolean }) => void) => mediaListeners.add(listener),
+  removeListener: (listener: (event: { matches: boolean }) => void) => mediaListeners.delete(listener),
+  dispatchEvent: jest.fn(),
+}));
+
+const setMobileViewport = (matches: boolean) => {
+  mediaMatches = matches;
+  mediaListeners.forEach((listener) => listener({ matches }));
+};
 
 // Mock service worker and caches
 const mockRegister = jest.fn();
-const mockCaches = jest.fn(() => Promise.resolve({
-  open: jest.fn(() => Promise.resolve({
-    put: jest.fn(),
-  })),
-}));
+const mockCachePut = jest.fn();
+const mockCachesOpen = jest.fn(() => Promise.resolve({ put: mockCachePut }));
+const mockCaches = { open: mockCachesOpen };
 const mockIndexedDB = {
-  open: jest.fn(() => ({
-    onsuccess: {
-      addEventListener: jest.fn(),
-    },
-  })),
+  open: jest.fn(() => ({ onsuccess: null })),
 };
 
 Object.defineProperty(navigator, 'serviceWorker', {
   value: { register: mockRegister },
   writable: true,
 });
-global.caches = mockCaches as any;
-global.indexedDB = mockIndexedDB as any;
 
 describe('MobileOptimizer', () => {
+  beforeEach(() => {
+    mediaMatches = false;
+    mediaListeners.clear();
+    mockRegister.mockClear();
+    mockCachePut.mockClear();
+    mockCachesOpen.mockClear();
+    mockIndexedDB.open.mockClear();
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: mockMatchMedia,
+    });
+    global.caches = mockCaches as unknown as CacheStorage;
+    global.indexedDB = mockIndexedDB as unknown as IDBFactory;
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ clone: () => ({ cached: true }) })
+    ) as unknown as typeof fetch;
+  });
+
   it('renders children on desktop', () => {
-    (window.matchMedia as jest.Mock).mockImplementation(() => ({ matches: false }));
-    render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
+    const { container } = render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
     expect(screen.getByTestId('child')).toBeInTheDocument();
-    expect(screen.getByTestId('child').parentElement).toHaveClass('bg-white');
+    expect(container.firstChild).toHaveClass('bg-white');
   });
 
   it('renders responsive mobile layout', () => {
-    (window.matchMedia as jest.Mock).mockImplementation(() => ({ matches: true }));
-    render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
+    setMobileViewport(true);
+    const { container } = render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
     expect(screen.getByTestId('child')).toBeInTheDocument();
-    expect(screen.getByTestId('child').parentElement).toHaveClass('bg-gray-100');
-    expect(screen.getByTestId('child').parentElement).toHaveClass('p-2');
+    expect(container.firstChild).toHaveClass('bg-gray-100');
+    expect(container.firstChild).toHaveClass('p-2');
   });
 
   it('handles swipe gestures', () => {
-    (window.matchMedia as jest.Mock).mockImplementation(() => ({ matches: true }));
+    setMobileViewport(true);
     const { container } = render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
     const element = container.firstChild as HTMLDivElement;
 
@@ -68,41 +87,40 @@ describe('MobileOptimizer', () => {
     // Simulate touchend
     fireEvent.touchEnd(element);
 
-    // Check console log or add data attribute for testing
+    // Mobile setup (service worker registration) is active.
     expect(mockRegister).toHaveBeenCalled();
   });
 
-  it('registers service worker on mobile', () => {
-    (window.matchMedia as jest.Mock).mockImplementation(() => ({ matches: true }));
+  it('registers service worker on mobile', async () => {
+    setMobileViewport(true);
     render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
-    expect(mockRegister).toHaveBeenCalledWith('/sw.js');
+
+    await waitFor(() => {
+      expect(mockRegister).toHaveBeenCalledWith('/sw.js');
+    });
   });
 
   it('caches API responses', async () => {
-    (window.matchMedia as jest.Mock).mockImplementation(() => ({ matches: true }));
-    global.fetch = jest.fn(() => Promise.resolve(new Response(JSON.stringify({ data: 'cached' }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })));
+    setMobileViewport(true);
     render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
 
-    // Trigger caching (assume handled inside the component's effects)
-    const { rerender } = render(<MobileOptimizer><div>Content</div></MobileOptimizer>);
-    // Simulate a re-render
-    rerender(<MobileOptimizer><div>Content</div></MobileOptimizer>);
-
-    expect(global.fetch).toHaveBeenCalledWith('/api/predictive-maintenance');
-    expect(mockCaches).toHaveBeenCalled();
-    expect(mockIndexedDB.open).toHaveBeenCalledWith('propertyAI', 1);
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith('/api/predictive-maintenance');
+      expect(mockCachesOpen).toHaveBeenCalledWith('propertyAI-cache');
+      expect(mockIndexedDB.open).toHaveBeenCalledWith('propertyAI', 1);
+    });
+    await waitFor(() => {
+      expect(mockCachePut).toHaveBeenCalledWith('/api/predictive-maintenance', expect.anything());
+    });
   });
 
   it('updates isMobile on resize', () => {
     const { container } = render(<MobileOptimizer><div data-testid="child">Content</div></MobileOptimizer>);
     expect(container.firstChild).toHaveClass('bg-white'); // Desktop
 
-    fireEvent(window, new Event('resize'));
-    (window.matchMedia as jest.Mock).mockImplementation(() => ({ matches: true }));
-    fireEvent(window, new Event('resize'));
+    act(() => {
+      setMobileViewport(true);
+    });
 
     expect(container.firstChild).toHaveClass('bg-gray-100'); // Mobile
   });

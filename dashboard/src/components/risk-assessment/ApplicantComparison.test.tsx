@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { createTheme } from '@mui/material/styles';
 import ApplicantComparison from './ApplicantComparison';
@@ -112,9 +112,11 @@ describe('ApplicantComparison', () => {
     // Check if title shows correct number of applicants
     expect(screen.getByText('Applicant Comparison (2 applicants)')).toBeInTheDocument();
     
-    // Check if both applicant names are displayed
-    expect(screen.getByText('John Smith')).toBeInTheDocument();
-    expect(screen.getByText('Sarah Johnson')).toBeInTheDocument();
+    // Both applicant names appear as column headers in the summary table.
+    // The per-category tables repeat them, so scope the query to the summary.
+    const summaryTable = screen.getAllByRole('table')[0];
+    expect(within(summaryTable).getByText('John Smith')).toBeInTheDocument();
+    expect(within(summaryTable).getByText('Sarah Johnson')).toBeInTheDocument();
   });
 
   it('displays risk factor comparison table with color-coding', () => {
@@ -219,28 +221,41 @@ describe('ApplicantComparison', () => {
       writable: true,
     });
     
-    // Mock createElement and appendChild
+    // Only the anchor element created for the download is stubbed; React and
+    // Testing Library need the real document.createElement for every other tag.
     const mockLink = {
       href: '',
       download: '',
       click: mockClick,
     };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockLink as any);
+    const originalCreateElement = document.createElement.bind(document);
+    const createElementSpy = jest
+      .spyOn(document, 'createElement')
+      .mockImplementation((tagName: string, options?: ElementCreationOptions) => {
+        if (tagName === 'a') {
+          return mockLink as unknown as HTMLElement;
+        }
+        return originalCreateElement(tagName, options);
+      });
 
-    renderWithTheme(
-      <ApplicantComparison
-        comparison={mockComparison}
-        onClose={mockOnClose}
-        onViewDetails={mockOnViewDetails}
-      />
-    );
+    try {
+      renderWithTheme(
+        <ApplicantComparison
+          comparison={mockComparison}
+          onClose={mockOnClose}
+          onViewDetails={mockOnViewDetails}
+        />
+      );
 
-    const exportButton = screen.getByText('Export Comparison');
-    fireEvent.click(exportButton);
+      const exportButton = screen.getByText('Export Comparison');
+      fireEvent.click(exportButton);
 
-    expect(mockCreateObjectURL).toHaveBeenCalled();
-    expect(mockClick).toHaveBeenCalled();
-    expect(mockRevokeObjectURL).toHaveBeenCalled();
+      expect(mockCreateObjectURL).toHaveBeenCalled();
+      expect(mockClick).toHaveBeenCalled();
+      expect(mockRevokeObjectURL).toHaveBeenCalled();
+    } finally {
+      createElementSpy.mockRestore();
+    }
   });
 
   it('displays confidence indicators for each applicant', () => {
@@ -255,9 +270,9 @@ describe('ApplicantComparison', () => {
     // Check if AI Confidence row is present
     expect(screen.getByText('AI Confidence')).toBeInTheDocument();
     
-    // The confidence indicators should be rendered (specific values depend on ConfidenceIndicator implementation)
-    // We can check that the confidence values are displayed somewhere
-    expect(screen.getByText(/92|78/)).toBeInTheDocument();
+    // Each applicant's confidence is rendered by its own ConfidenceIndicator.
+    expect(screen.getByText('92%')).toBeInTheDocument();
+    expect(screen.getByText('78%')).toBeInTheDocument();
   });
 
   it('organizes factors by category', () => {

@@ -18,7 +18,10 @@ router.post('/tenant-screening/predict-issues', async (req, res) => {
     const prediction = await predictiveAnalyticsService.predictTenantScreeningIssues(req.body);
     res.json(prediction);
   } catch (error: any) {
-    res.status(500).json({ error: error?.message || String(error) || 'Prediction failed' });
+    const message = error?.message || String(error) || 'Prediction failed';
+    // A missing model endpoint is a configuration state, not a server fault.
+    const status = /not configured/i.test(message) ? 503 : 500;
+    res.status(status).json({ error: message });
   }
 });
 

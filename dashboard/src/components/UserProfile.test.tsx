@@ -79,7 +79,8 @@ describe('UserProfile', () => {
     });
 
     const file = new File(['dummy content'], 'test.png', { type: 'image/png' });
-    const input = screen.getByLabelText(/profile-image/i) as HTMLInputElement;
+    // The file input is hidden behind an icon button; its label has no text.
+    const input = document.querySelector('#profile-image') as HTMLInputElement;
 
     fireEvent.change(input, { target: { files: [file] } });
 
@@ -103,8 +104,7 @@ describe('UserProfile', () => {
     const emailField = screen.getByDisplayValue('john@example.com');
     fireEvent.change(emailField, { target: { value: '' } });
 
-    const submitButton = screen.getByText('Save Changes');
-    fireEvent.click(submitButton);
+    fireEvent.submit(document.querySelector('form') as HTMLFormElement);
 
     await waitFor(() => {
       expect(screen.getByText('Name is required')).toBeInTheDocument();
@@ -155,12 +155,11 @@ describe('UserProfile', () => {
       expect(screen.getByText('Edit User Profile')).toBeInTheDocument();
     });
 
-    const themeSelect = screen.getByLabelText('Theme');
+    const themeSelect = screen.getByRole('combobox', { name: /theme/i });
     fireEvent.mouseDown(themeSelect);
-    const darkOption = screen.getByText('Dark');
-    fireEvent.click(darkOption);
+    fireEvent.click(screen.getByRole('option', { name: 'Dark' }));
 
-    expect(themeSelect).toHaveValue('dark');
+    expect(screen.getByRole('combobox', { name: /theme/i })).toHaveTextContent('Dark');
   });
 
   it('handles language preference change', async () => {
@@ -170,12 +169,11 @@ describe('UserProfile', () => {
       expect(screen.getByText('Edit User Profile')).toBeInTheDocument();
     });
 
-    const languageSelect = screen.getByLabelText('Language');
+    const languageSelect = screen.getByRole('combobox', { name: /language/i });
     fireEvent.mouseDown(languageSelect);
-    const spanishOption = screen.getByText('Spanish');
-    fireEvent.click(spanishOption);
+    fireEvent.click(screen.getByRole('option', { name: 'Spanish' }));
 
-    expect(languageSelect).toHaveValue('es');
+    expect(screen.getByRole('combobox', { name: /language/i })).toHaveTextContent('Spanish');
   });
 
   it('handles notification preferences', async () => {
@@ -220,11 +218,12 @@ describe('UserProfile', () => {
     });
   });
 
-  it('calls onClose when cancel is clicked', () => {
+  it('calls onClose when cancel is clicked', async () => {
     const mockOnClose = jest.fn();
     render(<UserProfile open onClose={mockOnClose} userId="1" />);
 
-    const cancelButton = screen.getByText('Cancel');
+    // Wait for the profile to load: the dialog is in a loading state first.
+    const cancelButton = await screen.findByText('Cancel');
     fireEvent.click(cancelButton);
 
     expect(mockOnClose).toHaveBeenCalled();

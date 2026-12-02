@@ -166,6 +166,7 @@ export const AIGeneratedContent: React.FC<AIGeneratedContentWithFallbackProps> =
   return (
     <Paper 
       ref={containerRef}
+      variant={optimizedProps.variant === 'outlined' ? 'outlined' : 'elevation'}
       elevation={optimizedProps.variant === 'outlined' ? 0 : 2} 
       sx={paperSx} 
       className={optimizedProps.className}
@@ -270,12 +271,21 @@ export const AIGeneratedContent: React.FC<AIGeneratedContentWithFallbackProps> =
         </Box>
       )}
       
-      <Collapse in={showFeedback}>
+      <Collapse in={showFeedback} unmountOnExit>
         <Box 
           id="feedback-form"
           sx={{ mb: 2, p: 2, backgroundColor: 'background.default', borderRadius: 1 }}
           role="form"
           aria-label="AI content feedback form"
+          onKeyDown={(event) => {
+            // Escape closes the form from anywhere inside it (the comment
+            // field receives focus when it opens, so the toggle button's
+            // handler alone cannot receive the key event).
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              setShowFeedback(false);
+            }
+          }}
         >
           <Typography 
             variant="body2" 
@@ -295,9 +305,9 @@ export const AIGeneratedContent: React.FC<AIGeneratedContentWithFallbackProps> =
             value={feedbackComment}
             onChange={(e) => setFeedbackComment(e.target.value)}
             sx={{ mb: 1 }}
-            aria-describedby="feedback-help"
             inputProps={{
               'aria-label': 'Additional feedback comment',
+              'aria-describedby': 'feedback-help',
               maxLength: 500
             }}
           />

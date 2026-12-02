@@ -439,9 +439,14 @@ const MobileCamera: React.FC<MobileCameraProps> = ({
       if (event.code === 'Space' || event.code === 'Enter') {
         event.preventDefault();
         handleCapture();
-      } else if (event.code === 'Escape') {
+      } else if (event.key === 'Escape' || event.code === 'Escape') {
         event.preventDefault();
-        handleClose();
+        // Escape dismisses the AI results overlay before closing the camera.
+        if (showAIAnalysis) {
+          setShowAIAnalysis(false);
+        } else {
+          handleClose();
+        }
       } else if (event.code === 'KeyC' && allowSwitchCamera) {
         event.preventDefault();
         handleSwitchCamera();
@@ -450,22 +455,7 @@ const MobileCamera: React.FC<MobileCameraProps> = ({
 
     document.addEventListener('keydown', handleKeyPress);
     return () => document.removeEventListener('keydown', handleKeyPress);
-  }, [handleCapture, handleClose, handleSwitchCamera, allowSwitchCamera]);
-
-  if (!capabilities?.hasCamera) {
-    return (
-      <div className={`mobile-camera no-camera ${className}`}>
-        <div className="camera-error">
-          <div className="error-icon">📷</div>
-          <h3>Camera Not Available</h3>
-          <p>Your device doesn&apos;t have a camera or camera access is not supported.</p>
-          <button className="close-button" onClick={handleClose}>
-            Close
-          </button>
-        </div>
-      </div>
-    );
-  }
+  }, [handleCapture, handleClose, handleSwitchCamera, allowSwitchCamera, showAIAnalysis]);
 
   // Handle permission granted from onboarding
   const handlePermissionGranted = useCallback(() => {
@@ -491,6 +481,21 @@ const MobileCamera: React.FC<MobileCameraProps> = ({
     setError('Camera permission is required to take photos. You can enable it later in your browser settings.');
     setShowRetry(true);
   }, []);
+
+  if (capabilities && !capabilities.hasCamera) {
+    return (
+      <div className={`mobile-camera no-camera ${className}`}>
+        <div className="camera-error">
+          <div className="error-icon">📷</div>
+          <h3>Camera Not Available</h3>
+          <p>Your device doesn&apos;t have a camera or camera access is not supported.</p>
+          <button className="close-button" onClick={handleClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -779,9 +784,9 @@ const MobileCamera: React.FC<MobileCameraProps> = ({
         {loading.capturing && <p className="status-message">📸 Capturing...</p>}
         {loading.processing && <p className="status-message">⚙️ Processing...</p>}
         {progress.stage === 'complete' && <p className="success-message">✅ Photo captured!</p>}
-        {aiAnalysisProgress.analyzing && <p className="ai-status-message">{aiAnalysisProgress.message}</p>}
-        {aiAnalysisProgress.tagging && <p className="ai-status-message">{aiAnalysisProgress.message}</p>}
-        {aiAnalysisProgress.maintenance && <p className="ai-status-message">{aiAnalysisProgress.message}</p>}
+        {aiAnalysisProgress.message && (
+          <p className="ai-status-message" role="status">{aiAnalysisProgress.message}</p>
+        )}
       </div>
     </div>
   );

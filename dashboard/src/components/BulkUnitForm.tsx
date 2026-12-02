@@ -111,17 +111,17 @@ const BulkUnitForm: React.FC<BulkUnitFormProps> = ({ open, onClose, propertyId, 
                         </Box>
                         <Divider sx={{ mb: 2 }} />
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <FormControl fullWidth error={Boolean((errors.units as any[])[index]?.unitNumber)}>
+                          <FormControl fullWidth error={Boolean((errors.units as any[])?.[index]?.unitNumber)}>
                             <Field
                               as={TextField}
                               name={`units.${index}.unitNumber`}
                               label="Unit Number"
                               required
-                              helperText={(errors.units as any[])[index]?.unitNumber}
+                              helperText={(errors.units as any[])?.[index]?.unitNumber}
                             />
                           </FormControl>
 
-                          <FormControl fullWidth error={Boolean((errors.units as any[])[index]?.type)}>
+                          <FormControl fullWidth error={Boolean((errors.units as any[])?.[index]?.type)}>
                             <InputLabel>Type</InputLabel>
                             <Field
                               as={Select}
@@ -135,10 +135,10 @@ const BulkUnitForm: React.FC<BulkUnitFormProps> = ({ open, onClose, propertyId, 
                                 </MenuItem>
                               ))}
                             </Field>
-                            <FormHelperText>{(errors.units as any[])[index]?.type}</FormHelperText>
+                            <FormHelperText>{(errors.units as any[])?.[index]?.type}</FormHelperText>
                           </FormControl>
 
-                          <FormControl fullWidth error={Boolean((errors.units as any[])[index]?.occupancyStatus)}>
+                          <FormControl fullWidth error={Boolean((errors.units as any[])?.[index]?.occupancyStatus)}>
                             <InputLabel>Status</InputLabel>
                             <Field
                               as={Select}
@@ -152,10 +152,10 @@ const BulkUnitForm: React.FC<BulkUnitFormProps> = ({ open, onClose, propertyId, 
                                 </MenuItem>
                               ))}
                             </Field>
-                            <FormHelperText>{(errors.units as any[])[index]?.occupancyStatus}</FormHelperText>
+                            <FormHelperText>{(errors.units as any[])?.[index]?.occupancyStatus}</FormHelperText>
                           </FormControl>
 
-                          <FormControl fullWidth error={Boolean((errors.units as any[])[index]?.rentAmount)}>
+                          <FormControl fullWidth error={Boolean((errors.units as any[])?.[index]?.rentAmount)}>
                             <Field
                               as={TextField}
                               name={`units.${index}.rentAmount`}
@@ -163,7 +163,7 @@ const BulkUnitForm: React.FC<BulkUnitFormProps> = ({ open, onClose, propertyId, 
                               type="number"
                               required
                               inputProps={{ step: '0.01', min: '0.01' }}
-                              helperText={(errors.units as any[])[index]?.rentAmount}
+                              helperText={(errors.units as any[])?.[index]?.rentAmount}
                             />
                           </FormControl>
 

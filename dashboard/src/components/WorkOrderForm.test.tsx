@@ -26,6 +26,10 @@ const renderWorkOrderForm = (props: Partial<Parameters<typeof WorkOrderForm>[0]>
   return render(<WorkOrderForm {...defaultProps} {...props} />);
 };
 
+const submitForm = () => {
+  fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+};
+
 const mockMaintenanceRequests = [
   {
     id: 'req1',
@@ -73,9 +77,10 @@ describe('WorkOrderForm', () => {
       expect(screen.getByText('Create New Work Order')).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText('Maintenance Request')).toBeInTheDocument();
-    expect(screen.getByLabelText('Assigned Staff')).toBeInTheDocument();
-    expect(screen.getByLabelText('Scheduled Date')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /maintenance request/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/assigned staff/i)).toBeInTheDocument();
+    // Date pickers render a labelled group plus a hidden input.
+    expect(screen.getByRole('group', { name: /scheduled date/i })).toBeInTheDocument();
     expect(screen.getByLabelText('Notes')).toBeInTheDocument();
     expect(screen.getByLabelText('Status')).toBeInTheDocument();
   });
@@ -91,9 +96,17 @@ describe('WorkOrderForm', () => {
   it('displays maintenance request options in autocomplete', async () => {
     renderWorkOrderForm();
 
+    const requestInput = screen.getByRole('combobox', { name: /maintenance request/i });
+    await waitFor(() => expect(requestInput).not.toBeDisabled());
+    fireEvent.change(requestInput, { target: { value: 'Leaky' } });
+
     await waitFor(() => {
-      expect(screen.getByText('Leaky faucet - Leaky faucet in kitchen needs repair...')).toBeInTheDocument();
-      expect(screen.getByText('Broken window - Broken window in bedroom')).toBeInTheDocument();
+      expect(screen.getByText(/Leaky faucet - Leaky faucet in kitchen needs repair/)).toBeInTheDocument();
+    });
+
+    fireEvent.change(requestInput, { target: { value: 'Broken' } });
+    await waitFor(() => {
+      expect(screen.getByText(/Broken window - Broken window in bedroom/)).toBeInTheDocument();
     });
   });
 
@@ -104,8 +117,7 @@ describe('WorkOrderForm', () => {
       expect(screen.getByText('Create New Work Order')).toBeInTheDocument();
     });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Maintenance request is required')).toBeInTheDocument();
@@ -121,11 +133,10 @@ describe('WorkOrderForm', () => {
       expect(screen.getByText('Create New Work Order')).toBeInTheDocument();
     });
 
-    const staffInput = screen.getByLabelText('Assigned Staff');
+    const staffInput = screen.getByLabelText(/assigned staff/i);
     fireEvent.change(staffInput, { target: { value: 'A' } });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Assigned staff must be at least 2 characters')).toBeInTheDocument();
@@ -158,7 +169,7 @@ describe('WorkOrderForm', () => {
     });
 
     // Fill out the form
-    const staffInput = screen.getByLabelText('Assigned Staff');
+    const staffInput = screen.getByLabelText(/assigned staff/i);
     fireEvent.change(staffInput, { target: { value: 'John Doe' } });
 
     const notesInput = screen.getByLabelText('Notes');

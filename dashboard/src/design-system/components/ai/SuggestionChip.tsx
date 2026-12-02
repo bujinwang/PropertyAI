@@ -25,7 +25,6 @@ import {
   getFeedbackAriaLabel,
   getConfidenceDescription,
   useLiveRegion,
-  useKeyboardNavigation,
   useFocusManagement
 } from '../../../utils/accessibility';
 
@@ -89,11 +88,15 @@ const SuggestionChip: React.FC<SuggestionChipProps> = memo(({
     announce(message, 'polite');
   }, [feedbackComment, debouncedFeedback, handleFeedbackClose, announce]);
 
-  // Keyboard navigation for popover
-  const { handleKeyDown } = useKeyboardNavigation(
-    undefined, // Enter - handled by buttons
-    () => handleFeedbackClose() // Escape
-  );
+  // Escape closes the popover. Do not route Enter/Space through a shared
+  // keyboard-navigation helper here: the handler also covers the comment
+  // textarea, where preventing the default Space keystroke makes it impossible
+  // to type spaces in the feedback comment.
+  const handlePopoverKeyDown = useCallback((event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      handleFeedbackClose();
+    }
+  }, [handleFeedbackClose]);
 
   const open = Boolean(anchorEl);
 
@@ -205,7 +208,7 @@ const SuggestionChip: React.FC<SuggestionChipProps> = memo(({
                 role: 'dialog',
                 'aria-labelledby': 'feedback-title',
                 'aria-describedby': 'feedback-description',
-                onKeyDown: handleKeyDown,
+                onKeyDown: handlePopoverKeyDown,
               }
             }}
           >

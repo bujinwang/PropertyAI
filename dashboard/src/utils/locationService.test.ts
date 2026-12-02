@@ -5,6 +5,13 @@
 
 import locationService, { LocationService } from './locationService';
 
+// `window.location` is a non-configurable accessor on the jsdom window and
+// `window` itself cannot be redefined, so the service exposes the location
+// through an overridable `getLocation()` seam for tests.
+const mockLocation = (service: LocationService, protocol: string, hostname: string) => {
+  jest.spyOn(service as any, 'getLocation').mockReturnValue({ protocol, hostname });
+};
+
 describe('LocationService', () => {
   let locationServiceInstance: LocationService;
 
@@ -21,11 +28,7 @@ describe('LocationService', () => {
   describe('Secure Context Validation', () => {
     it('should detect secure context correctly', () => {
       // Test secure context
-      Object.defineProperty(window, 'location', {
-        value: { protocol: 'https:', hostname: 'example.com' },
-        writable: true,
-        configurable: true
-      });
+      mockLocation(locationServiceInstance, 'https:', 'example.com');
 
       // Access private method through type assertion
       const isSecure = (locationServiceInstance as any).isSecureContext();
@@ -34,22 +37,14 @@ describe('LocationService', () => {
 
     it('should detect insecure context correctly', () => {
       // Test insecure context
-      Object.defineProperty(window, 'location', {
-        value: { protocol: 'http:', hostname: 'example.com' },
-        writable: true,
-        configurable: true
-      });
+      mockLocation(locationServiceInstance, 'http:', 'example.com');
 
       const isSecure = (locationServiceInstance as any).isSecureContext();
       expect(isSecure).toBe(false);
     });
 
     it('should allow localhost as secure context', () => {
-      Object.defineProperty(window, 'location', {
-        value: { protocol: 'http:', hostname: 'localhost' },
-        writable: true,
-        configurable: true
-      });
+      mockLocation(locationServiceInstance, 'http:', 'localhost');
 
       const isSecure = (locationServiceInstance as any).isSecureContext();
       expect(isSecure).toBe(true);
@@ -59,8 +54,27 @@ describe('LocationService', () => {
   describe('Permission Handling', () => {
     beforeEach(() => {
       // Mock secure context
-      Object.defineProperty(window, 'location', {
-        value: { protocol: 'https:', hostname: 'example.com' },
+      mockLocation(locationServiceInstance, 'https:', 'example.com');
+
+      // jsdom does not implement the Geolocation API; install a default stub so
+      // the service's support check passes. Individual tests override it.
+      Object.defineProperty(navigator, 'geolocation', {
+        value: {
+          getCurrentPosition: jest.fn().mockImplementation((success: any) => {
+            success({
+              coords: {
+                latitude: 40.7128,
+                longitude: -74.0060,
+                accuracy: 10,
+                altitude: null,
+                altitudeAccuracy: null,
+                heading: null,
+                speed: null
+              },
+              timestamp: Date.now()
+            });
+          })
+        },
         writable: true,
         configurable: true
       });
@@ -94,7 +108,11 @@ describe('LocationService', () => {
     it('should handle granted permissions', async () => {
       // Mock permissions API
       const mockPermissions = {
-        query: jest.fn().mockResolvedValue({ state: 'granted' })
+        query: jest.fn().mockResolvedValue({
+          state: 'granted',
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn()
+        })
       };
       Object.defineProperty(navigator, 'permissions', {
         value: mockPermissions,
@@ -112,7 +130,11 @@ describe('LocationService', () => {
 
     it('should handle denied permissions', async () => {
       const mockPermissions = {
-        query: jest.fn().mockResolvedValue({ state: 'denied' })
+        query: jest.fn().mockResolvedValue({
+          state: 'denied',
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn()
+        })
       };
       Object.defineProperty(navigator, 'permissions', {
         value: mockPermissions,
@@ -131,7 +153,11 @@ describe('LocationService', () => {
 
     it('should handle prompt permissions', async () => {
       const mockPermissions = {
-        query: jest.fn().mockResolvedValue({ state: 'prompt' })
+        query: jest.fn().mockResolvedValue({
+          state: 'prompt',
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn()
+        })
       };
       Object.defineProperty(navigator, 'permissions', {
         value: mockPermissions,
@@ -172,7 +198,11 @@ describe('LocationService', () => {
 
     it('should handle geolocation errors during permission test', async () => {
       const mockPermissions = {
-        query: jest.fn().mockResolvedValue({ state: 'prompt' })
+        query: jest.fn().mockResolvedValue({
+          state: 'prompt',
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn()
+        })
       };
       Object.defineProperty(navigator, 'permissions', {
         value: mockPermissions,
@@ -266,7 +296,11 @@ describe('LocationService', () => {
         configurable: true
       });
 
-      await expect(locationServiceInstance.getCurrentPosition()).rejects.toThrow();
+      // Browsers reject with a GeolocationPositionError-like object, not an Error instance.
+      await expect(locationServiceInstance.getCurrentPosition()).rejects.toEqual({
+        code: 2,
+        message: 'Position unavailable',
+      });
     });
   });
 
@@ -434,6 +468,14 @@ describe('LocationService', () => {
     });
 
     it('should return empty array when no properties nearby', () => {
+      // Move the user far away so no property is within the 10m radius.
+      (locationServiceInstance as any).currentPosition = {
+        latitude: 0,
+        longitude: 0,
+        accuracy: 10,
+        timestamp: Date.now()
+      };
+
       const nearby = locationServiceInstance.findNearbyProperties(properties, 10);
 
       expect(nearby).toHaveLength(0);
@@ -457,11 +499,13 @@ describe('LocationService', () => {
   });
 
   describe('Route Calculation', () => {
+    // Deliberately offset from the mocked current position so the route has a
+    // non-zero distance/duration.
     const mockProperty = {
       id: 'prop-1',
       name: 'Test Property',
       address: '123 Test St',
-      coordinates: { latitude: 40.7128, longitude: -74.0060 },
+      coordinates: { latitude: 40.72, longitude: -74.0 },
       radius: 100
     };
 
@@ -500,7 +544,9 @@ describe('LocationService', () => {
     });
 
     it('should format duration correctly', () => {
-      expect(locationServiceInstance.formatDuration(65)).toBe('2min');
+      // Seconds are rounded to the nearest whole minute ("30s" rounds up to 1min).
+      expect(locationServiceInstance.formatDuration(65)).toBe('1min');
+      expect(locationServiceInstance.formatDuration(90)).toBe('2min');
       expect(locationServiceInstance.formatDuration(3665)).toBe('1h 1min');
       expect(locationServiceInstance.formatDuration(30)).toBe('1min');
     });

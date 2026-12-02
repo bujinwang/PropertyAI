@@ -131,7 +131,7 @@ const DocumentTags: React.FC<DocumentTagsProps> = ({
     return colors[index];
   };
 
-  if (readOnly && documents.length === 0) {
+  if (documents.length === 0) {
     return (
       <Paper sx={{ p: 2 }}>
         <Typography variant="body2" color="text.secondary">
@@ -228,6 +228,8 @@ const DocumentTags: React.FC<DocumentTagsProps> = ({
                     />
                     <IconButton
                       size="small"
+                      title="Add tag"
+                      aria-label="Add tag"
                       onClick={() => {
                         handleAddTag(document.id, newTag);
                         setNewTag('');

@@ -205,6 +205,9 @@ const DocumentSearch: React.FC = () => {
         <Paper sx={{ p: 2, mb: 3 }}>
           <Skeleton variant="rectangular" height={56} />
         </Paper>
+        <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
+          Loading documents...
+        </Typography>
         <Paper>
           <TableContainer>
             <Table>
@@ -305,8 +308,10 @@ const DocumentSearch: React.FC = () => {
           {showFilters && (
             <Box sx={{ mt: 3, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2 }}>
               <FormControl fullWidth size="small" sx={{ flex: 1 }}>
-                <InputLabel>Folder</InputLabel>
+                <InputLabel id="document-search-folder-label">Folder</InputLabel>
                 <Select
+                  labelId="document-search-folder-label"
+                  id="document-search-folder"
                   value={filters.folderId || ''}
                   onChange={(e) => handleFilterChange('folderId', e.target.value || undefined)}
                   label="Folder"
@@ -322,8 +327,10 @@ const DocumentSearch: React.FC = () => {
                 </Select>
               </FormControl>
               <FormControl fullWidth size="small" sx={{ flex: 1 }}>
-                <InputLabel>File Type</InputLabel>
+                <InputLabel id="document-search-file-type-label">File Type</InputLabel>
                 <Select
+                  labelId="document-search-file-type-label"
+                  id="document-search-file-type"
                   value={filters.type || ''}
                   onChange={(e) => handleFilterChange('type', e.target.value || undefined)}
                   label="File Type"
@@ -483,17 +490,17 @@ const DocumentSearch: React.FC = () => {
                       </TableCell>
                       <TableCell>
                         <Tooltip title="Download">
-                          <IconButton size="small">
+                          <IconButton size="small" aria-label={`Download ${document.name}`}>
                             <DownloadIcon />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="Share">
-                          <IconButton size="small" onClick={() => handleShare(document)}>
+                          <IconButton size="small" aria-label={`Share ${document.name}`} onClick={() => handleShare(document)}>
                             <ShareIcon />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="Edit">
-                          <IconButton size="small">
+                          <IconButton size="small" aria-label={`Edit ${document.name}`}>
                             <EditIcon />
                           </IconButton>
                         </Tooltip>

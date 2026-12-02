@@ -129,7 +129,7 @@ describe('TenantList', () => {
       expect(screen.getByText('active')).toBeInTheDocument();
       expect(screen.getByText('Jane Smith')).toBeInTheDocument();
       expect(screen.getByText('jane@example.com')).toBeInTheDocument();
-      expect(screen.getByText('N/A')).toBeInTheDocument(); // Phone and leaseEnd
+      expect(screen.getAllByText('N/A')).toHaveLength(2); // Phone and leaseEnd
       expect(screen.getByText('pending')).toBeInTheDocument();
       expect(screen.getAllByRole('button', { name: /edit/i })).toHaveLength(2);
       expect(screen.getAllByRole('button', { name: /delete/i })).toHaveLength(2);
@@ -382,7 +382,7 @@ describe('TenantList', () => {
 
       await waitFor(() => {
         const checkboxes = screen.getAllByRole('checkbox');
-        fireEvent.click(checkboxes[1]); // Select all checkbox
+        fireEvent.click(checkboxes[0]); // Select all checkbox in the table header
       });
 
       await waitFor(() => {

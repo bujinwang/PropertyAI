@@ -53,7 +53,7 @@ describe('AI Components', () => {
         </TestWrapper>
       );
       
-      const thumbsUp = screen.getByLabelText('Positive feedback');
+      const thumbsUp = screen.getByLabelText('Mark as helpful');
       fireEvent.click(thumbsUp);
       
       await waitFor(() => {
@@ -176,8 +176,8 @@ describe('AI Components', () => {
         </TestWrapper>
       );
       
-      // Medium confidence should show orange
-      expect(screen.getByText('70%')).toHaveStyle({ color: 'rgb(255, 152, 0)' });
+      // Medium confidence uses the theme's warning token (amber 500).
+      expect(screen.getByText('70%')).toHaveStyle({ color: 'rgb(255, 193, 7)' });
       
       rerender(
         <TestWrapper>
@@ -222,7 +222,7 @@ describe('AI Components', () => {
         </TestWrapper>
       );
       
-      expect(screen.getByLabelText('Provide feedback')).toBeInTheDocument();
+      expect(screen.getByLabelText('Provide detailed feedback')).toBeInTheDocument();
     });
   });
 

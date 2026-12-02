@@ -113,10 +113,11 @@ describe('VacantUnitsSummary', () => {
       expect(screen.getByText('Vacant Units Summary')).toBeInTheDocument();
       expect(screen.getByText('2 units available')).toBeInTheDocument();
       expect(screen.getByText('Unit 101')).toBeInTheDocument();
-      expect(screen.getByText('123 Main St, Anytown, CA')).toBeInTheDocument();
-      expect(screen.getByText('$1500/mo • 2bd/1ba')).toBeInTheDocument();
+      // Both sample units share the same street address.
+      expect(screen.getAllByText('123 Main St, Anytown, CA')).toHaveLength(2);
+      expect(screen.getByText(/\$1500\/mo • 2bd\/1ba/)).toBeInTheDocument();
       expect(screen.getByText('Unit 102')).toBeInTheDocument();
-      expect(screen.getByText('$1700/mo • 2bd/2ba')).toBeInTheDocument();
+      expect(screen.getByText(/\$1700\/mo • 2bd\/2ba/)).toBeInTheDocument();
     });
   });
 

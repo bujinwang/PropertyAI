@@ -1,106 +1,257 @@
-import { secureCredentials } from '../secureCredentials';
+/**
+ * SecureCredentials unit tests.
+ *
+ * The service is written against the real browser APIs: WebCrypto for
+ * encryption and IndexedDB for persistence. The previous version of this file
+ * stubbed both with plain objects whose request callbacks were never invoked,
+ * so every `initialize()` awaited a promise that could never resolve and the
+ * suite only finished after 16 x 5 s Jest timeouts (~75 s).
+ *
+ * This version runs the real WebCrypto implementation (Node's `webcrypto`) and
+ * a small in-memory IndexedDB fake that delivers request callbacks
+ * asynchronously, matching the contract the service relies on.
+ */
 
-// Mock IndexedDB
-const mockIndexedDB = {
-  open: jest.fn(),
-};
+// Node's WebCrypto — jsdom's `crypto` has `getRandomValues` but no `subtle`.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { webcrypto } = require('crypto') as { webcrypto: Crypto };
 
-const mockDB = {
-  transaction: jest.fn(),
-  objectStore: jest.fn(),
-  close: jest.fn(),
-};
+type RequestHandler = (event: { target: any }) => void;
 
-const mockTransaction = {
-  objectStore: jest.fn(),
-};
+interface FakeRequest {
+  result?: any;
+  error?: any;
+  onsuccess: RequestHandler | null;
+  onerror: RequestHandler | null;
+}
 
-const mockStore = {
-  put: jest.fn(),
-  get: jest.fn(),
-  delete: jest.fn(),
-  openCursor: jest.fn(),
-  index: jest.fn(),
-};
+/**
+ * Minimal in-memory IndexedDB fake covering the surface the service uses:
+ * `open` (with `onupgradeneeded`), `createObjectStore`/`createIndex`,
+ * transactional `get`/`put`/`delete`, plain and type-indexed cursors.
+ * Request callbacks always fire on a later tick, like the real API.
+ */
+const createFakeIndexedDB = () => {
+  const stores = new Map<string, Map<string, any>>();
+  let pendingWriteError: Error | null = null;
 
-// Mock crypto.subtle
-const mockCryptoSubtle = {
-  generateKey: jest.fn(),
-  exportKey: jest.fn(),
-  importKey: jest.fn(),
-  encrypt: jest.fn(),
-  decrypt: jest.fn(),
-  digest: jest.fn(),
-};
+  const makeRequest = (compute: () => any): FakeRequest => {
+    const request: FakeRequest = {
+      result: undefined,
+      error: undefined,
+      onsuccess: null,
+      onerror: null,
+    };
 
-// Mock crypto.getRandomValues
-const mockGetRandomValues = jest.fn();
+    setTimeout(() => {
+      try {
+        request.result = compute();
+        if (request.onsuccess) request.onsuccess({ target: request });
+      } catch (error) {
+        request.error = error;
+        if (request.onerror) request.onerror({ target: request });
+      }
+    }, 0);
 
-// Setup mocks
-beforeAll(() => {
-  global.indexedDB = mockIndexedDB as any;
-  global.crypto = {
-    ...global.crypto,
-    subtle: mockCryptoSubtle as any,
-    getRandomValues: mockGetRandomValues,
+    return request;
   };
+
+  const getRecords = (storeName: string): Map<string, any> => {
+    const store = stores.get(storeName);
+    if (!store) throw new Error(`Object store "${storeName}" does not exist`);
+    return store;
+  };
+
+  const makeCursor = (items: any[]): FakeRequest => {
+    const request: FakeRequest = {
+      result: undefined,
+      error: undefined,
+      onsuccess: null,
+      onerror: null,
+    };
+    let index = 0;
+
+    const advance = () => {
+      if (index >= items.length) {
+        request.result = null;
+      } else {
+        const value = items[index++];
+        request.result = { value, continue: advance };
+      }
+      if (request.onsuccess) request.onsuccess({ target: request });
+    };
+
+    setTimeout(advance, 0);
+    return request;
+  };
+
+  const makeStore = (storeName: string) => ({
+    put: (value: any) =>
+      makeRequest(() => {
+        if (pendingWriteError) {
+          const error = pendingWriteError;
+          pendingWriteError = null;
+          throw error;
+        }
+        getRecords(storeName).set(value.id, value);
+        return value.id;
+      }),
+    get: (key: string) => makeRequest(() => getRecords(storeName).get(key)),
+    delete: (key: string) =>
+      makeRequest(() => {
+        getRecords(storeName).delete(key);
+        return undefined;
+      }),
+    openCursor: () => makeCursor(Array.from(getRecords(storeName).values())),
+    index: (field: string) => ({
+      openCursor: (range?: { only?: unknown }) => {
+        const records = Array.from(getRecords(storeName).values());
+        const matches =
+          range && 'only' in range
+            ? records.filter((record) => record[field] === range.only)
+            : records;
+        return makeCursor(matches);
+      },
+    }),
+  });
+
+  const db: any = {
+    objectStoreNames: {
+      contains: (name: string) => stores.has(name),
+    },
+    createObjectStore: (name: string) => {
+      stores.set(name, new Map());
+      return { createIndex: jest.fn() };
+    },
+    transaction: (_storeNames: string | string[], _mode?: string) => ({
+      objectStore: (name: string) => makeStore(name),
+    }),
+    close: jest.fn(),
+  };
+
+  const open = jest.fn((_name: string, _version?: number) => {
+    const request: any = {
+      result: undefined,
+      error: undefined,
+      onsuccess: null,
+      onerror: null,
+      onupgradeneeded: null,
+    };
+
+    setTimeout(() => {
+      // As with a real version upgrade, the result is available to
+      // `onupgradeneeded` before `onsuccess` fires.
+      request.result = db;
+      if (request.onupgradeneeded) request.onupgradeneeded({ target: request });
+      if (request.onsuccess) request.onsuccess({ target: request });
+    }, 0);
+
+    return request;
+  });
+
+  return {
+    indexedDB: { open },
+    keyRange: { only: (value: unknown) => ({ only: value }) },
+    open,
+    seed(storeName: string, record: any) {
+      if (!stores.has(storeName)) stores.set(storeName, new Map());
+      stores.get(storeName)!.set(record.id, record);
+    },
+    getRecord(storeName: string, id: string) {
+      return stores.get(storeName)?.get(id);
+    },
+    failNextWrite() {
+      pendingWriteError = new Error('Storage failed');
+    },
+  };
+};
+
+type FakeIndexedDB = ReturnType<typeof createFakeIndexedDB>;
+
+let secureCredentials: typeof import('../secureCredentials').secureCredentials;
+let fake: FakeIndexedDB;
+let originalCrypto: Crypto;
+
+const installFakeIndexedDB = (instance: FakeIndexedDB) => {
+  Object.defineProperty(global, 'indexedDB', {
+    value: instance.indexedDB,
+    writable: true,
+    configurable: true,
+  });
+  Object.defineProperty(global, 'IDBKeyRange', {
+    value: instance.keyRange,
+    writable: true,
+    configurable: true,
+  });
+};
+
+beforeAll(() => {
+  originalCrypto = (global as any).crypto;
+  Object.defineProperty(global, 'crypto', {
+    value: webcrypto,
+    writable: true,
+    configurable: true,
+  });
+
+  // The module kicks off `initialize()` at import time; give it a working
+  // IndexedDB before it is required.
+  installFakeIndexedDB(createFakeIndexedDB());
+  secureCredentials = require('../secureCredentials').secureCredentials;
+});
+
+afterAll(() => {
+  Object.defineProperty(global, 'crypto', {
+    value: originalCrypto,
+    writable: true,
+    configurable: true,
+  });
 });
 
 beforeEach(() => {
-  jest.clearAllMocks();
-
-  // Setup default mock implementations
-  mockIndexedDB.open.mockReturnValue({
-    onerror: null,
-    onsuccess: null,
-    onupgradeneeded: null,
-    result: mockDB,
-  });
-
-  mockDB.transaction.mockReturnValue(mockTransaction);
-  mockTransaction.objectStore.mockReturnValue(mockStore);
-
-  mockCryptoSubtle.generateKey.mockResolvedValue('mock-key');
-  mockCryptoSubtle.exportKey.mockResolvedValue(new ArrayBuffer(32));
-  mockCryptoSubtle.importKey.mockResolvedValue('mock-imported-key');
-  mockCryptoSubtle.encrypt.mockResolvedValue(new ArrayBuffer(64));
-  mockCryptoSubtle.decrypt.mockResolvedValue(new ArrayBuffer(32));
-
-  mockGetRandomValues.mockReturnValue(new Uint8Array(32));
+  fake = createFakeIndexedDB();
+  installFakeIndexedDB(fake);
+  // The manager caches the derived key; reset so each test exercises init.
+  (secureCredentials as any).encryptionKey = null;
 });
+
+/** Build a persisted-key record from a freshly generated raw AES-GCM key. */
+const makeStoredKeyRecord = async () => {
+  const key = await webcrypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    true,
+    ['encrypt', 'decrypt']
+  );
+  const raw = await webcrypto.subtle.exportKey('raw', key);
+  return {
+    id: 'propertyai-encryption-key-v1',
+    keyData: Array.from(new Uint8Array(raw)),
+    createdAt: new Date().toISOString(),
+  };
+};
 
 describe('SecureCredentials', () => {
   describe('initialize', () => {
     it('should initialize with existing key', async () => {
-      mockStore.get.mockImplementation((key) => ({
-        onsuccess: (event: any) => {
-          event.target.result = {
-            id: 'propertyai-encryption-key-v1',
-            keyData: new Array(32).fill(0),
-            createdAt: new Date().toISOString(),
-          };
-        },
-        onerror: null,
-      }));
+      fake.seed('encryption_keys', await makeStoredKeyRecord());
+      const importKeySpy = jest.spyOn(webcrypto.subtle, 'importKey');
 
       await secureCredentials.initialize();
 
-      expect(mockIndexedDB.open).toHaveBeenCalledWith('PropertyAICredentials', 1);
-      expect(mockCryptoSubtle.importKey).toHaveBeenCalled();
+      expect(fake.open).toHaveBeenCalledWith('PropertyAICredentials', 1);
+      expect(importKeySpy).toHaveBeenCalled();
+
+      importKeySpy.mockRestore();
     });
 
     it('should generate new key when none exists', async () => {
-      mockStore.get.mockImplementation(() => ({
-        onsuccess: (event: any) => {
-          event.target.result = undefined;
-        },
-        onerror: null,
-      }));
+      const generateKeySpy = jest.spyOn(webcrypto.subtle, 'generateKey');
 
       await secureCredentials.initialize();
 
-      expect(mockCryptoSubtle.generateKey).toHaveBeenCalled();
-      expect(mockStore.put).toHaveBeenCalled();
+      expect(generateKeySpy).toHaveBeenCalled();
+      expect(fake.getRecord('encryption_keys', 'propertyai-encryption-key-v1')).toBeDefined();
+
+      generateKeySpy.mockRestore();
     });
   });
 
@@ -122,9 +273,13 @@ describe('SecureCredentials', () => {
     });
 
     it('should handle encryption errors', async () => {
-      mockCryptoSubtle.encrypt.mockRejectedValue(new Error('Encryption failed'));
+      const encryptSpy = jest
+        .spyOn(webcrypto.subtle, 'encrypt')
+        .mockRejectedValueOnce(new Error('Encryption failed'));
 
       await expect(secureCredentials.encrypt('test')).rejects.toThrow('Encryption failed');
+
+      encryptSpy.mockRestore();
     });
 
     it('should handle decryption errors', async () => {
@@ -135,9 +290,13 @@ describe('SecureCredentials', () => {
         algorithm: 'AES-GCM',
       };
 
-      mockCryptoSubtle.decrypt.mockRejectedValue(new Error('Decryption failed'));
+      const decryptSpy = jest
+        .spyOn(webcrypto.subtle, 'decrypt')
+        .mockRejectedValueOnce(new Error('Decryption failed'));
 
       await expect(secureCredentials.decrypt(invalidEncrypted)).rejects.toThrow('Decryption failed');
+
+      decryptSpy.mockRestore();
     });
   });
 
@@ -147,26 +306,16 @@ describe('SecureCredentials', () => {
     });
 
     it('should store credential successfully', async () => {
-      mockStore.put.mockImplementation(() => ({
-        onsuccess: () => {},
-        onerror: null,
-      }));
-
       const testData = { apiKey: 'sk_test_123', secret: 'secret_value' };
       const id = await secureCredentials.storeCredential('payment', 'stripe', testData);
 
       expect(id).toMatch(/^payment_stripe_\d+$/);
-      expect(mockStore.put).toHaveBeenCalled();
+      expect(fake.getRecord('credentials', id)).toBeDefined();
+      expect(await secureCredentials.getCredential(id)).toEqual(testData);
     });
 
     it('should handle storage errors', async () => {
-      mockStore.put.mockImplementation(() => ({
-        onsuccess: null,
-        onerror: (event: any) => {
-          event.target.error = new Error('Storage failed');
-        },
-      }));
-
+      fake.failNextWrite();
       const testData = { apiKey: 'sk_test_123' };
 
       await expect(
@@ -182,35 +331,14 @@ describe('SecureCredentials', () => {
 
     it('should retrieve and decrypt credential', async () => {
       const testData = { apiKey: 'sk_test_123', secret: 'secret_value' };
-      const encryptedData = await secureCredentials.encrypt(JSON.stringify(testData));
+      const id = await secureCredentials.storeCredential('payment', 'stripe', testData);
 
-      mockStore.get.mockImplementation(() => ({
-        onsuccess: (event: any) => {
-          event.target.result = {
-            id: 'test_credential',
-            type: 'payment',
-            name: 'stripe',
-            encryptedData,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-        },
-        onerror: null,
-      }));
-
-      const result = await secureCredentials.getCredential('test_credential');
+      const result = await secureCredentials.getCredential(id);
 
       expect(result).toEqual(testData);
     });
 
     it('should return null for non-existent credential', async () => {
-      mockStore.get.mockImplementation(() => ({
-        onsuccess: (event: any) => {
-          event.target.result = undefined;
-        },
-        onerror: null,
-      }));
-
       const result = await secureCredentials.getCredential('nonexistent');
 
       expect(result).toBeNull();
@@ -218,26 +346,14 @@ describe('SecureCredentials', () => {
 
     it('should return null for expired credential', async () => {
       const testData = { apiKey: 'sk_test_123' };
-      const encryptedData = await secureCredentials.encrypt(JSON.stringify(testData));
+      const expiredAt = new Date(Date.now() - 1000).toISOString();
+      const id = await secureCredentials.storeCredential('payment', 'stripe', testData, expiredAt);
 
-      mockStore.get.mockImplementation(() => ({
-        onsuccess: (event: any) => {
-          event.target.result = {
-            id: 'expired_credential',
-            type: 'payment',
-            name: 'stripe',
-            encryptedData,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            expiresAt: new Date(Date.now() - 1000).toISOString(), // Expired
-          };
-        },
-        onerror: null,
-      }));
-
-      const result = await secureCredentials.getCredential('expired_credential');
+      const result = await secureCredentials.getCredential(id);
 
       expect(result).toBeNull();
+      // Expired credentials are removed on read.
+      expect(fake.getRecord('credentials', id)).toBeUndefined();
     });
   });
 
@@ -249,35 +365,15 @@ describe('SecureCredentials', () => {
     it('should update existing credential', async () => {
       const originalData = { apiKey: 'sk_test_123' };
       const updatedData = { apiKey: 'sk_test_456', secret: 'new_secret' };
+      const id = await secureCredentials.storeCredential('payment', 'stripe', originalData);
 
-      // Mock existing credential
-      mockStore.get.mockImplementation(() => ({
-        onsuccess: (event: any) => {
-          event.target.result = {
-            id: 'test_credential',
-            type: 'payment',
-            name: 'stripe',
-            encryptedData: 'mock-encrypted-data',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-        },
-        onerror: null,
-      }));
+      await secureCredentials.updateCredential(id, updatedData);
 
-      await secureCredentials.updateCredential('test_credential', updatedData);
-
-      expect(mockStore.put).toHaveBeenCalled();
+      expect(fake.getRecord('credentials', id)).toBeDefined();
+      expect(await secureCredentials.getCredential(id)).toEqual(updatedData);
     });
 
     it('should throw error for non-existent credential', async () => {
-      mockStore.get.mockImplementation(() => ({
-        onsuccess: (event: any) => {
-          event.target.result = undefined;
-        },
-        onerror: null,
-      }));
-
       await expect(
         secureCredentials.updateCredential('nonexistent', { apiKey: 'test' })
       ).rejects.toThrow('Credential not found');
@@ -290,14 +386,14 @@ describe('SecureCredentials', () => {
     });
 
     it('should delete credential successfully', async () => {
-      mockStore.delete.mockImplementation(() => ({
-        onsuccess: () => {},
-        onerror: null,
-      }));
+      const id = await secureCredentials.storeCredential('payment', 'stripe', {
+        apiKey: 'sk_test_123',
+      });
 
-      await secureCredentials.deleteCredential('test_credential');
+      await secureCredentials.deleteCredential(id);
 
-      expect(mockStore.delete).toHaveBeenCalledWith('test_credential');
+      expect(fake.getRecord('credentials', id)).toBeUndefined();
+      expect(await secureCredentials.getCredential(id)).toBeNull();
     });
   });
 
@@ -307,35 +403,8 @@ describe('SecureCredentials', () => {
     });
 
     it('should list all credentials', async () => {
-      const mockCredentials = [
-        {
-          id: 'cred1',
-          type: 'payment',
-          name: 'stripe',
-          encryptedData: 'mock-data',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-        {
-          id: 'cred2',
-          type: 'connector',
-          name: 'transunion',
-          encryptedData: 'mock-data',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      ];
-
-      mockStore.openCursor.mockImplementation(() => ({
-        onsuccess: (event: any) => {
-          const cursor = mockCredentials.shift();
-          event.target.result = cursor ? {
-            value: cursor,
-            continue: jest.fn(),
-          } : null;
-        },
-        onerror: null,
-      }));
+      await secureCredentials.storeCredential('payment', 'stripe', { apiKey: 'sk_test_123' });
+      await secureCredentials.storeCredential('connector', 'transunion', { apiKey: 'key_123' });
 
       const result = await secureCredentials.listCredentials();
 
@@ -343,29 +412,8 @@ describe('SecureCredentials', () => {
     });
 
     it('should list credentials by type', async () => {
-      const mockCredentials = [
-        {
-          id: 'cred1',
-          type: 'payment',
-          name: 'stripe',
-          encryptedData: 'mock-data',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      ];
-
-      mockStore.index.mockReturnValue({
-        openCursor: jest.fn(() => ({
-          onsuccess: (event: any) => {
-            const cursor = mockCredentials.shift();
-            event.target.result = cursor ? {
-              value: cursor,
-              continue: jest.fn(),
-            } : null;
-          },
-          onerror: null,
-        })),
-      });
+      await secureCredentials.storeCredential('payment', 'stripe', { apiKey: 'sk_test_123' });
+      await secureCredentials.storeCredential('connector', 'transunion', { apiKey: 'key_123' });
 
       const result = await secureCredentials.listCredentials('payment');
 

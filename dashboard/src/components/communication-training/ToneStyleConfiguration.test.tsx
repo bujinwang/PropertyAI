@@ -52,10 +52,11 @@ describe('ToneStyleConfiguration', () => {
     expect(screen.getByText('Friendly')).toBeInTheDocument();
     expect(screen.getByText('Casual')).toBeInTheDocument();
 
-    // Check that examples are displayed
-    expect(screen.getByText(/Professional and business-like communication/)).toBeInTheDocument();
-    expect(screen.getByText(/Warm and approachable communication/)).toBeInTheDocument();
-    expect(screen.getByText(/Relaxed and conversational communication/)).toBeInTheDocument();
+    // Check that examples are displayed (a description can also be reused as
+    // the preview copy, so match all occurrences).
+    expect(screen.getAllByText(/Professional and business-like communication/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Warm and approachable communication/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Relaxed and conversational communication/).length).toBeGreaterThan(0);
   });
 
   it('displays all style options with examples', () => {
@@ -71,9 +72,9 @@ describe('ToneStyleConfiguration', () => {
     expect(screen.getByText('Empathetic')).toBeInTheDocument();
 
     // Check that examples are displayed
-    expect(screen.getByText(/Brief and to-the-point responses/)).toBeInTheDocument();
-    expect(screen.getByText(/Comprehensive and thorough responses/)).toBeInTheDocument();
-    expect(screen.getByText(/Understanding and supportive responses/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Brief and to-the-point responses/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Comprehensive and thorough responses/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Understanding and supportive responses/).length).toBeGreaterThan(0);
   });
 
   it('shows selected indicators for current configuration', () => {
@@ -166,8 +167,11 @@ describe('ToneStyleConfiguration', () => {
       />
     );
 
-    // Should display the casual + concise example
-    expect(screen.getByText(DEFAULT_TONE_STYLE_EXAMPLES.casual.concise)).toBeInTheDocument();
+    // The preview renders the example inside quotation marks, so match it as a
+    // substring.
+    const expectedExample = DEFAULT_TONE_STYLE_EXAMPLES.casual.concise;
+    const escaped = expectedExample.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    expect(screen.getByText(new RegExp(escaped))).toBeInTheDocument();
   });
 
   it('highlights selected options with appropriate styling', () => {

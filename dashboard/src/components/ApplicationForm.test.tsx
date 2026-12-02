@@ -1,65 +1,102 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ApplicationForm from '../pages/ApplicationForm';
+import tenantScreeningService from '../services/tenantScreeningService';
 
-const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+// The page submits through the tenant screening service.
+jest.mock('../services/tenantScreeningService', () => ({
+  __esModule: true,
+  default: {
+    createApplication: jest.fn(),
+    updateApplication: jest.fn(),
+    getApplicationById: jest.fn(),
+  },
+}));
 
-const renderWithProviders = (ui: React.ReactElement) => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={client}>
-      <BrowserRouter>
-        {ui}
-      </BrowserRouter>
-    </QueryClientProvider>
+const mockCreateApplication = tenantScreeningService.createApplication as jest.MockedFunction<
+  typeof tenantScreeningService.createApplication
+>;
+
+const renderForm = () =>
+  render(
+    <MemoryRouter initialEntries={['/tenant-screening/new']}>
+      <Routes>
+        <Route path="/tenant-screening/new" element={<ApplicationForm />} />
+        <Route path="/tenant-screening" element={<div>Applications list</div>} />
+      </Routes>
+    </MemoryRouter>
   );
+
+// Walk the wizard to the review step with the minimum data the page validates.
+const completeApplication = () => {
+  fireEvent.change(screen.getByLabelText(/property id/i), { target: { value: 'prop-1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+  fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Ada' } });
+  fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Lovelace' } });
+  fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'ada@example.com' } });
+
+  // Skip through Employment & Income and References to the Review step.
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 };
 
 describe('ApplicationForm', () => {
   beforeEach(() => {
-    mockFetch.mockReset();
-    global.fetch = mockFetch;
+    jest.clearAllMocks();
+    mockCreateApplication.mockResolvedValue({} as never);
   });
 
   test('renders form fields and submit button', () => {
-    renderWithProviders(<ApplicationForm />);
-    expect(screen.getByLabelText('Your Notes')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /submit/i })).toBeInTheDocument();
+    renderForm();
+
+    expect(screen.getByRole('heading', { name: 'New Application' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/property id/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
   });
 
   test('submits application and triggers screening', async () => {
-    mockFetch.mockResolvedValueOnce(
-      new Response(JSON.stringify({ success: true, applicationId: 'app1', screeningId: 'report1' }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      })
-    );
+    renderForm();
+    completeApplication();
 
-    renderWithProviders(<ApplicationForm />);
-    fireEvent.change(screen.getByLabelText('Your Notes'), { target: { value: 'Interested in property' } });
-    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith('/api/application/submit', expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ tenantId: '', applicationNotes: 'Interested in property', propertyId: 'prop1' }),
-      }));
+      expect(mockCreateApplication).toHaveBeenCalledWith(
+        expect.objectContaining({
+          propertyId: 'prop-1',
+          applicants: [
+            expect.objectContaining({
+              firstName: 'Ada',
+              lastName: 'Lovelace',
+              email: 'ada@example.com',
+            }),
+          ],
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Applications list')).toBeInTheDocument();
     });
   });
 
   test('handles submission error', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('Submission failed'));
+    mockCreateApplication.mockRejectedValueOnce(new Error('Screening unavailable'));
 
-    renderWithProviders(<ApplicationForm />);
-    fireEvent.change(screen.getByLabelText('Your Notes'), { target: { value: 'Test' } });
-    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+    renderForm();
+    completeApplication();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalled();
+      expect(mockCreateApplication).toHaveBeenCalled();
+      expect(screen.getByText('Screening unavailable')).toBeInTheDocument();
     });
+    // The wizard stays on the review step when submission fails.
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
   });
 });

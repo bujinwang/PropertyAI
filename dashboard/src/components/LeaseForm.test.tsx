@@ -32,6 +32,10 @@ const renderLeaseForm = (props: Partial<Parameters<typeof LeaseForm>[0]> = {}) =
   );
 };
 
+const submitForm = () => {
+  fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+};
+
 const mockTenants = [
   {
     id: 'tenant1',
@@ -87,13 +91,14 @@ describe('LeaseForm', () => {
       expect(screen.getByText('Create New Lease')).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText('Tenant')).toBeInTheDocument();
-    expect(screen.getByLabelText('Unit')).toBeInTheDocument();
-    expect(screen.getByLabelText('Start Date')).toBeInTheDocument();
-    expect(screen.getByLabelText('End Date')).toBeInTheDocument();
-    expect(screen.getByLabelText('Rent Amount')).toBeInTheDocument();
-    expect(screen.getByLabelText('Payment Frequency')).toBeInTheDocument();
-    expect(screen.getByLabelText('Status')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /tenant/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /unit/i })).toBeInTheDocument();
+    // Date pickers render a labelled group plus a hidden input.
+    expect(screen.getByRole('group', { name: /start date/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /end date/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/rent amount/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/payment frequency/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/status/i)).toBeInTheDocument();
   });
 
   it('loads tenants and units on mount', async () => {
@@ -108,14 +113,26 @@ describe('LeaseForm', () => {
   it('displays tenant options in autocomplete', async () => {
     renderLeaseForm();
 
+    const tenantInput = screen.getByRole('combobox', { name: /tenant/i });
+    await waitFor(() => expect(tenantInput).not.toBeDisabled());
+    fireEvent.change(tenantInput, { target: { value: 'John' } });
+
     await waitFor(() => {
       expect(screen.getByText('John Doe (john@example.com)')).toBeInTheDocument();
+    });
+
+    fireEvent.change(tenantInput, { target: { value: 'Jane' } });
+    await waitFor(() => {
       expect(screen.getByText('Jane Smith (jane@example.com)')).toBeInTheDocument();
     });
   });
 
   it('displays unit options in autocomplete', async () => {
     renderLeaseForm();
+
+    const unitInput = screen.getByRole('combobox', { name: /unit/i });
+    await waitFor(() => expect(unitInput).not.toBeDisabled());
+    fireEvent.change(unitInput, { target: { value: '10' } });
 
     await waitFor(() => {
       expect(screen.getByText('101 - 123 Main St, Apt 101')).toBeInTheDocument();
@@ -130,15 +147,13 @@ describe('LeaseForm', () => {
       expect(screen.getByText('Create New Lease')).toBeInTheDocument();
     });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Tenant is required')).toBeInTheDocument();
       expect(screen.getByText('Unit is required')).toBeInTheDocument();
-      expect(screen.getByText('Start date is required')).toBeInTheDocument();
-      expect(screen.getByText('End date is required')).toBeInTheDocument();
-      expect(screen.getByText('Rent amount is required')).toBeInTheDocument();
+      // The dates are pre-filled with today, so the rent (0) is the other error.
+      expect(screen.getByText('Rent amount must be positive')).toBeInTheDocument();
     });
   });
 
@@ -149,11 +164,10 @@ describe('LeaseForm', () => {
       expect(screen.getByText('Create New Lease')).toBeInTheDocument();
     });
 
-    const rentInput = screen.getByLabelText('Rent Amount');
+    const rentInput = screen.getByLabelText(/rent amount/i);
     fireEvent.change(rentInput, { target: { value: '-100' } });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Rent amount must be positive')).toBeInTheDocument();
@@ -169,8 +183,8 @@ describe('LeaseForm', () => {
 
     // This test would require more complex date picker interaction
     // For now, we'll test the basic form structure
-    expect(screen.getByLabelText('Start Date')).toBeInTheDocument();
-    expect(screen.getByLabelText('End Date')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /start date/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /end date/i })).toBeInTheDocument();
   });
 
   it('submits form with valid data', async () => {
@@ -198,7 +212,7 @@ describe('LeaseForm', () => {
     });
 
     // Fill out the form - simplified for testing
-    const rentInput = screen.getByLabelText('Rent Amount');
+    const rentInput = screen.getByLabelText(/rent amount/i);
     fireEvent.change(rentInput, { target: { value: '1500' } });
 
     // Note: In a real test, you'd need to handle autocomplete and date picker selections

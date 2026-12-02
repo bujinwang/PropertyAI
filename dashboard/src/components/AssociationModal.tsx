@@ -51,13 +51,9 @@ const AssociationModal: React.FC<AssociationModalProps> = ({
       setLoading(true);
       try {
         if (mode === 'associate') {
-          let tenantsData: Tenant[];
-          if (propertyId) {
-            tenantsData = await dashboardService.getAvailableTenants(propertyId);
-          } else {
-            const tenantsResponse = await dashboardService.getTenants(1, 100);
-            tenantsData = tenantsResponse.data;
-          }
+          // The modal exists to associate an *available* tenant; unfiltered
+          // `getTenants` would also offer tenants who already hold a lease.
+          const tenantsData = await dashboardService.getAvailableTenants(propertyId);
           const unitsResponse = await dashboardService.getVacantUnitOptions(propertyId);
           setTenants(tenantsData);
           setUnits(unitsResponse);
@@ -75,7 +71,9 @@ const AssociationModal: React.FC<AssociationModalProps> = ({
   const validationSchema = Yup.object({
     tenantId: mode === 'associate' ? Yup.string().required('Tenant is required') : Yup.string(),
     unitId: mode === 'associate' ? Yup.string().required('Unit is required') : Yup.string(),
-    newEndDate: mode === 'renew' ? Yup.date().required('New end date is required') : Yup.date(),
+    newEndDate: mode === 'renew'
+      ? Yup.date().required('New end date is required')
+      : Yup.date().nullable(),
   });
 
   const formik = useFormik({
@@ -98,7 +96,7 @@ const AssociationModal: React.FC<AssociationModalProps> = ({
     try {
       if (mode === 'associate') {
         await dashboardService.associateLeaseToTenantUnit(leaseId, values.tenantId, values.unitId);
-        onSubmit({ mode: 'associate', ...values });
+        onSubmit({ mode: 'associate', tenantId: values.tenantId, unitId: values.unitId });
       } else if (mode === 'renew') {
         const newEndDate = values.newEndDate?.toISOString().split('T')[0];
         await dashboardService.renewLease(leaseId, newEndDate);

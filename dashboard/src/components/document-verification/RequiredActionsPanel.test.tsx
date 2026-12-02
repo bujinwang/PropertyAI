@@ -3,6 +3,15 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import RequiredActionsPanel from './RequiredActionsPanel';
 import { RequiredAction } from '../../types/document-verification';
+import { updateRequiredAction } from '../../services/documentVerificationService';
+
+// The panel persists each toggle through the verification service before it
+// notifies the parent; stub the network call so the update can resolve.
+jest.mock('../../services/documentVerificationService', () => ({
+  updateRequiredAction: jest.fn(),
+}));
+
+const mockUpdateRequiredAction = updateRequiredAction as jest.MockedFunction<typeof updateRequiredAction>;
 
 const theme = createTheme();
 
@@ -42,6 +51,12 @@ const renderWithTheme = (component: React.ReactElement) => {
 };
 
 describe('RequiredActionsPanel', () => {
+  beforeEach(() => {
+    // The service declares Promise<RequiredAction>; a resolved void would not
+    // type-check and would not model a successful persistence.
+    mockUpdateRequiredAction.mockResolvedValue({ ...mockActions[0], completed: true });
+  });
+
   it('renders required actions', () => {
     renderWithTheme(<RequiredActionsPanel actions={mockActions} />);
     
@@ -84,13 +99,18 @@ describe('RequiredActionsPanel', () => {
   it('calls onActionUpdate when action is toggled', async () => {
     const mockOnActionUpdate = jest.fn();
     renderWithTheme(
-      <RequiredActionsPanel actions={mockActions} onActionUpdate={mockOnActionUpdate} />
+      <RequiredActionsPanel
+        actions={mockActions}
+        tenantId="tenant-1"
+        onActionUpdate={mockOnActionUpdate}
+      />
     );
     
     const checkbox = screen.getAllByRole('checkbox')[0];
     fireEvent.click(checkbox);
     
     await waitFor(() => {
+      expect(mockUpdateRequiredAction).toHaveBeenCalledWith('tenant-1', '1', true);
       expect(mockOnActionUpdate).toHaveBeenCalledWith('1', true);
     });
   });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -42,7 +42,7 @@ interface WorkOrderFormProps {
 const validationSchema = Yup.object<Values>({
   requestId: Yup.string().required('Maintenance request is required'),
   assignedStaff: Yup.string().required('Assigned staff is required').min(2, 'Assigned staff must be at least 2 characters'),
-  scheduledDate: Yup.date().required('Scheduled date is required').nullable(),
+  scheduledDate: Yup.date().nullable().required('Scheduled date is required'),
   notes: Yup.string(),
   status: Yup.string().required('Status is required').oneOf(['pending', 'in progress', 'completed']),
 });
@@ -110,15 +110,15 @@ const WorkOrderForm: React.FC<WorkOrderFormProps> = ({
     }
   };
 
-  const initialFormValues: Values = {
+  // Memoised so Formik's `enableReinitialize` does not reset the form (and
+  // discard validation errors / user input) on every parent re-render.
+  const initialFormValues: Values = useMemo(() => ({
     requestId: initialValues?.requestId || '',
     assignedStaff: initialValues?.assignedStaff || '',
     scheduledDate: initialValues?.scheduledDate ? new Date(initialValues.scheduledDate) : null,
     notes: initialValues?.notes || '',
     status: initialValues?.status || 'pending',
-  };
-
-  const selectedRequest = maintenanceRequests.find(req => req.id === initialFormValues.requestId);
+  }), [initialValues]);
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>
@@ -134,15 +134,15 @@ const WorkOrderForm: React.FC<WorkOrderFormProps> = ({
           onSubmit={handleSubmit}
           enableReinitialize
         >
-          {({ isSubmitting, errors, touched, setFieldValue, values }) => (
+          {({ isSubmitting, errors, touched, setFieldValue, values, submitCount }) => (
             <Form>
               <DialogContent>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
-                  <FormControl fullWidth error={Boolean(touched.requestId && errors.requestId)}>
+                  <FormControl fullWidth error={Boolean((touched.requestId || submitCount > 0) && errors.requestId)}>
                     <Autocomplete
                       options={maintenanceRequests}
                       getOptionLabel={(option) => `${option.title} - ${option.description.substring(0, 50)}...`}
-                      value={selectedRequest || null}
+                      value={maintenanceRequests.find(req => req.id === values.requestId) || null}
                       onChange={(event, newValue) => {
                         setFieldValue('requestId', newValue?.id || '');
                       }}
@@ -151,26 +151,26 @@ const WorkOrderForm: React.FC<WorkOrderFormProps> = ({
                           {...params}
                           label="Maintenance Request"
                           required
-                          error={touched.requestId && Boolean(errors.requestId)}
-                          helperText={touched.requestId && errors.requestId}
+                          error={(touched.requestId || submitCount > 0) && Boolean(errors.requestId)}
+                          helperText={(touched.requestId || submitCount > 0) ? errors.requestId : ''}
                         />
                       )}
                       loading={loading}
                     />
                   </FormControl>
 
-                  <FormControl fullWidth error={Boolean(touched.assignedStaff && errors.assignedStaff)}>
+                  <FormControl fullWidth error={Boolean((touched.assignedStaff || submitCount > 0) && errors.assignedStaff)}>
                     <Field
                       as={TextField}
                       name="assignedStaff"
                       label="Assigned Staff"
                       fullWidth
                       required
-                      helperText={touched.assignedStaff && errors.assignedStaff ? (errors.assignedStaff as string) : ''}
+                      helperText={(touched.assignedStaff || submitCount > 0) && errors.assignedStaff ? (errors.assignedStaff as string) : ''}
                     />
                   </FormControl>
 
-                  <FormControl fullWidth error={Boolean(touched.scheduledDate && errors.scheduledDate)}>
+                  <FormControl fullWidth error={Boolean((touched.scheduledDate || submitCount > 0) && errors.scheduledDate)}>
                     <DatePicker
                       label="Scheduled Date"
                       value={values.scheduledDate}
@@ -178,14 +178,14 @@ const WorkOrderForm: React.FC<WorkOrderFormProps> = ({
                       slotProps={{
                         textField: {
                           required: true,
-                          error: touched.scheduledDate && Boolean(errors.scheduledDate),
-                          helperText: touched.scheduledDate && errors.scheduledDate ? (errors.scheduledDate as string) : '',
+                          error: (touched.scheduledDate || submitCount > 0) && Boolean(errors.scheduledDate),
+                          helperText: (touched.scheduledDate || submitCount > 0) && errors.scheduledDate ? (errors.scheduledDate as string) : '',
                         },
                       }}
                     />
                   </FormControl>
 
-                  <FormControl fullWidth error={Boolean(touched.notes && errors.notes)}>
+                  <FormControl fullWidth error={Boolean((touched.notes || submitCount > 0) && errors.notes)}>
                     <Field
                       as={TextField}
                       name="notes"
@@ -193,15 +193,17 @@ const WorkOrderForm: React.FC<WorkOrderFormProps> = ({
                       multiline
                       rows={3}
                       fullWidth
-                      helperText={touched.notes && errors.notes ? (errors.notes as string) : ''}
+                      helperText={(touched.notes || submitCount > 0) && errors.notes ? (errors.notes as string) : ''}
                     />
                   </FormControl>
 
-                  <FormControl fullWidth error={Boolean(touched.status && errors.status)}>
-                    <InputLabel>Status</InputLabel>
+                  <FormControl fullWidth error={Boolean((touched.status || submitCount > 0) && errors.status)}>
+                    <InputLabel id="work-order-status-label">Status</InputLabel>
                     <Field
                       as={Select}
+                      id="work-order-status"
                       name="status"
+                      labelId="work-order-status-label"
                       label="Status"
                       required
                       onChange={(e: any) => setFieldValue('status', e.target.value)}
@@ -215,7 +217,7 @@ const WorkOrderForm: React.FC<WorkOrderFormProps> = ({
                         </MenuItem>
                       ))}
                     </Field>
-                    {touched.status && errors.status && (
+                    {(touched.status || submitCount > 0) && errors.status && (
                       <FormHelperText>{errors.status as string}</FormHelperText>
                     )}
                   </FormControl>

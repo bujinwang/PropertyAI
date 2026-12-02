@@ -50,6 +50,15 @@ const renderWithProviders = (component: React.ReactElement) => {
   );
 };
 
+const submitForm = () => {
+  fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+};
+
+const selectOption = (label: string | RegExp, option: string) => {
+  fireEvent.mouseDown(screen.getByLabelText(label));
+  fireEvent.click(screen.getByRole('option', { name: option }));
+};
+
 const mockTenants = [
   {
     id: 't1',
@@ -108,9 +117,10 @@ describe('PaymentForm', () => {
       expect(screen.getByText('Create New Payment Record')).toBeInTheDocument();
       expect(screen.getByLabelText('Tenant')).toBeInTheDocument();
       expect(screen.getByLabelText('Lease')).toBeInTheDocument();
-      expect(screen.getByLabelText('Amount')).toBeInTheDocument();
+      expect(screen.getByLabelText(/amount/i)).toBeInTheDocument();
       expect(screen.getByLabelText('Payment Method')).toBeInTheDocument();
-      expect(screen.getByLabelText('Payment Date')).toBeInTheDocument();
+      // Date pickers render a labelled group plus a hidden input.
+      expect(screen.getByRole('group', { name: /payment date/i })).toBeInTheDocument();
       expect(screen.getByLabelText('Status')).toBeInTheDocument();
       expect(screen.getByLabelText('Notes')).toBeInTheDocument();
     });
@@ -158,8 +168,7 @@ describe('PaymentForm', () => {
       expect(screen.getByText('Create')).toBeInTheDocument();
     });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(mockCreatePaymentRecord).not.toHaveBeenCalled();
@@ -196,14 +205,16 @@ describe('PaymentForm', () => {
     });
 
     // Fill out the form
-    const amountInput = screen.getByLabelText('Amount');
+    const amountInput = screen.getByLabelText(/amount/i);
     fireEvent.change(amountInput, { target: { value: '1500' } });
 
     const notesInput = screen.getByLabelText('Notes');
     fireEvent.change(notesInput, { target: { value: 'Test payment' } });
 
-    const submitButton = screen.getByText('Create');
-    fireEvent.click(submitButton);
+    selectOption('Tenant', 'John Doe');
+    selectOption('Lease', 'John Doe - 123 Main St, Unit 101');
+
+    submitForm();
 
     await waitFor(() => {
       expect(mockCreatePaymentRecord).toHaveBeenCalled();
@@ -252,8 +263,7 @@ describe('PaymentForm', () => {
       expect(screen.getByText('Update')).toBeInTheDocument();
     });
 
-    const submitButton = screen.getByText('Update');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(mockUpdatePaymentRecord).toHaveBeenCalledWith('p1', expect.any(Object));

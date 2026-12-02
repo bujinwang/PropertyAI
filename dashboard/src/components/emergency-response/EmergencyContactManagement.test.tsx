@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from '@mui/material/styles';
 import { createTheme } from '@mui/material/styles';
-import EmergencyContactManagement from './EmergencyContactManagement';
+import EmergencyContactManagement, { contactNavigation } from './EmergencyContactManagement';
 import { emergencyResponseService } from '../../services/emergencyResponseService';
 import { EmergencyContact } from '../../types/emergency-response';
 
@@ -11,13 +11,14 @@ import { EmergencyContact } from '../../types/emergency-response';
 jest.mock('../../services/emergencyResponseService');
 const mockEmergencyResponseService = emergencyResponseService as jest.Mocked<typeof emergencyResponseService>;
 
-// Mock window.location.href
+// `window.location` is non-configurable in jsdom v30, so the component routes its
+// tel:/sms: handoff through an injectable seam instead.
 const mockLocationHref = jest.fn();
-Object.defineProperty(window, 'location', {
-  value: {
-    href: mockLocationHref
-  },
-  writable: true
+beforeEach(() => {
+  jest.spyOn(contactNavigation, 'open').mockImplementation(uri => mockLocationHref(uri));
+});
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 // Mock window.confirm
@@ -94,7 +95,8 @@ describe('EmergencyContactManagement', () => {
     it('renders the component with title and search field', async () => {
       renderComponent();
 
-      expect(screen.getByText('Emergency Contacts')).toBeInTheDocument();
+      // Component shows a spinner until contacts resolve.
+      expect(await screen.findByText('Emergency Contacts')).toBeInTheDocument();
       expect(screen.getByPlaceholderText(/search contacts/i)).toBeInTheDocument();
       
       await waitFor(() => {
@@ -126,7 +128,8 @@ describe('EmergencyContactManagement', () => {
         expect(screen.getByText('Property Manager • Management')).toBeInTheDocument();
         expect(screen.getByText('+1-555-0101 • Alt: +1-555-0102')).toBeInTheDocument();
         expect(screen.getByText('On Call')).toBeInTheDocument();
-        expect(screen.getByText('High Priority')).toBeInTheDocument();
+        // Three fixture contacts all have priority <= 3, so the chip is not unique.
+        expect(screen.getAllByText('High Priority').length).toBeGreaterThanOrEqual(1);
       });
     });
   });

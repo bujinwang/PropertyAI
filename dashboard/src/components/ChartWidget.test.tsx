@@ -4,29 +4,44 @@ import { ThemeProvider, createTheme } from '@mui/material/styles';
 import ChartWidget from './ChartWidget';
 import { WidgetConfig, TrendData } from '../services/dashboardService';
 
-// Mock chart components
-jest.mock('./charts', () => ({
-  LineChart: ({ title, data, height, loading, ...props }: any) => (
-    <div data-testid="line-chart" data-title={title} data-loading={loading}>
-      Line Chart Mock: {data?.length || 0} items, height {height}
-    </div>
-  ),
-  BarChart: ({ title, data, height, loading, ...props }: any) => (
-    <div data-testid="bar-chart" data-title={title} data-loading={loading}>
-      Bar Chart Mock: {data?.length || 0} items, height {height}
-    </div>
-  ),
-  PieChart: ({ title, data, height, loading, ...props }: any) => (
-    <div data-testid="pie-chart" data-title={title} data-loading={loading}>
-      Pie Chart Mock: {data?.length || 0} items, height {height}
-    </div>
-  ),
-  HeatMap: ({ title, data, height, loading, ...props }: any) => (
-    <div data-testid="heat-map" data-title={title} data-loading={loading}>
-      Heat Map Mock: {data?.length || 0} items, height {height}
-    </div>
-  ),
-}));
+// Mock the canvas-based chart components. The real data adapters
+// (`trendToSeries` / `trendToBarSeries`) are kept so the widget still exercises
+// the actual trend -> series conversion instead of a hand-rolled duplicate.
+jest.mock('./charts', () => {
+  const actual = jest.requireActual('./charts');
+  return {
+    ...actual,
+    LineChart: ({ title, series, height }: any) => (
+      <div
+        data-testid="line-chart"
+        data-title={title}
+        data-series-count={series?.length ?? 0}
+        data-points={series?.[0]?.data?.length ?? 0}
+      >
+        Line Chart Mock, height {height}
+      </div>
+    ),
+    BarChart: ({ title, series, height }: any) => (
+      <div
+        data-testid="bar-chart"
+        data-title={title}
+        data-series-count={series?.length ?? 0}
+      >
+        Bar Chart Mock, height {height}
+      </div>
+    ),
+    PieChart: ({ title, data, height }: any) => (
+      <div data-testid="pie-chart" data-title={title} data-data-count={data?.length ?? 0}>
+        Pie Chart Mock, height {height}
+      </div>
+    ),
+    HeatMap: ({ title, data, height }: any) => (
+      <div data-testid="heat-map" data-title={title} data-data-count={data?.length ?? 0}>
+        Heat Map Mock, height {height}
+      </div>
+    ),
+  };
+});
 
 const theme = createTheme();
 
@@ -60,9 +75,12 @@ describe('ChartWidget', () => {
       />
     );
 
-    expect(screen.getByTestId('line-chart')).toBeInTheDocument();
-    expect(screen.getByTestId('line-chart')).toHaveAttribute('data-title', '');
-    expect(screen.getByTestId('line-chart')).toHaveAttribute('data-loading', 'false');
+    const chart = screen.getByTestId('line-chart');
+    expect(chart).toBeInTheDocument();
+    expect(chart).toHaveAttribute('data-title', '');
+    // Both trend points were adapted into a single series.
+    expect(chart).toHaveAttribute('data-series-count', '1');
+    expect(chart).toHaveAttribute('data-points', '2');
     expect(screen.getByText('Test Chart')).toBeInTheDocument();
   });
 
@@ -78,7 +96,7 @@ describe('ChartWidget', () => {
       />
     );
 
-    expect(screen.getByTestId('bar-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('bar-chart')).toHaveAttribute('data-series-count', '1');
   });
 
   test('renders pie chart when type is pie-chart', () => {
@@ -123,8 +141,9 @@ describe('ChartWidget', () => {
       />
     );
 
-    // MUI Skeleton would be rendered, but since mocked, check for loading attr
-    expect(screen.getByTestId('line-chart')).toHaveAttribute('data-loading', 'true');
+    // While loading the chart is replaced by MUI Skeletons.
+    expect(screen.queryByTestId('line-chart')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.MuiSkeleton-root').length).toBeGreaterThan(0);
   });
 
   test('shows error state', () => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -128,16 +128,15 @@ const MaintenanceRequestForm: React.FC<MaintenanceRequestFormProps> = ({
     }
   };
 
-  const initialFormValues: Values = {
+  // Memoised so Formik's `enableReinitialize` does not reset the form (and
+  // discard validation errors / user input) on every parent re-render.
+  const initialFormValues: Values = useMemo(() => ({
     tenantId: initialValues?.tenantId || '',
     unitId: initialValues?.unitId || '',
     description: initialValues?.description || '',
     priority: initialValues?.priority || 'medium',
     status: initialValues?.status || 'open',
-  };
-
-  const selectedTenant = tenants.find(t => t.id === initialFormValues.tenantId);
-  const selectedUnit = units.find(u => u.id === initialFormValues.unitId);
+  }), [initialValues]);
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -152,15 +151,15 @@ const MaintenanceRequestForm: React.FC<MaintenanceRequestFormProps> = ({
         onSubmit={handleSubmit}
         enableReinitialize
       >
-        {({ isSubmitting, errors, touched, setFieldValue, values }) => (
+        {({ isSubmitting, errors, touched, setFieldValue, values, submitCount }) => (
           <Form>
             <DialogContent>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
-                <FormControl fullWidth error={Boolean(touched.tenantId && errors.tenantId)}>
+                <FormControl fullWidth error={Boolean((touched.tenantId || submitCount > 0) && errors.tenantId)}>
                   <Autocomplete
                     options={tenants}
                     getOptionLabel={(option) => `${option.name} (${option.email})`}
-                    value={selectedTenant || null}
+                    value={tenants.find(t => t.id === values.tenantId) || null}
                     onChange={(event, newValue) => {
                       setFieldValue('tenantId', newValue?.id || '');
                     }}
@@ -169,19 +168,19 @@ const MaintenanceRequestForm: React.FC<MaintenanceRequestFormProps> = ({
                         {...params}
                         label="Tenant"
                         required
-                        error={touched.tenantId && Boolean(errors.tenantId)}
-                        helperText={touched.tenantId && errors.tenantId}
+                        error={(touched.tenantId || submitCount > 0) && Boolean(errors.tenantId)}
+                        helperText={(touched.tenantId || submitCount > 0) ? errors.tenantId : ''}
                       />
                     )}
                     loading={loading}
                   />
                 </FormControl>
 
-                <FormControl fullWidth error={Boolean(touched.unitId && errors.unitId)}>
+                <FormControl fullWidth error={Boolean((touched.unitId || submitCount > 0) && errors.unitId)}>
                   <Autocomplete
                     options={units}
                     getOptionLabel={(option) => `${option.unitNumber} - ${option.address}`}
-                    value={selectedUnit || null}
+                    value={units.find(u => u.id === values.unitId) || null}
                     onChange={(event, newValue) => {
                       setFieldValue('unitId', newValue?.id || '');
                     }}
@@ -190,15 +189,15 @@ const MaintenanceRequestForm: React.FC<MaintenanceRequestFormProps> = ({
                         {...params}
                         label="Unit"
                         required
-                        error={touched.unitId && Boolean(errors.unitId)}
-                        helperText={touched.unitId && errors.unitId}
+                        error={(touched.unitId || submitCount > 0) && Boolean(errors.unitId)}
+                        helperText={(touched.unitId || submitCount > 0) ? errors.unitId : ''}
                       />
                     )}
                     loading={loading}
                   />
                 </FormControl>
 
-                <FormControl fullWidth error={Boolean(touched.description && errors.description)}>
+                <FormControl fullWidth error={Boolean((touched.description || submitCount > 0) && errors.description)}>
                   <Field
                     as={TextField}
                     name="description"
@@ -207,16 +206,18 @@ const MaintenanceRequestForm: React.FC<MaintenanceRequestFormProps> = ({
                     rows={4}
                     fullWidth
                     required
-                    helperText={touched.description && errors.description ? (errors.description as string) : ''}
+                    helperText={(touched.description || submitCount > 0) && errors.description ? (errors.description as string) : ''}
                   />
                 </FormControl>
 
                 <Box sx={{ display: 'flex', gap: 2 }}>
-                  <FormControl fullWidth error={Boolean(touched.priority && errors.priority)}>
-                    <InputLabel>Priority</InputLabel>
+                  <FormControl fullWidth error={Boolean((touched.priority || submitCount > 0) && errors.priority)}>
+                    <InputLabel id="maintenance-priority-label">Priority</InputLabel>
                     <Field
                       as={Select}
+                      id="maintenance-priority"
                       name="priority"
+                      labelId="maintenance-priority-label"
                       label="Priority"
                       required
                       onChange={(e: any) => setFieldValue('priority', e.target.value)}
@@ -230,16 +231,18 @@ const MaintenanceRequestForm: React.FC<MaintenanceRequestFormProps> = ({
                         </MenuItem>
                       ))}
                     </Field>
-                    {touched.priority && errors.priority && (
+                    {(touched.priority || submitCount > 0) && errors.priority && (
                       <FormHelperText>{errors.priority as string}</FormHelperText>
                     )}
                   </FormControl>
 
-                  <FormControl fullWidth error={Boolean(touched.status && errors.status)}>
-                    <InputLabel>Status</InputLabel>
+                  <FormControl fullWidth error={Boolean((touched.status || submitCount > 0) && errors.status)}>
+                    <InputLabel id="maintenance-status-label">Status</InputLabel>
                     <Field
                       as={Select}
+                      id="maintenance-status"
                       name="status"
+                      labelId="maintenance-status-label"
                       label="Status"
                       required
                       onChange={(e: any) => setFieldValue('status', e.target.value)}
@@ -253,7 +256,7 @@ const MaintenanceRequestForm: React.FC<MaintenanceRequestFormProps> = ({
                         </MenuItem>
                       ))}
                     </Field>
-                    {touched.status && errors.status && (
+                    {(touched.status || submitCount > 0) && errors.status && (
                       <FormHelperText>{errors.status as string}</FormHelperText>
                     )}
                   </FormControl>

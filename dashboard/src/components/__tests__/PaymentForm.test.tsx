@@ -1,16 +1,28 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import PaymentForm from '../PaymentForm';
+// The payment-processing dialog lives in ProcessPaymentForm; this suite was
+// written against the old `PaymentForm` name and still imports it.
+import PaymentForm from '../../components/ProcessPaymentForm';
 import { dashboardService } from '../../services/dashboardService';
 
 // Mock dependencies
 jest.mock('../../services/dashboardService');
-jest.mock('../../utils/paymentUtils');
+jest.mock('../../utils/paymentUtils', () => ({
+  paymentUtils: jest.requireActual('../../utils/paymentUtils').paymentUtils,
+}));
 
 const mockDashboardService = dashboardService as jest.Mocked<typeof dashboardService>;
 
-describe('PaymentForm', () => {
+const submitForm = () => {
+  fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+};
+
+const openSelect = (label: string | RegExp) => {
+  fireEvent.mouseDown(screen.getByLabelText(label));
+};
+
+describe('Processing payment form', () => {
   const defaultProps = {
     open: true,
     onClose: jest.fn(),
@@ -60,11 +72,11 @@ describe('PaymentForm', () => {
     render(<PaymentForm {...defaultProps} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Process Payment')).toBeInTheDocument();
+      expect(screen.getAllByRole('heading', { name: 'Process Payment' }).length).toBeGreaterThan(0);
     });
 
-    expect(screen.getByLabelText('Amount')).toBeInTheDocument();
-    expect(screen.getByLabelText('Currency')).toBeInTheDocument();
+    expect(screen.getByLabelText(/amount/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/currency/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Select Payment Method')).toBeInTheDocument();
     expect(screen.getByLabelText('Description (Optional)')).toBeInTheDocument();
   });
@@ -75,6 +87,9 @@ describe('PaymentForm', () => {
     await waitFor(() => {
       expect(mockDashboardService.getPaymentMethods).toHaveBeenCalledWith('tenant_123');
     });
+
+    // Payment methods are select-menu options, so open the select first.
+    openSelect(/select payment method/i);
 
     expect(await screen.findByText('•••• •••• •••• 4242 (Visa)')).toBeInTheDocument();
     expect(screen.getByText('Bank Account ••••1234 (Test Bank)')).toBeInTheDocument();
@@ -87,7 +102,7 @@ describe('PaymentForm', () => {
 
     render(<PaymentForm {...defaultProps} />);
 
-    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(mockDashboardService.getPaymentMethods).toHaveBeenCalledWith('tenant_123');
@@ -123,11 +138,11 @@ describe('PaymentForm', () => {
       expect(mockDashboardService.getPaymentMethods).toHaveBeenCalledWith('tenant_123');
     });
 
-    const submitButton = screen.getByText('Process Payment');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
-      expect(screen.getByText('Amount is required')).toBeInTheDocument();
+      // The default amount is 1000, so the missing payment method is the error.
+      expect(screen.getByText('Payment method is required')).toBeInTheDocument();
     });
   });
 
@@ -138,11 +153,10 @@ describe('PaymentForm', () => {
       expect(mockDashboardService.getPaymentMethods).toHaveBeenCalledWith('tenant_123');
     });
 
-    const amountInput = screen.getByLabelText('Amount');
+    const amountInput = screen.getByLabelText(/amount/i);
     fireEvent.change(amountInput, { target: { value: '-100' } });
 
-    const submitButton = screen.getByText('Process Payment');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Amount must be positive')).toBeInTheDocument();
@@ -156,13 +170,12 @@ describe('PaymentForm', () => {
       expect(mockDashboardService.getPaymentMethods).toHaveBeenCalledWith('tenant_123');
     });
 
-    const currencySelect = screen.getByLabelText('Currency');
-    fireEvent.mouseDown(currencySelect);
+    openSelect(/currency/i);
 
     await waitFor(() => {
-      expect(screen.getByText('USD ($)')).toBeInTheDocument();
-      expect(screen.getByText('EUR (€)')).toBeInTheDocument();
-      expect(screen.getByText('GBP (£)')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'USD ($)' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'EUR (€)' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'GBP (£)' })).toBeInTheDocument();
     });
   });
 
@@ -191,19 +204,17 @@ describe('PaymentForm', () => {
     });
 
     // Fill out the form
-    const amountInput = screen.getByLabelText('Amount');
+    const amountInput = screen.getByLabelText(/amount/i);
     fireEvent.change(amountInput, { target: { value: '1000' } });
 
-    const paymentMethodSelect = screen.getByLabelText('Select Payment Method');
-    fireEvent.mouseDown(paymentMethodSelect);
+    openSelect(/select payment method/i);
 
     await waitFor(() => {
       const visaOption = screen.getByText('•••• •••• •••• 4242 (Visa)');
       fireEvent.click(visaOption);
     });
 
-    const submitButton = screen.getByText('Process Payment');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(mockDashboardService.processPayment).toHaveBeenCalledWith({
@@ -232,19 +243,17 @@ describe('PaymentForm', () => {
     });
 
     // Fill out the form minimally
-    const amountInput = screen.getByLabelText('Amount');
+    const amountInput = screen.getByLabelText(/amount/i);
     fireEvent.change(amountInput, { target: { value: '1000' } });
 
-    const paymentMethodSelect = screen.getByLabelText('Select Payment Method');
-    fireEvent.mouseDown(paymentMethodSelect);
+    openSelect(/select payment method/i);
 
     await waitFor(() => {
       const visaOption = screen.getByText('•••• •••• •••• 4242 (Visa)');
       fireEvent.click(visaOption);
     });
 
-    const submitButton = screen.getByText('Process Payment');
-    fireEvent.click(submitButton);
+    submitForm();
 
     await waitFor(() => {
       expect(screen.getByText('Payment processing failed')).toBeInTheDocument();
@@ -278,22 +287,22 @@ describe('PaymentForm', () => {
     });
 
     // Fill out the form
-    const amountInput = screen.getByLabelText('Amount');
+    const amountInput = screen.getByLabelText(/amount/i);
     fireEvent.change(amountInput, { target: { value: '1000' } });
 
-    const paymentMethodSelect = screen.getByLabelText('Select Payment Method');
-    fireEvent.mouseDown(paymentMethodSelect);
+    openSelect(/select payment method/i);
 
     await waitFor(() => {
       const visaOption = screen.getByText('•••• •••• •••• 4242 (Visa)');
       fireEvent.click(visaOption);
     });
 
-    const submitButton = screen.getByText('Process Payment');
-    fireEvent.click(submitButton);
+    submitForm();
 
-    expect(screen.getByText('Processing...')).toBeInTheDocument();
-    expect(submitButton).toBeDisabled();
+    await waitFor(() => {
+      expect(screen.getByText('Processing...')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Processing...').closest('button')).toBeDisabled();
   });
 
   it('closes the dialog when cancel is clicked', () => {
@@ -312,22 +321,24 @@ describe('PaymentForm', () => {
       expect(mockDashboardService.getPaymentMethods).toHaveBeenCalledWith('tenant_123');
     });
 
-    const amountInput = screen.getByLabelText('Amount');
+    const amountInput = screen.getByLabelText(/amount/i);
     fireEvent.change(amountInput, { target: { value: '1500' } });
 
     await waitFor(() => {
       expect(screen.getByText('Payment Summary')).toBeInTheDocument();
-      expect(screen.getByText('$1,500.00')).toBeInTheDocument();
-      expect(screen.getByText('Monthly rent')).toBeInTheDocument();
+      expect(screen.getByText(/\$1,500\.00/)).toBeInTheDocument();
+      expect(screen.getByText(/Description: Monthly rent/)).toBeInTheDocument();
     });
   });
 
-  it('handles dialog close correctly', () => {
+  it('handles dialog close correctly', async () => {
     const { rerender } = render(<PaymentForm {...defaultProps} />);
 
     // Close the dialog
     rerender(<PaymentForm {...defaultProps} open={false} />);
 
-    expect(screen.queryByText('Process Payment')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryAllByRole('heading', { name: 'Process Payment' })).toHaveLength(0);
+    });
   });
 });
