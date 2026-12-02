@@ -124,18 +124,16 @@ jobs:
         exit 1
 
     - name: Run database migrations
+      # The migration chain is the source of truth: the final migration,
+      # backend/prisma/migrations/20261202130000_sync_schema_with_migrations,
+      # closed a 36-table / 24-column gap between the earlier migrations and
+      # schema.prisma (`User.sessionTimeout` among them). This step therefore
+      # applies migrations only — no `db push` — so CI fails if the chain ever
+      # drifts from the schema again instead of silently reconciling it.
       run: |
         cd backend
         npx prisma generate
         npx prisma migrate deploy
-        # The migration chain is not the source of truth for this repo.
-        # `schema.prisma` declares fields and models that no migration ever
-        # creates — e.g. `User.sessionTimeout` — so a purely migrated database
-        # cannot satisfy the test suite (queries fail with
-        # "column does not exist"). `db push` reconciles the database with the
-        # schema the Prisma client is generated from. `migrate deploy` is kept
-        # above so the migration chain is still verified to apply cleanly.
-        npx prisma db push --skip-generate --accept-data-loss
 
     - name: Run backend tests
       # `timeout` turns a runner that fails to terminate into a fast, legible

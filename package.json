@@ -68,6 +68,10 @@
     "lint:propertyapp": "npm run lint --workspace=propertyapp",
     "clean": "npm run clean --workspaces",
     "install:all": "npm install",
+    "db:generate": "npm run prisma:generate --workspace=backend",
+    "db:migrate": "npm run prisma:migrate --workspace=backend",
+    "db:migrate:deploy": "npm run prisma:migrate:deploy --workspace=backend",
+    "db:seed": "npm run db:seed --workspace=backend",
     "bmad:refresh": "bmad-method install -f -i codex",
     "bmad:list": "bmad-method list:agents",
     "bmad:validate": "bmad-method validate"

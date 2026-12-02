@@ -103,31 +103,55 @@ PropertyManagementAI is a comprehensive, open-source property management platfor
    # Edit .env with your database URLs and API keys
    ```
 
-4. **Initialize databases:**
+4. **Initialize the database:**
    ```bash
-   # Generate Prisma client and run migrations
-   npm run prisma:generate
-   npm run prisma:migrate
-   
-   # Seed with sample data (optional)
-   npm run seed
+   # Generate the Prisma client, apply every migration, then seed sample data
+   npm run db:generate
+   npm run db:migrate        # prisma migrate dev (interactive, development)
+   npm run db:seed
    ```
+
+   `npm run db:migrate:deploy` is the non-interactive equivalent
+   (`prisma migrate deploy`) for CI and fresh environments. All 52 migrations
+   are required — the last one,
+   `20261202130000_sync_schema_with_migrations`, brings the migration history
+   in line with `backend/prisma/schema.prisma`; without it a freshly migrated
+   database is missing 36 tables and 24 columns and the seed fails with
+   `P2022 ... column 'sessionTimeout' does not exist`.
+
+   > **If your database was created with `prisma db push`**, it has tables but
+   > no `_prisma_migrations` history, so `migrate deploy` will fail on the
+   > existing tables. Recreate it once with `npm run db:migrate` after dropping
+   > the schema, or run
+   > `npx prisma migrate reset --force` from `backend/` (destroys data), then
+   > `npm run db:seed`.
 
 5. **Start development servers:**
    ```bash
-   # Start all services (recommended)
+   # Start backend + dashboard together
    npm run dev
    
    # Or start services individually:
    npm run dev:backend    # API server on :3001
-   npm run dev:dashboard  # Web dashboard on :3000
+   npm run dev:dashboard  # Web dashboard on :3002 (vite.config.ts)
    npm run dev:contractor # Contractor app (Expo)
+   npm run dev:propertyapp # Tenant/owner app (Expo)
    ```
 
 6. **Access the applications:**
-   - Dashboard: http://localhost:3000
+   - Dashboard: http://localhost:3002
+   - API health check: http://localhost:3001/api/health
    - API Documentation: http://localhost:3001/api-docs
    - Mobile apps: Use Expo Go app to scan QR code
+
+   The dashboard's dev server must run on port **3002**: that origin is in the
+   backend's CORS allow-list (`backend/src/app.ts`), while Vite's default 5173
+   is not, so the browser would block every API call.
+
+   Seeded logins all use the password `Password123!` — e.g.
+   `admin@propertyai.com` (ADMIN), `sarah.manager@propertyai.com`
+   (PROPERTY_MANAGER), `john.tenant@example.com` (TENANT),
+   `contractor@propertyai.com` (VENDOR).
 
 ### Docker Setup (Alternative)
 

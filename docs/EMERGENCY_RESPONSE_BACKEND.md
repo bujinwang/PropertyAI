@@ -61,10 +61,13 @@ component was rewritten. `filters.propertyId` is forwarded as `rentalId`.
 ## Migration
 
 `backend/prisma/migrations/20261202110000_add_emergency_response_persistence/`
-is intentionally idempotent: this repo's migration chain is not the schema
-source of truth (CI reconciles with `prisma db push`), so the SQL guards every
-enum/table/index/FK with existence checks. Verified by applying it twice to a
-fresh database with no errors, and by `prisma migrate deploy` on a fresh DB.
+is idempotent: its SQL guards every enum/table/index/FK with existence checks
+so it applies cleanly to a database that already has the objects. Since
+`20261202130000_sync_schema_with_migrations` the migration chain is the schema
+source of truth — CI runs `prisma migrate deploy` with no `db push` fallback —
+so the guards are now belt-and-braces rather than a necessary workaround.
+Verified by applying it twice to a fresh database with no errors, and by
+`prisma migrate deploy` on a fresh DB.
 
 ## Verification evidence
 
