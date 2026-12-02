@@ -174,10 +174,13 @@ jobs:
         # audit (CI run 44826139363).
         # Ratcheted 102 -> 25 in run 46805897805, which is the first run where
         # the Flask ML API actually starts (see the "Start Flask ML API" step):
-        # its 31 integration tests stopped failing on ECONNREFUSED. The
-        # remaining 25 are real local-green/CI-red environment differences.
-        # Never raise this to make CI pass.
-        BASELINE=25
+        # its 31 integration tests stopped failing on ECONNREFUSED.
+        # Ratcheted 25 -> 0 in run 46806963196. The last 25 were all
+        # `MongoServerError: Authentication failed` in ai-content-authz.test.ts,
+        # caused by MONGODB_URI having no `authSource=admin` (see the env setup
+        # step). With that fixed the suite is fully green, so this is now a hard
+        # gate. Never raise it to make CI pass.
+        BASELINE=0
         echo "backend: $failed failing tests (baseline $BASELINE)"
         if [ "$failed" -gt "$BASELINE" ]; then
           echo "::error::Failing tests increased from $BASELINE to $failed. Fix the new failures."
