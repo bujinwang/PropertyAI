@@ -325,6 +325,20 @@ describe('Emergency response persistence and tenancy', () => {
     await request(server).get('/api/emergency-response/alerts').set(auth(admin.token)).expect(200);
   });
 
+  it('does not leak other landlords alerts in an unfiltered list', async () => {
+    const other = await request(server)
+      .post('/api/emergency-response/alerts')
+      .set(auth(landlordB.token))
+      .send({ rentalId: rentalBId, title: 'Bravo alarm', description: 'Other property' })
+      .expect(201);
+
+    const a = await request(server).get('/api/emergency-response/alerts').set(auth(landlordA.token)).expect(200);
+    expect(a.body.every((x: any) => x.rentalId === rentalAId)).toBe(true);
+    const b = await request(server).get('/api/emergency-response/alerts').set(auth(landlordB.token)).expect(200);
+    expect(b.body.every((x: any) => x.rentalId === rentalBId)).toBe(true);
+    expect(b.body.some((x: any) => x.id === other.body.id)).toBe(true);
+  });
+
   it('returns no alerts to an outsider tenant', async () => {
     await request(server)
       .get('/api/emergency-response/alerts')

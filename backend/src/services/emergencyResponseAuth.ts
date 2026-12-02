@@ -37,6 +37,8 @@ export async function canAccessRental(user: Caller | undefined, rentalId: string
     return !!(await prisma.rental.findUnique({ where: { id: rentalId }, select: { id: true } }));
   }
   if (isOperator(user)) {
+    // A manager/owner who is not linked to this rental falls through to the
+    // lease check below: they may still read a rental they personally lease.
     const owned = await prisma.rental.findFirst({
       where: {
         id: rentalId,
@@ -44,7 +46,7 @@ export async function canAccessRental(user: Caller | undefined, rentalId: string
       },
       select: { id: true },
     });
-    return !!owned;
+    if (owned) return true;
   }
   const lease = await prisma.lease.findFirst({
     where: { rentalId, tenantId: user.id },

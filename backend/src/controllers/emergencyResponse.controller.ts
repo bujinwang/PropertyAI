@@ -112,11 +112,22 @@ export const getAlerts = async (req: Request, res: Response) => {
     if (rentalId) {
       if (!(await requireRentalRead(req, res, rentalId))) return;
       where.rentalId = rentalId;
-    } else if (!isOperator(user)) {
-      where.rentalId = { in: (await prisma.lease.findMany({
-        where: { tenantId: user.id },
-        select: { rentalId: true },
-      })).map((l) => l.rentalId) };
+    } else if (user.role !== UserRole.ADMIN) {
+      // Only platform admins may list across all rentals. Managers/owners see
+      // only rentals they manage/own/create; tenants see only leased rentals.
+      if (isOperator(user)) {
+        const rentals = await prisma.rental.findMany({
+          where: { OR: [{ managerId: user.id }, { ownerId: user.id }, { createdById: user.id }] },
+          select: { id: true },
+        });
+        where.rentalId = { in: rentals.map((r) => r.id) };
+      } else {
+        const leases = await prisma.lease.findMany({
+          where: { tenantId: user.id },
+          select: { rentalId: true },
+        });
+        where.rentalId = { in: leases.map((l) => l.rentalId) };
+      }
     }
 
     const statuses = enumList(req.query.status, [
