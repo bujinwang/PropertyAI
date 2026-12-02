@@ -7,6 +7,7 @@ import type { RootStackParamList } from '../navigation/types';
 // `@typescript-eslint/no-namespace` in declaration files.
 declare global {
   namespace ReactNavigation {
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- module augmentation must declare an interface
     interface RootParamList extends RootStackParamList {}
   }
 }

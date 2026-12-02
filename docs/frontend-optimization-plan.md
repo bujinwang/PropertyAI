@@ -9,8 +9,8 @@ This document outlines the strategy for optimizing the frontend asset delivery t
 **Methodology:**
 
 1.  **Verify Existing Compression:**
-    *   The `dashboard/config-overrides.js` file already includes `compression-webpack-plugin` for Gzip and `brotli-webpack-plugin` for Brotli compression.
-    *   Run a production build (`npm run build` in the `dashboard` directory) and verify that `.gz` and `.br` files are generated for the main asset bundles.
+    *   The dashboard is built with Vite (`dashboard/vite.config.ts`); there is no `config-overrides.js` and no webpack in the toolchain. Precompressed `.gz`/`.br` artifacts are therefore **not** currently produced — serving them requires either a Vite compression plugin or precompression at the CDN/host layer.
+    *   Run a production build (`npm run build` in the `dashboard` directory) and check whether `.gz` and `.br` files are generated for the main asset bundles; today they are not, so compression is delegated to the host (see Phase 2).
 
 2.  **Image Optimization:**
     *   Integrate an image optimization pipeline into the build process.

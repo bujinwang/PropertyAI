@@ -13,7 +13,7 @@
  */
 
 // Node's WebCrypto — jsdom's `crypto` has `getRandomValues` but no `subtle`.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { webcrypto } = require('crypto') as { webcrypto: Crypto };
 
 type RequestHandler = (event: { target: any }) => void;
@@ -197,7 +197,7 @@ beforeAll(() => {
   // IndexedDB before it is required. A static import would hoist above this
   // setup and hit the real (absent) IndexedDB, so the require must stay here.
   installFakeIndexedDB(createFakeIndexedDB());
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   secureCredentials = require('../secureCredentials').secureCredentials;
 });
 

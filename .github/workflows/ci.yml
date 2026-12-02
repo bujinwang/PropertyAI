@@ -435,8 +435,12 @@ jobs:
       # This step used to be `continue-on-error: true`, which made it a dead
       # gate: it printed findings that could never fail the build. It now fails
       # when the CRITICAL count grows above a pinned baseline, which is what
-      # actually indicates a regression, while tolerating the two known
-      # unfixable ones.
+      # actually indicates a regression.
+      #
+      # Highs are NOT gated. Round 4 of the dependency pass took them 45 -> 3
+      # without gating them, and pinning a high baseline would only invite
+      # raising it later; the 3 that remain are documented accepted risks in
+      # docs/KNOWN_LIMITATIONS.md §4.
       #
       # Hard zero: no critical advisories are tolerated (see
       # docs/KNOWN_LIMITATIONS.md §4). The last two were closed on 2026-12-02:

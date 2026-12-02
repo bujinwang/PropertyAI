@@ -17,7 +17,7 @@ import { RentalType } from '@/types/rental';
 import { RootStackParamList } from '@/navigation/types';
 import { Rental } from '@/types/rental';
 
-interface UnitListScreenRouteProp extends RouteProp<RootStackParamList, 'UnitList'> {}
+type UnitListScreenRouteProp = RouteProp<RootStackParamList, 'UnitList'>;
 
 const UnitListScreen = () => {
   const navigation = useNavigation();

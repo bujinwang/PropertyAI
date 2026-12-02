@@ -12,14 +12,14 @@ import { Rental } from './rental';
 
 console.error('Property types have been removed. Please use Rental interface instead.');
 
-export interface Property extends Rental {
-  /** @deprecated Use Rental interface directly */
-}
+export type Property = Rental;
 
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- deprecated shim kept for downstream compatibility
 export interface CreatePropertyRequest {
   /** @deprecated Use CreateRentalDto instead */
 }
 
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- deprecated shim kept for downstream compatibility
 export interface UpdatePropertyRequest {
   /** @deprecated Use UpdateRentalDto instead */
 }

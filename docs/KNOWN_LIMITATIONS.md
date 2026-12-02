@@ -142,8 +142,9 @@ advisory** — the same ratchet pattern the test and type gates use. The last tw
 criticals were closed on 2026-12-02 (see "Criticals went 2 → 0" below), so every
 critical found from here on is a regression that fails CI.
 
-**What was fixed (2026-12-02):** two rounds of *targeted*, in-range upgrades —
-no semver-major bumps, no blanket `npm audit fix`.
+**What was fixed (2026-12-02):** several rounds of *targeted* upgrades — mostly
+in-range, with the semver-majors confined to packages whose call sites were
+re-verified — and never a blanket `npm audit fix`.
 
 Round 1 — `mongoose` 8.18.0 → 8.24.12, patching the `__proto__`-prefixed
 dotted-path prototype-pollution advisory and the `Schema.prototype.virtual()`
@@ -192,18 +193,76 @@ reduced criticals 8 → 1 and highs 91 → 27, but it rewrote 13k lockfile lines
 package-lock.json` + reinstall); the targeted mongoose patch was kept. Do not
 re-run a blanket `npm audit fix` without re-verifying all four workspaces.
 
-**What remains.** Measured against `registry.npmjs.org` after both Expo 58
-upgrades and the follow-up patches below (the default mirror
-`registry.npmmirror.com` does not implement the audit endpoint, so `npm audit`
-cannot run locally without `--registry`):
+**Round 4 (2026-12-02) — the high-severity pass.** The remaining 45 highs were
+remediated with targeted, per-package upgrades rather than a blanket
+`npm audit fix`:
+
+| Area | Change |
+|---|---|
+| OpenTelemetry (backend) | `@opentelemetry/sdk-node` + `exporter-trace-otlp-http` 0.202 → **0.221.0**, `auto-instrumentations-node` 0.60 → **0.79.0** (clears exporter-prometheus and propagator-jaeger transitively; `@opentelemetry/api` stays 1.9) |
+| Runtime deps (backend) | `nodemailer` 7 → **10.6.3** (single 3-line `createTransport`/`sendMail` call site), `sharp` 0.34 → **0.35.6**, `ws` → **8.23.1**, `socket.io` → **4.8.4**, `express-rate-limit` → **8.5.1**, `sequelize` → **6.37.8** (migration script only) |
+| Dashboard | `react-router-dom` → **7.18.5**, `vite` → **7.3.7**, `jest` 30.0 → **30.5.2**, removed the unused `compression-webpack-plugin` / `customize-cra` / `brotli-webpack-plugin` (the dashboard builds with Vite) |
+| Tooling | `@typescript-eslint` 6/7 → **8.74.0** in backend and propertyapp |
+| Removed | root `codex` (dead; `marked 0.2.10` went with it), backend `node-apn` (imported nowhere) |
+| Overrides | `node-forge` ^1.3.1 → **^1.4.4**, `brace-expansion` ^2.0.1 → **^2.1.8**, added `minimatch@^3.1.2` → **^3.1.5** |
+| Engines | root `engines.node` **>=20.9.0** (sharp 0.35's floor) |
+
+Result: **high 45 → 3, total 126 → 54, critical 0** (moderate 76 → 48, low 5 → 3).
+All four workspaces re-verified afterwards: backend `tsc` 0 errors and 62 suites /
+620 passed / 3 skipped, dashboard 91 suites / 1064 passed, propertyapp 3 suites /
+20 passed, ContractorApp 3 suites / 10 passed, all lints 0 errors, dashboard
+production build green, plain `npm ci` green (the CI path), and runtime smoke tests
+for nodemailer 10, sharp 0.35 and `NodeSDK` 0.221.
+
+**Why the lockfile was updated in place, not regenerated.** Deleting
+`package-lock.json` and re-resolving everything scored better on audit (41 total /
+2 high) but dragged in unrelated transitive upgrades: `@types/express`
+5.0.3 → 5.0.6 pulled `@types/express-serve-static-core` 5.1.3, whose
+`req.query` typing change produced **229 new `tsc` errors**, and a second
+`google-auth-library` copy (10.5.0 vs 10.9.1) broke `googleCalendar.service.ts`
+type identity. Instead the lockfile was rebuilt from the last green lock with
+`npm install --package-lock-only` plus targeted `npm update` calls, so untouched
+packages keep the versions CI already verified. The `invalid` marker set is a
+strict subset of the pre-change baseline (`semver@7.7.2` is gone; nothing new).
+
+**Two deliberate pins, both load-bearing:**
+
+- `natural` is pinned to **8.1.0** (not `^8.1.0`). natural 8.1.1+ depends on
+  `afinn-165@2`, which is ESM-only; Jest 29 cannot parse
+  `export const afinn165 = {` inside `node_modules`, and 25 backend suites failed
+  with `SyntaxError: Unexpected token 'export'`. Node 22's `require(esm)` hides
+  this at runtime, so only the tests catch it.
+- The runtime bug this pass exposed: `backend/src/services/photoAnalysis.service.ts`
+  read `stats.channels[0].standardDeviation`, but sharp's `ChannelStats` field is
+  `stdev` — the value was always `undefined`, so `sharpness` was `NaN` and the
+  quality score silently degraded. Fixed to `stats.channels[0].stdev` with
+  regression tests (a mocked fallback path and a real-sharp contract test).
+
+**Accepted risk instead of forcing a fix (3 highs, all documented):**
+
+- `query-string` / `decode-uri-component` — reached only through
+  `@googlemaps/google-maps-services-js`, which pins `query-string <8`. Every
+  patched `query-string` is ESM-only and would throw `ERR_REQUIRE_ESM` against
+  that CJS client. The only consumer,
+  `backend/src/services/geocodingService.ts`, builds URLs from configuration, not
+  from user input, so the affected parser path is not attacker-reachable.
+- `minimatch` — the vulnerable copies (8.x/9.x/10.2.6) are dev-tooling
+  dependencies of Jest 30's `glob` and `@expo/fingerprint`. Forcing
+  `minimatch@^9.0.4` to 11 left `invalid` markers inside
+  `babel-jest/node_modules/glob`, so the override was withdrawn; glob patterns in
+  tests come from source, never from user input.
+
+**What remains.** Measured against `registry.npmjs.org` after Round 4 (the default
+mirror `registry.npmmirror.com` does not implement the audit endpoint, so
+`npm audit` cannot run locally without `--registry`):
 
 | Severity | Count |
 |---|---|
 | critical | **0** |
-| high | 45 |
-| moderate | 76 |
-| low | 5 |
-| **total** | **126** |
+| high | 3 |
+| moderate | 48 |
+| low | 3 |
+| **total** | **54** |
 
 **Criticals went 2 → 0 on 2026-12-02**, all three cleared by in-range changes
 rather than by accepting the risk:
@@ -234,10 +293,11 @@ rather than by accepting the risk:
 
 **The audit gate is now a hard zero.** `BASELINE_CRITICAL` in
 `.github/workflows/ci.yml` is `0`, and the step fails the build on any critical.
-Highs remain at 45 and are **not** gated — the honest next step there is a
-dedicated major-version pass (OpenTelemetry, aws-sdk, remaining Expo
-transitives) with all four workspaces re-verified after each bump, not a
-blanket `npm audit fix` (see the warning above).
+Highs are **not** gated, but Round 4 took them 45 → 3; the remainder is the
+accepted-risk set listed above. The next step, if anyone wants the last three
+gone, is the same discipline as Round 4: one chain at a time, all four
+workspaces re-verified after each bump, never a blanket `npm audit fix` (see the
+warning above).
 
 **Update (2026-12-02, Expo SDK 58 upgrades):** propertyapp moved from Expo
 53 / RN 0.74 to Expo 58 / RN 0.88 / React 19, and ContractorApp moved from
@@ -256,11 +316,9 @@ app does not accept at runtime).
 
 **Gate status.** The step is no longer `continue-on-error`; it is a blocking
 ratchet that fails the build on any critical (`BASELINE_CRITICAL=0`). Highs are
-deliberately not gated yet — the tree needs a dedicated dependency-upgrade pass
-(major bumps across OpenTelemetry, aws-sdk and the remaining Expo transitives)
-with the four workspaces re-verified after each step. Doing that honestly is the
-only way to lower the high count without repeating the blanket
-`npm audit fix` breakage described above.
+deliberately not gated — Round 4 lowered them 45 → 3 without gating, and pinning
+a high baseline would only encourage raising it later. Any new critical still
+fails CI, which is the regression that matters.
 
 ---
 

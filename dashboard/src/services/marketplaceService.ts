@@ -15,7 +15,7 @@ interface MarketplaceMatchRecord {
 
 // `tenantService` is still a CommonJS module (`module.exports = ...`), so it is
 // pulled in with `require` to get the export shape TypeScript cannot infer.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const tenantService = require('./tenantService') as {
   getTenant(tenantId: string): Promise<any>;
   updateTenant(tenantId: string, updates: Record<string, unknown>): Promise<any>;

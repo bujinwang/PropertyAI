@@ -47,11 +47,9 @@ interface SetupWizardState {
   privacyRecommendations: AIRecommendation[];
 }
 
-// Define the user settings interface to match what updateUserSettings expects
-interface UserSettings extends UserSettingsType {
-  // Add any additional properties specific to this screen's usage if needed,
-  // but ensure they don't conflict with the canonical UserSettingsType
-}
+// The screen uses the canonical settings shape as-is; keep a local alias so
+// call sites read naturally.
+type UserSettings = UserSettingsType;
 
 const AIGuidedSetupWizardScreen: React.FC<NavigationProps<'AIGuidedSetupWizard'>> = ({ route }) => {
   const { isFirstLogin, role: routeRole, portfolioSize: routePortfolioSize } = route.params || {};

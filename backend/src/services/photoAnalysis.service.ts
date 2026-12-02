@@ -308,7 +308,9 @@ class PhotoAnalysisService {
 
       // Calculate brightness from histogram
       const brightness = stats.channels[0].mean / 255;
-      const sharpness = (stats.channels[0] as any).standardDeviation / 128;
+      // sharp exposes a channel's standard deviation as `stdev`; the previous
+      // `standardDeviation` lookup was always undefined, which made this NaN.
+      const sharpness = stats.channels[0].stdev / 128;
 
       return {
         brightness: Math.min(1, Math.max(0, brightness)),

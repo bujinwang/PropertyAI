@@ -39,7 +39,8 @@ jest.mock('sharp', () => {
     jpeg: jest.fn().mockReturnThis(),
     toBuffer: jest.fn().mockResolvedValue(Buffer.from('optimized')),
     stats: jest.fn().mockResolvedValue({
-      channels: [{ mean: 128, standardDeviation: 32 }],
+      // sharp's ChannelStats field is `stdev` (not `standardDeviation`).
+      channels: [{ mean: 128, stdev: 32 }],
     }),
   };
   return {
@@ -114,6 +115,50 @@ describe('Photo Analysis Service', () => {
     expect(result.rentalId).toBe('rental-1');
     expect(result.imageUrl).toContain('rental-1');
     expect(prismaMock.__create).toHaveBeenCalledTimes(1);
+  });
+
+  it('computes a finite sharpness when Rekognition returns no faces', async () => {
+    const request = {
+      rentalId: 'rental-2',
+      file: {
+        originalname: 'blurry.jpg',
+        buffer: Buffer.from('raw-image'),
+      } as unknown as Express.Multer.File,
+    };
+
+    s3Mock.__send
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        Body: Readable.from([Buffer.from('image-bytes')]),
+      });
+
+    // The final quality pass returns no faces, so the sharp fallback runs.
+    rekognitionMock.__send
+      .mockResolvedValueOnce({ Labels: [] })
+      .mockResolvedValueOnce({ TextDetections: [] })
+      .mockResolvedValueOnce({ FaceDetails: [] })
+      .mockResolvedValueOnce({ ModerationLabels: [] })
+      .mockResolvedValueOnce({ FaceDetails: [] });
+
+    const result = await analyzeImage(request);
+
+    expect(Number.isFinite(result.analysis.quality.sharpness)).toBe(true);
+    // 32 / 128, clamped to the 0..1 range.
+    expect(result.analysis.quality.sharpness).toBeCloseTo(0.25, 5);
+  });
+
+  it('reads the sharp ChannelStats contract (stdev) from the real module', async () => {
+    const realSharp = jest.requireActual('sharp');
+    const buffer = await realSharp({
+      create: { width: 4, height: 4, channels: 3, background: { r: 0, g: 0, b: 0 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const stats = await realSharp(buffer).stats();
+
+    expect(stats.channels[0]).toHaveProperty('stdev');
+    expect(typeof stats.channels[0].stdev).toBe('number');
+    expect(Number.isFinite(stats.channels[0].stdev)).toBe(true);
   });
 
   it('should store an analysis result', async () => {
