@@ -386,18 +386,22 @@ export class ComplianceService {
   }
 
   private async getDataSubjectRights(timeRange: { start: Date; end: Date }): Promise<any> {
+    // These are TOTALS reported in a GDPR report, so they must use `countEvents`,
+    // not `queryEvents(...).length`: `queryEvents` caps at `take: limit || 100`,
+    // which would silently understate the figure once a landlord has more than
+    // 100 of any request type in the reporting window.
     const [accessRequests, erasureRequests, rectificationRequests] = await Promise.all([
-      enhancedAuditService.queryEvents({
+      enhancedAuditService.countEvents({
         startDate: timeRange.start,
         endDate: timeRange.end,
         action: 'DATA_ACCESS_REQUEST',
       }),
-      enhancedAuditService.queryEvents({
+      enhancedAuditService.countEvents({
         startDate: timeRange.start,
         endDate: timeRange.end,
         action: 'DATA_ERASURE_REQUEST',
       }),
-      enhancedAuditService.queryEvents({
+      enhancedAuditService.countEvents({
         startDate: timeRange.start,
         endDate: timeRange.end,
         action: 'DATA_RECTIFICATION_REQUEST',
@@ -405,10 +409,10 @@ export class ComplianceService {
     ]);
 
     return {
-      accessRequests: accessRequests.length,
-      erasureRequests: erasureRequests.length,
-      rectificationRequests: rectificationRequests.length,
-      totalRequests: accessRequests.length + erasureRequests.length + rectificationRequests.length,
+      accessRequests,
+      erasureRequests,
+      rectificationRequests,
+      totalRequests: accessRequests + erasureRequests + rectificationRequests,
     };
   }
 

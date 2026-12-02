@@ -199,4 +199,49 @@ describe('ComplianceService', () => {
       expect(result.deletedCount).toBe(0);
     });
   });
+
+  describe('data subject rights counts are not silently capped', () => {
+    /**
+     * The regression this pins: `getDataSubjectRights` used to compute
+     * `(await enhancedAuditService.queryEvents(...)).length`. `queryEvents`
+     * applies `take: query.limit || 100`, so once a landlord had more than 100
+     * of a given request type in the reporting window, the GDPR report
+     * understated it — silently, and in a regulatory document. It now uses
+     * `countEvents`, which has no paging cap.
+     *
+     * 150 rows makes the difference unambiguous: the old code would report 100.
+     */
+    it('reports more than 100 erasure requests rather than capping at 100', async () => {
+      const user = await prisma.user.create({
+        data: {
+          email: 'count-cap@example.com',
+          password: 'hashed',
+          firstName: 'Count',
+          lastName: 'Cap',
+        },
+        select: { id: true },
+      });
+
+      const now = Date.now();
+      const timestamp = new Date(now - 60 * 60 * 1000);
+
+      await prisma.auditEntry.createMany({
+        data: Array.from({ length: 150 }, (_, i) => ({
+          userId: user.id,
+          action: 'DATA_ERASURE_REQUEST',
+          details: { reason: `erasure ${i}` },
+          entityType: 'USER',
+          entityId: 'cap-user',
+          timestamp,
+        })),
+      });
+
+      const report = await complianceService.generateGDPRComplianceReport({
+        start: new Date(now - 7 * 24 * 60 * 60 * 1000),
+        end: new Date(now + 1000),
+      });
+
+      expect(report.data.dataSubjectRights.erasureRequests).toBe(150);
+    });
+  });
 });

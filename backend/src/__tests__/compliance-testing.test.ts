@@ -110,7 +110,17 @@ describe('Compliance Testing Suite', () => {
     });
 
     it('should track data subject rights exercises', async () => {
-      // Create audit entries for data subject rights
+      // `AuditEntry.timestamp` defaults to the DATABASE clock (`now()`), while
+      // the reporting window below is built from the APPLICATION clock. Writing
+      // the fixtures with no explicit timestamp and then using `new Date()` as
+      // the window's upper bound races those two clocks: whenever the insert
+      // lands a few microseconds after the captured `end`, the row falls
+      // outside the range and the count comes back 0. That made this test fail
+      // roughly one run in three. Pin the timestamps so the fixtures are
+      // deterministically inside the window.
+      const now = Date.now();
+      const fixtureTimestamp = new Date(now - 60 * 60 * 1000); // 1 hour ago
+
       await prisma.auditEntry.create({
         data: {
           userId: fixtureUserId,
@@ -118,6 +128,7 @@ describe('Compliance Testing Suite', () => {
           details: { reason: 'User requested access to their data' },
           entityType: 'USER',
           entityId: 'test-user',
+          timestamp: fixtureTimestamp,
         }
       });
 
@@ -128,12 +139,15 @@ describe('Compliance Testing Suite', () => {
           details: { reason: 'User requested data deletion' },
           entityType: 'USER',
           entityId: 'test-user',
+          timestamp: fixtureTimestamp,
         }
       });
 
       const timeRange = {
-        start: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-        end: new Date(),
+        start: new Date(now - 7 * 24 * 60 * 60 * 1000),
+        // A second of headroom removes any remaining clock skew between the
+        // application and the database.
+        end: new Date(now + 1000),
       };
 
       const report = await complianceService.generateGDPRComplianceReport(timeRange);

@@ -87,6 +87,37 @@ export class EnhancedAuditService {
     });
   }
 
+  /**
+   * Count matching audit events WITHOUT the paging cap.
+   *
+   * `queryEvents` applies `take: query.limit || 100`, which is correct for a
+   * paged list but silently wrong for anything that reports a *total*: a caller
+   * that does `(await queryEvents(...)).length` gets `min(actual, 100)`.
+   *
+   * That mattered for compliance reporting — `complianceService` reports
+   * `dataSubjectRights.accessRequests` / `erasureRequests` in a GDPR report,
+   * where an understated count is a regulatory problem, not a cosmetic one.
+   */
+  async countEvents(query: AuditQuery): Promise<number> {
+    const where: any = {};
+
+    if (query.userId) where.userId = query.userId;
+    if (query.action) where.action = query.action;
+    if (query.entityType) where.entityType = query.entityType;
+    if (query.entityId) where.entityId = query.entityId;
+    if (query.complianceType) where.complianceType = query.complianceType;
+    if (query.severity) where.severity = query.severity;
+    if (query.ipAddress) where.ipAddress = query.ipAddress;
+
+    if (query.startDate || query.endDate) {
+      where.timestamp = {};
+      if (query.startDate) where.timestamp.gte = query.startDate;
+      if (query.endDate) where.timestamp.lte = query.endDate;
+    }
+
+    return prisma.auditEntry.count({ where });
+  }
+
   async getAuditStats(timeRange?: { start: Date; end: Date }): Promise<AuditStats> {
     const where: any = {};
     if (timeRange) {
