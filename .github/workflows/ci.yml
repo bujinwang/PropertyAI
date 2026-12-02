@@ -288,6 +288,36 @@ jobs:
         cd ContractorApp
         timeout --kill-after=30s 600 npm test -- --coverage --watchAll=false
 
+  test-property-app:
+    name: PropertyApp Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+        cache: 'npm'
+
+    - name: Install dependencies
+      # Root `npm ci` installs every workspace; do NOT add a second
+      # `cd propertyapp && npm ci` (see the ContractorApp job for why a partial
+      # tree is dangerous here).
+      run: npm ci
+
+    - name: Run property app tests
+      # This job did not exist before 2026-12-02: propertyapp's Jest suite was
+      # never executed by CI, so its 3 failing tests (a hoisted react-native
+      # version conflict) went unnoticed indefinitely. The suite is green now,
+      # so this is a hard gate with no baseline.
+      run: |
+        cd propertyapp
+        timeout --kill-after=30s 600 npm test -- --watchAll=false
+
   lint-and-format:
     name: Code Quality
     runs-on: ubuntu-24.04
