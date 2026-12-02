@@ -5,6 +5,10 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  # Allows manually starting CI when webhook-delivered events are delayed
+  # (e.g. during a GitHub Actions/Webhooks incident). Does not replace the
+  # push/PR triggers above.
+  workflow_dispatch:
 
 env:
   # Pin to an active LTS. Node 20.x is deprecated on GitHub-hosted runners and
