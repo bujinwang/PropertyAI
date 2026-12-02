@@ -265,14 +265,17 @@ jobs:
 
     - name: Check TypeScript compilation
       # The repo carries a large amount of pre-existing type debt, so a plain
-      # `tsc --noEmit` is permanently red and therefore carries no signal:
-      #   backend 18, dashboard 719, ContractorApp 3  =>  740 total
-      # (measured 2026-09-17, with the Prisma Client generated). This ratchets
-      # instead — it fails when the count GROWS, which is the thing that
-      # actually indicates a regression, while tolerating the known baseline.
-      # Lower the number as debt is paid down.
+      # `tsc --noEmit` is permanently red and therefore carries no signal.
+      # This ratchets instead — it fails when the count GROWS, which is the
+      # thing that actually indicates a regression, while tolerating the known
+      # baseline. Lower the number as debt is paid down.
+      #   Ratcheted 740 -> 11 on 2026-12-01 after the backend P0 sweep
+      #   (18 -> 0) and the dashboard type sweep (719 -> 8). The remaining 8
+      #   are all in dashboard/components/emergency-response, whose backend
+      #   endpoints are 501 stubs and whose two client models disagree; the
+      #   rest is ContractorApp (3). Never raise this number.
       run: |
-        BASELINE=740
+        BASELINE=11
         total=0
         for w in backend dashboard ContractorApp; do
           out=$( (cd "$w" && npx tsc --noEmit) 2>&1 || true )
