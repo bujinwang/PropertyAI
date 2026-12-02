@@ -173,3 +173,46 @@ Reachability of the two that would otherwise look alarming:
 (major bumps across Expo, OpenTelemetry, react-navigation, aws-sdk) with the four
 workspaces re-verified after each step. That is the only way to flip
 `continue-on-error` to `false` honestly.
+
+---
+
+## 5. A rare, unreproduced test flake in `validateRequest.live-routes.test.ts`
+
+**Observed once**, during a full backend run on 2026-12-02:
+
+```
+● /api/ai — validator chains are enforced, not decoration
+  › POST /api/ai/generate rejects a missing `text` with 400, not 500
+    socket hang up
+```
+
+**Reproduction attempts that did NOT reproduce it** (all green):
+- 12 consecutive isolated runs of the suite — 12/12 pass, 8/8 tests.
+- 7 consecutive full-suite runs (`jest --runInBand`) — 7/7 pass,
+  597 passed / 3 skipped.
+- The suite paired with `ai-content-authz.test.ts` (the neighbouring
+  DB-heavy suite) 3× — 3/3 pass.
+
+**What it is not.** Postgres allows 100 connections and only 2 were in use at
+measurement time, so this is not pool exhaustion. The route is not behind
+`billedEndpointLimiter` (that applies only to `/sentiment/analyze` and
+`/translate`), so it is not rate limiting. No request timeout is configured in
+`app.ts`.
+
+**Leading hypothesis.** The single occurrence happened while several other heavy
+commands (full dashboard suite, Vite build, `tsc` across four workspaces) were
+running concurrently in the same session. `socket hang up` means the connection
+closed before a response was written — consistent with resource contention on
+the test host rather than a defect in the code path. The assertion itself is
+sound: `validateRequest` runs before the handler, so a missing `text` cannot
+reach the billed vendor.
+
+**Why it is recorded rather than "fixed".** Nothing here is a known defect, and
+inventing a retry would mask a real failure if this ever becomes deterministic.
+Because the backend baseline is now a hard `0`, a recurrence will fail CI
+loudly with the exact test named — which is the correct outcome. If it recurs,
+the next step is to capture `pg_stat_activity` at failure time and check whether
+the `afterAll` `prisma.$disconnect()` in a *preceding* suite (there are 11
+suites that call it on the shared singleton) is tearing down a connection pool
+another suite is still using. That cross-suite teardown is a known landmine
+already documented in `oauth-verify.test.ts`.
