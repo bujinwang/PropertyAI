@@ -39,15 +39,25 @@ claim a write that never happened.
 | alert location | nested `location.address`, `propertyId` | `location.building`/`floor`/`room` |
 | alert timeline | `updates[]` | `timeline[]`, `responseTeam[]`, `resources[]` |
 
-Neither matches the backend's actual `MaintenanceRequest` row. This accounts for
-**the last 8 TypeScript errors in the monorepo** (`dashboard tsc` = 8), pinned in
-CI at `BASELINE=8` in `.github/workflows/ci.yml`. They were deliberately left
-visible rather than hidden behind `as any`.
+Neither matches the backend's actual `MaintenanceRequest` row.
 
-**Decision needed:** build the real persistence layer (`EmergencyAlert`,
-`EmergencyContact`, `IncidentReport`, `ResponseProtocol` Prisma models), then
-delete one of the two client models and type the UI against it. Until then the
-8 type errors are the accurate measure of the gap.
+**The duplicate-model half of this is now resolved (2026-12-02).** The two
+client models were collapsed into one: `emergencyResponseService.ts` now
+re-exports `EmergencyAlert` / `EmergencyContact` from
+`types/emergency-response.ts` instead of declaring its own. This was safe
+because nothing imported the service's duplicate types and no component read any
+of their service-only fields (`primaryPhone`, `specializations`,
+`availability.schedule`, `affectedAreas`, `responseTeam`, `communicationLog`,
+`isActive`, …) — they were speculative scaffolding. The change removed the last
+**8 TypeScript errors in the monorepo**; `tsc` is now **0 across all four
+workspaces** and the CI baseline is `BASELINE=0`.
+
+**What still needs a decision:** the backend persistence layer
+(`EmergencyAlert`, `EmergencyContact`, `IncidentReport`, `ResponseProtocol`
+Prisma models) and the 16 `501` handlers. Unifying the client types does not make
+those endpoints work — it only means the client no longer contradicts itself.
+The unified client model is also *not* yet validated against a real server
+response, because no server response exists to validate against.
 
 ---
 
