@@ -8,7 +8,16 @@ they are not mistaken for finished work.
 
 ---
 
-## 1. Emergency Response module: two client models, no backend persistence
+## 1. Emergency Response module — RESOLVED 2026-12-02 (backend persistence + tenancy)
+
+> **Status: implemented.** All 21 handlers now read/write real Prisma rows,
+> scoped to the Rental tenancy boundary; the two 501-producing read paths are
+> gone and the previously stubbed 16 handlers are live. See
+> `docs/EMERGENCY_RESPONSE_BACKEND.md` for the schema, authorization rules,
+> wire adapter, and verification evidence. The historical duplicate-model
+> analysis below is retained for context; the backend no longer returns 501s.
+
+### Historical: two client models, no backend persistence
 
 **What the UI claims vs. what exists.** `dashboard/src/components/emergency-response/*`
 renders an alert dashboard, contact management, and incident reporting. The

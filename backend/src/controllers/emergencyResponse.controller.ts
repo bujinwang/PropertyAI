@@ -1,169 +1,639 @@
 import { Request, Response } from 'express';
+import {
+  EmergencyAlertPriority,
+  EmergencyAlertStatus,
+  EmergencyAlertType,
+  EmergencyChatType,
+  EmergencyCommunicationType,
+  EmergencyIncidentStatus,
+  EmergencyServiceType,
+  EmergencyServicesReportStatus,
+  EmergencyServicesUpdateType,
+  Prisma,
+  UserRole,
+} from '@prisma/client';
 import { prisma } from '../config/database';
+import {
+  badRequest,
+  caller,
+  isOperator,
+  listQuery,
+  notFound,
+  requireRentalRead,
+  requireRentalWrite,
+} from '../services/emergencyResponseAuth';
 
 /**
- * `/api/emergency-response` — THIS FILE WAS RENAMED AWAY FROM A MOCK.
+ * Persistent emergency-response API.
  *
- * WHAT WAS HERE
- * -------------
- * The previous controller called `services/emergencyResponse.service.ts`, which
- * contained **zero Prisma calls**. All 21 handlers returned hardcoded fixture
- * data — a fake fire alarm in "Building A, Floor 3", fake emergency contacts at
- * `fire@emergency.gov`, fake chat messages from "John Doe" — and the mutating
- * handlers only `console.log`ged. Nothing was ever persisted.
- *
- * That is worth stating plainly rather than quietly leaving the mock in place:
- * a landlord using this surface would believe they had configured escalation
- * contacts, acknowledged a fire alert, and logged a report to emergency
- * services. Nothing was saved. Reloading the page would show the same synthetic
- * alarm again.
- *
- * WHY IT IS NOT A TENANCY FIX
- * ---------------------------
- * Every other router in this batch could be closed by adding an ownership check.
- * This one cannot: there is no row to authorize, so an authorization test could
- * never redden. Writing a green test asserting "a tenant cannot read another
- * landlord's alert" against a hardcoded constant would pin a vulnerability-free
- * illusion and hide the real defect. So no such test exists, deliberately.
- *
- * WHAT THIS FILE NOW DOES
- * -----------------------
- * The read paths that CAN be answered from real data are served from the
- * database with proper tenancy. The write paths that require the (nonexistent)
- * emergency-notification pipeline return **501 Not Implemented** with an
- * explicit message instead of pretending to succeed.
- *
- * 501 is the honest status: 200 claimed a write that never happened, and 404/500
- * would both suggest the feature exists and merely malfunctioned.
- *
- * OPEN ITEM (C-class, product decision — not fixed here):
- *   Build the real persistence layer: `EmergencyAlert`, `EmergencyContact`,
- *   `IncidentReport`, `ResponseProtocol` models, then wire this controller to
- *   them. Until then the 501s are the truthful answer.
+ * The previous version of this controller returned hardcoded fixtures and
+ * console.logged writes. Every handler here reads/writes real rows, scoped to
+ * the Rental tenancy boundary via services/emergencyResponseAuth.ts. Reads
+ * accept managers/owners/admins and tenants with a lease on the rental; writes
+ * require manager/owner/admin. Tenants may post chat messages and reports,
+ * always attributed to the authenticated caller.
  */
 
-const RENTAL_ACCESS_INCLUDE = {
-  Leases: { select: { tenantId: true } },
-  Applications: { select: { applicantId: true } },
+const ALERT_SELECT = {
+  id: true,
+  rentalId: true,
+  maintenanceRequestId: true,
+  type: true,
+  title: true,
+  description: true,
+  priority: true,
+  status: true,
+  reportedById: true,
+  assignedToId: true,
+  estimatedResolution: true,
+  createdAt: true,
+  updatedAt: true,
 } as const;
 
-const NOT_IMPLEMENTED = {
-  error: 'Not implemented',
-  message:
-    'This endpoint has no persistence layer yet. It previously returned mocked ' +
-    'data that was never saved; it now fails explicitly rather than pretending ' +
-    'the operation succeeded.',
-} as const;
+function asString(value: unknown, field: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(field + ' must be a non-empty string');
+  }
+  return value.trim();
+}
 
-/** Emergency alerts are implemented over `MaintenanceRequest` priority rows. */
-export const getAlerts = async (_req: Request, res: Response) => {
+function asEnum<T extends string>(value: unknown, allowed: readonly T[], field: string): T | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !allowed.includes(value as T)) {
+    throw new Error(field + ' must be one of: ' + allowed.join(', '));
+  }
+  return value as T;
+}
+
+function enumList<T extends string>(value: unknown, allowed: readonly T[], field: string): T[] | undefined {
+  const values = listQuery(value);
+  if (!values) return undefined;
+  return values.map((v) => asEnum(v.toUpperCase() as T, allowed, field)).filter((v): v is T => !!v);
+}
+
+function handleError(res: Response, error: unknown) {
+  if (error instanceof Error && /must be|required|invalid/i.test(error.message)) {
+    return badRequest(res, error.message);
+  }
+  const message = error instanceof Error ? error.message : 'Internal server error';
+  return res.status(500).json({ message });
+}
+
+async function alertRentalId(alertId: string): Promise<string | null> {
+  const alert = await prisma.emergencyAlert.findUnique({
+    where: { id: alertId },
+    select: { rentalId: true },
+  });
+  return alert?.rentalId ?? null;
+}
+
+async function rentalIdFor(req: Request, res: Response, source: 'body' | 'query'): Promise<string | null> {
+  const value = source === 'body'
+    ? req.body?.rentalId ?? req.body?.propertyId
+    : req.query?.rentalId ?? req.query?.propertyId;
+  const rentalId = asString(value as unknown, 'rentalId');
+  if (!rentalId) {
+    badRequest(res, 'rentalId is required');
+    return null;
+  }
+  return rentalId;
+}
+
+// --- Alerts ---------------------------------------------------------------
+
+export const getAlerts = async (req: Request, res: Response) => {
   try {
-    // Real, tenant-scoped data: an "emergency alert" in the current schema is a
-    // MaintenanceRequest with EMERGENCY priority. Returning the actual rows beats
-    // returning a fabricated fire alarm, and it can be scoped properly.
-    const alerts = await prisma.maintenanceRequest.findMany({
-      where: { priority: 'EMERGENCY' },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        status: true,
-        priority: true,
-        createdAt: true,
-        rentalId: true,
-      },
+    const user = caller(req);
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    const where: Prisma.EmergencyAlertWhereInput = {};
+    const rentalId = typeof req.query.rentalId === 'string' ? req.query.rentalId : undefined;
+    if (rentalId) {
+      if (!(await requireRentalRead(req, res, rentalId))) return;
+      where.rentalId = rentalId;
+    } else if (!isOperator(user)) {
+      where.rentalId = { in: (await prisma.lease.findMany({
+        where: { tenantId: user.id },
+        select: { rentalId: true },
+      })).map((l) => l.rentalId) };
+    }
+
+    const statuses = enumList(req.query.status, [
+      EmergencyAlertStatus.ACTIVE, EmergencyAlertStatus.ACKNOWLEDGED,
+      EmergencyAlertStatus.IN_PROGRESS, EmergencyAlertStatus.RESOLVED,
+    ], 'status');
+    if (statuses) where.status = { in: statuses };
+    const priorities = enumList(req.query.priority, [
+      EmergencyAlertPriority.LOW, EmergencyAlertPriority.MEDIUM,
+      EmergencyAlertPriority.HIGH, EmergencyAlertPriority.CRITICAL,
+    ], 'priority');
+    if (priorities) where.priority = { in: priorities };
+    const types = enumList(req.query.type, Object.values(EmergencyAlertType), 'type');
+    if (types) where.type = { in: types };
+
+    const alerts = await prisma.emergencyAlert.findMany({
+      where,
+      select: ALERT_SELECT,
       orderBy: { createdAt: 'desc' },
     });
     return res.json(alerts);
-  } catch (error: any) {
-    return res.status(500).json({ message: error.message });
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
 export const getAlert = async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
-    const alert = await prisma.maintenanceRequest.findUnique({
-      where: { id },
+    const rentalId = await alertRentalId(req.params.id);
+    if (!rentalId) return notFound(res, 'Alert');
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+    const alert = await prisma.emergencyAlert.findUnique({
+      where: { id: req.params.id },
       select: {
-        id: true,
-        title: true,
-        description: true,
-        status: true,
-        priority: true,
-        createdAt: true,
-        rentalId: true,
+        ...ALERT_SELECT,
+        Updates: { orderBy: { createdAt: 'asc' } },
+        ChatMessages: { orderBy: { createdAt: 'asc' } },
       },
     });
-    if (!alert) {
-      return res.status(404).json({ message: 'Alert not found' });
-    }
+    if (!alert) return notFound(res, 'Alert');
     return res.json(alert);
-  } catch (error: any) {
-    return res.status(500).json({ message: error.message });
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
-/**
- * The remaining handlers need state this schema cannot store. They fail loudly.
- * Each keeps its signature so the route table and any client wiring stay valid.
- */
-export const updateAlertStatus = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+export const createAlert = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await rentalIdFor(req, res, 'body');
+    if (!rentalId) return;
+    if (!(await requireRentalWrite(req, res, rentalId))) return;
 
-export const assignAlert = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const title = asString(req.body?.title, 'title');
+    const description = asString(req.body?.description, 'description');
+    if (!title || !description) return badRequest(res, 'title and description are required');
+    const type = asEnum(req.body?.type, Object.values(EmergencyAlertType), 'type') ?? EmergencyAlertType.OTHER;
+    const priority = asEnum(req.body?.priority, Object.values(EmergencyAlertPriority), 'priority') ?? EmergencyAlertPriority.MEDIUM;
 
-export const getEmergencyContacts = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const alert = await prisma.emergencyAlert.create({
+      data: {
+        rentalId,
+        title,
+        description,
+        type,
+        priority,
+        reportedById: caller(req)!.id,
+        maintenanceRequestId: req.body?.maintenanceRequestId || undefined,
+        estimatedResolution: req.body?.estimatedResolution ? new Date(req.body.estimatedResolution) : undefined,
+      },
+      select: ALERT_SELECT,
+    });
+    return res.status(201).json(alert);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 
-export const createEmergencyContact = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+export const updateAlertStatus = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await alertRentalId(req.params.id);
+    if (!rentalId) return notFound(res, 'Alert');
+    if (!(await requireRentalWrite(req, res, rentalId))) return;
+    const status = asEnum(req.body?.status, Object.values(EmergencyAlertStatus), 'status');
+    if (!status) return badRequest(res, 'status is required');
+    const message = asString(req.body?.message, 'message');
 
-export const updateEmergencyContact = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const alert = await prisma.emergencyAlert.update({
+      where: { id: req.params.id },
+      data: {
+        status,
+        Updates: message ? { create: { message, status, updatedById: caller(req)!.id } } : undefined,
+      },
+      select: ALERT_SELECT,
+    });
+    return res.json(alert);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 
-export const deleteEmergencyContact = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+export const assignAlert = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await alertRentalId(req.params.id);
+    if (!rentalId) return notFound(res, 'Alert');
+    if (!(await requireRentalWrite(req, res, rentalId))) return;
+    const assigneeId = asString(req.body?.assigneeId, 'assigneeId');
+    if (!assigneeId) return badRequest(res, 'assigneeId is required');
+    const assignee = await prisma.user.findUnique({ where: { id: assigneeId }, select: { id: true } });
+    if (!assignee) return notFound(res, 'Assignee');
 
-export const getResponseProtocols = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const alert = await prisma.emergencyAlert.update({
+      where: { id: req.params.id },
+      data: { assignedToId: assigneeId },
+      select: ALERT_SELECT,
+    });
+    return res.json(alert);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 
-export const updateResponseStep = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+// --- Contacts -------------------------------------------------------------
 
-export const createIncidentReport = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+export const getEmergencyContacts = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await rentalIdFor(req, res, 'query');
+    if (!rentalId) return;
+    if (!(await requireRentalRead(req, res, rentalId))) return;
 
-export const reportToEmergencyServices = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : undefined;
+    const contacts = await prisma.emergencyContact.findMany({
+      where: {
+        rentalId,
+        isActive: true,
+        ...(search ? {
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { role: { contains: search, mode: 'insensitive' } },
+          ],
+        } : {}),
+      },
+      orderBy: [{ priority: 'asc' }, { name: 'asc' }],
+    });
+    return res.json(contacts);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 
-export const getEmergencyServicesReport = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+export const createEmergencyContact = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await rentalIdFor(req, res, 'body');
+    if (!rentalId) return;
+    if (!(await requireRentalWrite(req, res, rentalId))) return;
 
-export const updateEmergencyServicesStatus = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const name = asString(req.body?.name, 'name');
+    const role = asString(req.body?.role, 'role');
+    const phone = asString(req.body?.phone, 'phone');
+    if (!name || !role || !phone) return badRequest(res, 'name, role and phone are required');
 
-export const addCommunicationLogEntry = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const contact = await prisma.emergencyContact.create({
+      data: {
+        rentalId,
+        name,
+        role,
+        phone,
+        department: req.body?.department || undefined,
+        email: req.body?.email || undefined,
+        alternatePhone: req.body?.alternatePhone || undefined,
+        availability: req.body?.availability ?? undefined,
+        specialties: req.body?.specialties ?? undefined,
+        priority: req.body?.priority ?? 1,
+      },
+    });
+    return res.status(201).json(contact);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 
-export const sendChatMessage = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+async function contactRentalId(id: string): Promise<string | null> {
+  const contact = await prisma.emergencyContact.findUnique({ where: { id }, select: { rentalId: true } });
+  return contact?.rentalId ?? null;
+}
 
-export const getChatMessages = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+export const updateEmergencyContact = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await contactRentalId(req.params.id);
+    if (!rentalId) return notFound(res, 'Contact');
+    if (!(await requireRentalWrite(req, res, rentalId))) return;
 
-export const uploadVoiceNote = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+    const allowed: Prisma.EmergencyContactUpdateInput = {};
+    for (const field of ['name', 'role', 'department', 'phone', 'email', 'alternatePhone', 'availability', 'specialties', 'priority', 'isActive'] as const) {
+      if (req.body?.[field] !== undefined) (allowed as any)[field] = req.body[field];
+    }
+    // rentalId is deliberately not mass-assignable: a contact cannot be moved
+    // into another landlord's rental through this endpoint.
+    const contact = await prisma.emergencyContact.update({
+      where: { id: req.params.id },
+      data: allowed,
+    });
+    return res.json(contact);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 
-export const updateNotificationConfig = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+export const deleteEmergencyContact = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await contactRentalId(req.params.id);
+    if (!rentalId) return notFound(res, 'Contact');
+    if (!(await requireRentalWrite(req, res, rentalId))) return;
+    await prisma.emergencyContact.delete({ where: { id: req.params.id } });
+    return res.status(204).send();
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 
-export const getNotificationConfig = async (_req: Request, res: Response) =>
-  res.status(501).json(NOT_IMPLEMENTED);
+// --- Protocols ------------------------------------------------------------
 
-// `RENTAL_ACCESS_INCLUDE` is retained for the follow-up work: alert rows expose
-// `rentalId`, and the tenancy check belongs on that link once a dedicated
-// `EmergencyAlert` model exists. Exported so the omission is visible rather than
-// accidentally dead code.
-export { RENTAL_ACCESS_INCLUDE as _EMERGENCY_RENTAL_INCLUDE };
+export const getResponseProtocols = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await rentalIdFor(req, res, 'query');
+    if (!rentalId) return;
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+    const protocols = await prisma.emergencyProtocol.findMany({
+      where: { rentalId },
+      include: { steps: { orderBy: { order: 'asc' } } },
+    });
+    return res.json(protocols);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const updateResponseStep = async (req: Request, res: Response) => {
+  try {
+    const step = await prisma.emergencyProtocolStep.findUnique({
+      where: { id: req.params.stepId },
+    });
+    if (!step || step.protocolId !== req.params.protocolId) return notFound(res, 'Protocol step');
+    const protocol = await prisma.emergencyProtocol.findUnique({
+      where: { id: step.protocolId },
+      select: { rentalId: true },
+    });
+    if (!protocol) return notFound(res, 'Protocol step');
+    if (!(await requireRentalWrite(req, res, protocol.rentalId))) return;
+
+    const completed = req.body?.completed;
+    if (typeof completed !== 'boolean') return badRequest(res, 'completed must be a boolean');
+    const updated = await prisma.emergencyProtocolStep.update({
+      where: { id: step.id },
+      data: {
+        completed,
+        completedById: completed ? caller(req)!.id : null,
+        completedAt: completed ? new Date() : null,
+      },
+    });
+    return res.json(updated);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+// --- Incident reports -----------------------------------------------------
+
+export const createIncidentReport = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await rentalIdFor(req, res, 'body');
+    if (!rentalId) return;
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+
+    const title = asString(req.body?.title, 'title');
+    const description = asString(req.body?.description, 'description');
+    if (!title || !description) return badRequest(res, 'title and description are required');
+
+    const report = await prisma.emergencyIncidentReport.create({
+      data: {
+        rentalId,
+        title,
+        description,
+        alertId: req.body?.alertId || undefined,
+        details: req.body?.details ?? undefined,
+        reportedById: caller(req)!.id,
+      },
+    });
+    return res.status(201).json(report);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+// --- Emergency services reports ------------------------------------------
+// There is no live 911 integration. These handlers persist the report and its
+// communication record; they never claim a call was actually placed.
+
+export const reportToEmergencyServices = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await rentalIdFor(req, res, 'body');
+    if (!rentalId) return;
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+
+    const serviceType = asEnum(req.body?.serviceType, Object.values(EmergencyServiceType), 'serviceType');
+    if (!serviceType) return badRequest(res, 'serviceType is required');
+
+    const report = await prisma.emergencyServicesReport.create({
+      data: {
+        rentalId,
+        serviceType,
+        alertId: req.body?.alertId || undefined,
+        details: req.body?.details ?? req.body?.incidentDetails ?? undefined,
+        referenceNumber: req.body?.referenceNumber || undefined,
+        reportedById: caller(req)!.id,
+        Updates: {
+          create: {
+            type: EmergencyServicesUpdateType.DISPATCH,
+            message: 'Emergency services report recorded',
+          },
+        },
+      },
+      include: { Updates: true, Communications: true },
+    });
+    return res.status(201).json(report);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const getEmergencyServicesReport = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await alertRentalId(req.params.alertId);
+    if (!rentalId) return res.json(null);
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+    const report = await prisma.emergencyServicesReport.findFirst({
+      where: { alertId: req.params.alertId },
+      orderBy: { reportedAt: 'desc' },
+      include: { Updates: true, Communications: true },
+    });
+    return res.json(report ?? null);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+async function servicesReportRentalId(reportId: string): Promise<string | null> {
+  const report = await prisma.emergencyServicesReport.findUnique({
+    where: { id: reportId },
+    select: { rentalId: true },
+  });
+  return report?.rentalId ?? null;
+}
+
+export const updateEmergencyServicesStatus = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await servicesReportRentalId(req.params.reportId);
+    if (!rentalId) return notFound(res, 'Report');
+    if (!(await requireRentalWrite(req, res, rentalId))) return;
+    const status = asEnum(req.body?.status, Object.values(EmergencyServicesReportStatus), 'status');
+    if (!status) return badRequest(res, 'status is required');
+
+    const report = await prisma.emergencyServicesReport.update({
+      where: { id: req.params.reportId },
+      data: {
+        status,
+        Updates: {
+          create: {
+            type: EmergencyServicesUpdateType.STATUS_CHANGE,
+            message: String(status),
+          },
+        },
+      },
+      include: { Updates: true, Communications: true },
+    });
+    return res.json(report);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const addCommunicationLogEntry = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await servicesReportRentalId(req.params.reportId);
+    if (!rentalId) return notFound(res, 'Report');
+    const user = caller(req);
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+
+    const type = asEnum(req.body?.type, Object.values(EmergencyCommunicationType), 'type');
+    if (!type) return badRequest(res, 'type is required');
+    const message = asString(req.body?.message, 'message');
+    if (!message) return badRequest(res, 'message is required');
+
+    const entry = await prisma.emergencyServicesCommunication.create({
+      data: {
+        reportId: req.params.reportId,
+        type,
+        message,
+        operatorId: req.body?.operatorId || undefined,
+        duration: req.body?.duration ?? undefined,
+      },
+    });
+    return res.status(201).json(entry);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+// --- Chat and voice notes -------------------------------------------------
+
+export const getChatMessages = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await alertRentalId(req.params.alertId);
+    if (!rentalId) return notFound(res, 'Alert');
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+    const messages = await prisma.emergencyChatMessage.findMany({
+      where: { alertId: req.params.alertId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return res.json(messages);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const sendChatMessage = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await alertRentalId(req.params.alertId);
+    if (!rentalId) return notFound(res, 'Alert');
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+
+    const message = asString(req.body?.message, 'message');
+    if (!message) return badRequest(res, 'message is required');
+    const type = asEnum(req.body?.type, Object.values(EmergencyChatType), 'type') ?? EmergencyChatType.TEXT;
+
+    const created = await prisma.emergencyChatMessage.create({
+      data: {
+        alertId: req.params.alertId,
+        senderId: caller(req)!.id,
+        message,
+        type,
+        attachments: req.body?.attachments ?? undefined,
+        readBy: [],
+      },
+    });
+    return res.status(201).json(created);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const uploadVoiceNote = async (req: Request, res: Response) => {
+  try {
+    const rentalId = await alertRentalId(req.params.alertId);
+    if (!rentalId) return notFound(res, 'Alert');
+    if (!(await requireRentalRead(req, res, rentalId))) return;
+
+    const file = (req as any).file as { buffer?: Buffer; originalname?: string; mimetype?: string } | undefined;
+    if (!file?.buffer) return badRequest(res, 'audio file is required');
+    const duration = Number(req.body?.duration) || 0;
+
+    const note = await prisma.emergencyVoiceNote.create({
+      data: {
+        alertId: req.params.alertId,
+        senderId: caller(req)!.id,
+        // Persist bytes as a data URL. Object storage is intentionally not
+        // assumed; the record is real and retrievable without a fake URL.
+        audioUrl: 'data:' + (file.mimetype || 'application/octet-stream') + ';base64,' + file.buffer.toString('base64'),
+        duration,
+        transcription: req.body?.transcription || undefined,
+      },
+    });
+    return res.status(201).json({ ...note, audioUrl: undefined });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+// --- Notification configuration ------------------------------------------
+
+export const updateNotificationConfig = async (req: Request, res: Response) => {
+  try {
+    const user = caller(req);
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+    const data = {
+      alertTypes: req.body?.alertTypes ?? undefined,
+      priorities: req.body?.priorities ?? undefined,
+      properties: req.body?.properties ?? undefined,
+      methods: req.body?.methods ?? undefined,
+      schedule: req.body?.schedule ?? undefined,
+      escalation: req.body?.escalation ?? undefined,
+      enabled: req.body?.enabled ?? true,
+    };
+    const config = await prisma.emergencyNotificationConfig.upsert({
+      where: { userId: user.id },
+      create: { userId: user.id, ...data },
+      update: data,
+    });
+    return res.json(config);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const getNotificationConfig = async (req: Request, res: Response) => {
+  try {
+    const user = caller(req);
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+    if (req.params.userId !== user.id && user.role !== UserRole.ADMIN) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+    const config = await prisma.emergencyNotificationConfig.findUnique({
+      where: { userId: req.params.userId },
+    });
+    if (!config) return res.json(null);
+    return res.json(config);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
