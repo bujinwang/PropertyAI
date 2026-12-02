@@ -47,8 +47,30 @@ describe('Expo 58 workspace compatibility', () => {
     expect(jestConfig.moduleNameMapper['^react$']).toBe(
       path.join(appRoot, 'node_modules/react/index.js')
     );
+  });
+
+  it('maps react-native subpaths to the copy this workspace resolves', () => {
+    // The mapper must track wherever `react-native` actually resolves from, not a
+    // hardcoded path. It pointed at `<app>/node_modules/react-native` while npm
+    // hoisted a different RN to the root for ContractorApp's Expo 52; now that
+    // BOTH mobile workspaces are on RN 0.88.1, npm hoists a single copy to the
+    // root and the hardcoded expectation would fail for the wrong reason.
+    // Assert the invariant that actually matters: the mapper targets the copy
+    // `require.resolve` picks, and that copy is the 0.88 line.
+    const jestConfig = require('../../jest.config.js');
+    const resolvedRoot = path.dirname(require.resolve('react-native/package.json'));
+
     expect(jestConfig.moduleNameMapper['^react-native($|/.*)']).toBe(
-      path.join(appRoot, 'node_modules/react-native/$1')
+      `${resolvedRoot}/$1`
     );
+
+    const mappedRoot = jestConfig.moduleNameMapper['^react-native($|/.*)'].replace(
+      '/$1',
+      ''
+    );
+    const mappedVersion = JSON.parse(
+      fs.readFileSync(path.join(mappedRoot, 'package.json'), 'utf8')
+    ).version;
+    expect(mappedVersion).toMatch(/^0\.88\./);
   });
 });

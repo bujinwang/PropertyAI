@@ -1,17 +1,19 @@
 const path = require('node:path');
 
 // Resolve react-native from THIS workspace (propertyapp), never from the
-// monorepo root. npm hoists `@react-native/jest-preset` to the root because
-// nothing else asks for a conflicting version, and that copy then computes its
-// `react-native/*` aliases against the root `react-native` — which is 0.73.11,
-// hoisted there for ContractorApp. Those aliases (`react-native/setup-env`,
-// `react-native/react-private-interface`, and the catch-all subpath mapper) then
-// point at files that only exist in RN 0.88's `src/` layout, so every suite dies
-// with "Could not locate module react-native/setup-env".
+// monorepo root by a hardcoded path. npm decides where to hoist: while
+// ContractorApp was on Expo 52 it pulled a second RN 0.73 to the root, and
+// `@react-native/jest-preset` (also hoisted) then computed its `react-native/*`
+// aliases against that copy — so aliases like `react-native/setup-env` pointed
+// at files that only exist in RN 0.88's `src/` layout and every suite died with
+// "Could not locate module react-native/setup-env".
 //
-// jest-expo's own aliases are correct, but it spreads the upstream preset's
-// mapper *after* them, so the upstream (wrong) values win. Re-point those three
-// keys at the workspace-local RN copy here; project config is merged last.
+// Now that both mobile workspaces are on RN 0.88.1 there is a single hoisted
+// copy, but `require.resolve` is kept as the source of truth so the mapper
+// follows the hoist instead of breaking silently the next time the two
+// workspaces disagree. jest-expo's own aliases are correct, but it spreads the
+// upstream preset's mapper *after* them, so the upstream values win; project
+// config is merged last and re-points those keys here.
 const reactNativeRoot = path.dirname(require.resolve('react-native/package.json'));
 
 // Keep jest-expo's transform allowlist instead of replacing it. The preset must
@@ -21,10 +23,11 @@ const reactNativeRoot = path.dirname(require.resolve('react-native/package.json'
 const jestExpoPreset = require('jest-expo/jest-preset');
 const transformIgnorePatterns = jestExpoPreset.transformIgnorePatterns;
 
-// Same hoisting trap for the Expo native module core: root `node_modules`
-// holds expo@52's `expo-modules-core@2.2.3` (ContractorApp), while Expo 58 ships
-// 58.2.0. jest-expo requires `expo-modules-core/src/polyfill/dangerous-internal`,
-// which only exists in the 58.x layout, so it must resolve to the workspace copy.
+// Same hoisting trap for the Expo native module core: resolve it through this
+// workspace's `expo` rather than the root, so a future version split between the
+// two mobile apps cannot point jest-expo at the wrong layout. (jest-expo
+// requires `expo-modules-core/src/polyfill/dangerous-internal`, which only
+// exists in the 58.x layout.)
 const expoModulesCoreRoot = path.dirname(
   require.resolve('expo-modules-core/package.json', {
     paths: [path.dirname(require.resolve('expo/package.json'))],
@@ -32,12 +35,12 @@ const expoModulesCoreRoot = path.dirname(
 );
 
 // And the same for React itself. The root `node_modules/react` is 18.2.0 (for
-// the dashboard and ContractorApp), while this workspace runs React 19.3.0.
-// Babel's automatic JSX runtime resolves `react/jsx-runtime` from the file's
-// package root, but jest-expo's transform runs from the monorepo root, so JSX in
-// these tests produced React 18 elements ("react.element") that React 19's
-// renderer rejects with "A React Element from an older version of React was
-// rendered". Pin the React entry points to this workspace's copy.
+// the dashboard), while this workspace runs React 19.3.0. Babel's automatic JSX
+// runtime resolves `react/jsx-runtime` from the file's package root, but
+// jest-expo's transform runs from the monorepo root, so JSX in these tests
+// produced React 18 elements ("react.element") that React 19's renderer rejects
+// with "A React Element from an older version of React was rendered". Pin the
+// React entry points to this workspace's copy.
 //
 // Note: jest-expo auto-generates moduleNameMapper entries from `tsconfig.paths`.
 // The `react` paths we add there for tsc would otherwise map `react/package.json`

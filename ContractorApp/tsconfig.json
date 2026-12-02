@@ -6,14 +6,32 @@
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
     "baseUrl": ".",
+    // TypeScript 6 deprecates `baseUrl` (and `moduleResolution: node10`, which
+    // Expo 58's base config no longer uses). Keep `baseUrl` for the `@/*` path
+    // alias but silence the deprecation so it is not a hard error until TS 7.
+    "ignoreDeprecations": "6.0",
     "paths": {
+      // Pin React types to THIS workspace's copy. The monorepo root hoists
+      // @types/react 18 (dashboard), while the hoisted @react-navigation and
+      // react-native-screens typings resolve their `ComponentType` from that
+      // copy — so the app's React 19 `React.FC` is not assignable to a screen's
+      // `ScreenComponentType` ("Type 'bigint' is not assignable to type
+      // 'ReactNode'"). Same fix as propertyapp.
+      //
+      // CAVEAT: jest-expo reads `compilerOptions.paths` and turns each entry
+      // into a Jest moduleNameMapper, which would map the *runtime* module
+      // `react` to a `.d.ts` file. `ContractorApp/jest.config.js` re-points
+      // `react` / `react-dom` back at the real packages to undo that.
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/*": ["./node_modules/@types/react/*"],
       "@/*": ["./src/*"]
-    }
+    },
+    "types": ["jest", "node"]
   },
   "include": [
     "**/*.ts",

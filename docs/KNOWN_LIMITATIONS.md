@@ -178,21 +178,21 @@ reduced criticals 8 → 1 and highs 91 → 27, but it rewrote 13k lockfile lines
 package-lock.json` + reinstall); the targeted mongoose patch was kept. Do not
 re-run a blanket `npm audit fix` without re-verifying all four workspaces.
 
-**What remains.** Measured against `registry.npmjs.org` after the Expo 58
-upgrade and the two follow-up patches below (the default mirror
+**What remains.** Measured against `registry.npmjs.org` after both Expo 58
+upgrades and the follow-up patches below (the default mirror
 `registry.npmmirror.com` does not implement the audit endpoint, so `npm audit`
 cannot run locally without `--registry`):
 
 | Severity | Count |
 |---|---|
-| critical | 1 |
-| high | 58 |
-| moderate | 87 |
+| critical | **0** |
+| high | 45 |
+| moderate | 76 |
 | low | 5 |
-| **total** | **151** |
+| **total** | **126** |
 
-**Criticals went 2 → 1 on 2026-12-02**, both cleared by in-range changes rather
-than by accepting the risk:
+**Criticals went 2 → 0 on 2026-12-02**, all three cleared by in-range changes
+rather than by accepting the risk:
 
 - `proxy-addr@2.0.7` → **2.0.8** via a root `overrides` entry. The earlier note
   here said no patched release existed; that stopped being true — jshttp
@@ -209,23 +209,30 @@ than by accepting the risk:
   API is unchanged for the single `bcrypt.hash` call site in
   `backend/src/controllers/userController.ts`. Verified with a real
   hash/compare round-trip and the full backend suite (62/62 suites, 618 passed).
+- `tar <= 8.0.1` — the last holdout, reached only through `ContractorApp`'s
+  `expo@52.0.47` → `@expo/cli@0.22.26` → `tar@6.2.1` (and its `cacache` copy).
+  tar 8 requires Node ≥22 and `@expo/cli@0.22.x` pins `tar ^6.2.1`, so every
+  override shape (`^8.0.5`, `^7.5.24`, nested per-parent) left `invalid`
+  entries. **Cleared by migrating ContractorApp from Expo 52 to 58**
+  (`docs/EXPO-SDK-58-UPGRADE.md`): Expo 58's `@expo/cli@58.1.23` depends on
+  `multitars` instead of `tar`/`cacache`. `npm ls tar --all` now prints nothing
+  at all.
 
-**One critical remains, and it is now confined to ContractorApp:**
+**The audit gate is now a hard zero.** `BASELINE_CRITICAL` in
+`.github/workflows/ci.yml` is `0`, and the step fails the build on any critical.
+Highs remain at 45 and are **not** gated — the honest next step there is a
+dedicated major-version pass (OpenTelemetry, aws-sdk, remaining Expo
+transitives) with all four workspaces re-verified after each bump, not a
+blanket `npm audit fix` (see the warning above).
 
-- `tar <= 8.0.1` — reached only through `ContractorApp`'s `expo@52.0.47` →
-  `@expo/cli@0.22.26` → `tar@6.2.1` (and its `cacache` copy). tar 8 requires
-  Node ≥22 and `@expo/cli@0.22.x` pins `tar ^6.2.1`, so every override shape
-  (`^8.0.5`, `^7.5.24`, nested per-parent) leaves `invalid` entries. Clearing it
-  means upgrading **ContractorApp** from Expo 52 to 58 — the same migration just
-  completed for propertyapp (`docs/EXPO-SDK-58-UPGRADE.md`). Until then, tar
-  runs at install time (prebuild extraction), never on a request path.
+**Update (2026-12-02, Expo SDK 58 upgrades):** propertyapp moved from Expo
+53 / RN 0.74 to Expo 58 / RN 0.88 / React 19, and ContractorApp moved from
+Expo 52 / RN 0.73 / React 18 to the same Expo 58 line. Because both mobile
+workspaces now agree, npm hoists a single `react-native@0.88.1` and a single
+`expo@58` — the duplicate-native-module warning that dominated the previous
+upgrade's notes is now only the React 18/19 split with the dashboard. See
+`docs/EXPO-SDK-58-UPGRADE.md` for the details.
 
-**Update (2026-12-02, Expo SDK 58 upgrade):** propertyapp moved from Expo
-53 / RN 0.74 to Expo 58 / RN 0.88 / React 19, which updates most of the
-expired Expo and React Native transitive packages. Expo 58's `@expo/cli@58.1.23`
-depends on `multitars` instead of `tar`/`cacache`, which is why propertyapp no
-longer contributes to the `tar` finding at all. See
-`docs/EXPO-SDK-58-UPGRADE.md` for the upgrade details.
 
 For context, the previously-alarming transitive advisories that round 3 *did*
 close were `handlebars` (pulled in by `ts-jest` only — test-time, never shipped)
@@ -233,10 +240,13 @@ and `protobufjs` (via `firebase-admin`'s gRPC stack; the advisories are
 denial-of-service on descriptor parsing from untrusted `.proto` input, which this
 app does not accept at runtime).
 
-**To make this a hard gate**, the tree needs a dedicated dependency-upgrade pass
-(major bumps across Expo, OpenTelemetry, react-navigation, aws-sdk) with the four
-workspaces re-verified after each step. That is the only way to flip
-`continue-on-error` to `false` honestly.
+**Gate status.** The step is no longer `continue-on-error`; it is a blocking
+ratchet that fails the build on any critical (`BASELINE_CRITICAL=0`). Highs are
+deliberately not gated yet — the tree needs a dedicated dependency-upgrade pass
+(major bumps across OpenTelemetry, aws-sdk and the remaining Expo transitives)
+with the four workspaces re-verified after each step. Doing that honestly is the
+only way to lower the high count without repeating the blanket
+`npm audit fix` breakage described above.
 
 ---
 

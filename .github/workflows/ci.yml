@@ -292,6 +292,14 @@ jobs:
         cd ContractorApp
         timeout --kill-after=30s 600 npm test -- --coverage --watchAll=false
 
+    - name: Check Expo SDK 58 dependency alignment
+      # ContractorApp moved from Expo 52 to 58 on 2026-12-02. The same drift
+      # risk as propertyapp applies: a mismatched native module crashes a
+      # release build while Jest and tsc stay green.
+      run: |
+        cd ContractorApp
+        npx expo install --check
+
   test-property-app:
     name: PropertyApp Tests
     runs-on: ubuntu-24.04
@@ -388,7 +396,11 @@ jobs:
       #   errors, caused by the hoisted React 18 `@types/react` winning over
       #   the workspace's React 19 types for react-native-tab-view. Pinning
       #   `paths.react` in propertyapp/tsconfig.json keeps all four workspaces
-      #   at 0. Never raise this number.
+      #   at 0.
+      #   The ContractorApp Expo 52 -> 58 migration hit the identical failure
+      #   (5 errors in App.tsx: `ScreenComponentType` from the hoisted
+      #   @react-navigation types vs the workspace's React 19 `React.FC`) and
+      #   uses the same `paths.react` pin. Never raise this number.
       run: |
         BASELINE=0
         total=0
@@ -426,16 +438,13 @@ jobs:
       # actually indicates a regression, while tolerating the two known
       # unfixable ones.
       #
-      # Why 1 critical is tolerated (see docs/KNOWN_LIMITATIONS.md §4):
-      #   * tar — needs >=8.0.2, which requires Node >=22 and cannot be satisfied
-      #     against @expo/cli 0.22's pinned tar ^6.2.1. It is now reached ONLY
-      #     through ContractorApp's expo@52; propertyapp's Expo 58 CLI depends on
-      #     `multitars` instead, and the backend no longer pulls tar at all
-      #     (bcrypt 6 dropped @mapbox/node-pre-gyp). tar runs at install time,
-      #     never on a request path. Closing it needs the ContractorApp Expo 58
-      #     migration.
-      # The second historical critical, proxy-addr, was cleared on 2026-12-02 by
-      # overriding to 2.0.8, which express 4's `~2.0.7` range already accepts.
+      # Hard zero: no critical advisories are tolerated (see
+      # docs/KNOWN_LIMITATIONS.md §4). The last two were closed on 2026-12-02:
+      #   * proxy-addr 2.0.7 — overridden to 2.0.8, which express 4's `~2.0.7`
+      #     range already accepts.
+      #   * tar <=8.0.1 — reached only through ContractorApp's expo@52 →
+      #     @expo/cli 0.22 → tar 6. ContractorApp was migrated to Expo 58, whose
+      #     CLI depends on `multitars` instead; `npm ls tar --all` is now empty.
       # NEVER raise this baseline.
       #
       # The root lockfile is the only one in the repo, so the first audit covers
@@ -448,7 +457,7 @@ jobs:
       # explicit --registry below.
       run: |
         set -o pipefail
-        BASELINE_CRITICAL=1
+        BASELINE_CRITICAL=0
 
         npm audit --json --registry=https://registry.npmjs.org > /tmp/audit.json 2>/dev/null || true
         if [ ! -s /tmp/audit.json ]; then

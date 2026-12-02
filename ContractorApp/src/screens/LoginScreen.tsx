@@ -120,7 +120,14 @@ const LoginScreen: React.FC = () => {
 
           <Button
             mode="contained"
-            onPress={handleSubmit(onSubmit)}
+            // react-hook-form's submit handler takes an optional
+            // BaseSyntheticEvent, but react-native-paper's `onPress` passes a
+            // NativeSyntheticEvent whose `bubbles` is `boolean | undefined`. That
+            // is not assignable, so call it through a wrapper that drops the
+            // event instead of widening either side's types.
+            onPress={() => {
+              void handleSubmit(onSubmit)();
+            }}
             disabled={isLoading}
             style={styles.loginButton}
             contentStyle={styles.loginButtonContent}
