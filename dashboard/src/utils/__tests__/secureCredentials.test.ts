@@ -194,8 +194,10 @@ beforeAll(() => {
   });
 
   // The module kicks off `initialize()` at import time; give it a working
-  // IndexedDB before it is required.
+  // IndexedDB before it is required. A static import would hoist above this
+  // setup and hit the real (absent) IndexedDB, so the require must stay here.
   installFakeIndexedDB(createFakeIndexedDB());
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
   secureCredentials = require('../secureCredentials').secureCredentials;
 });
 

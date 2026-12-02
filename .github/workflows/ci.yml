@@ -155,13 +155,22 @@ jobs:
           exit 1
         fi
 
-        failed=$(grep -E '^ *Tests:' /tmp/jest.log | grep -oE '[0-9]+ failed' | head -1 | grep -oE '[0-9]+')
+        # NOTE: `|| true` is load-bearing. When every test passes the summary
+        # line reads `Tests: 1062 passed, 1062 total` with no `N failed`, so
+        # the grep chain exits non-zero; under the runner's `bash -e` that
+        # aborted the step and reported a fully green suite as a failure.
+        failed=$(grep -E '^ *Tests:' /tmp/jest.log | grep -oE '[0-9]+ failed' | head -1 | grep -oE '[0-9]+' || true)
         failed=${failed:-0}
         # CI is the authority for this number, not a local run: local has no
         # Redis and different services, and measured 77 where CI measured 102.
         # Ratcheted 219 -> 102 after the tenancy/phantom-column/test-harness
-        # audit (CI run 44826139363). Never raise this to make CI pass.
-        BASELINE=102
+        # audit (CI run 44826139363).
+        # Ratcheted 102 -> 25 in run 46805897805, which is the first run where
+        # the Flask ML API actually starts (see the "Start Flask ML API" step):
+        # its 31 integration tests stopped failing on ECONNREFUSED. The
+        # remaining 25 are real local-green/CI-red environment differences.
+        # Never raise this to make CI pass.
+        BASELINE=25
         echo "backend: $failed failing tests (baseline $BASELINE)"
         if [ "$failed" -gt "$BASELINE" ]; then
           echo "::error::Failing tests increased from $BASELINE to $failed. Fix the new failures."
@@ -216,9 +225,16 @@ jobs:
           exit 1
         fi
 
-        failed=$(grep -E '^ *Tests:' /tmp/jest.log | grep -oE '[0-9]+ failed' | head -1 | grep -oE '[0-9]+')
+        # NOTE: `|| true` is load-bearing. When every test passes the summary
+        # line reads `Tests: 1062 passed, 1062 total` with no `N failed`, so
+        # the grep chain exits non-zero; under the runner's `bash -e` that
+        # aborted the step and reported a fully green suite as a failure.
+        failed=$(grep -E '^ *Tests:' /tmp/jest.log | grep -oE '[0-9]+ failed' | head -1 | grep -oE '[0-9]+' || true)
         failed=${failed:-0}
-        BASELINE=346
+        # Ratcheted 346 -> 0 in run 46805897805, where all 90 suites /
+        # 1062 tests passed. The suite is now fully green, so this is a hard
+        # gate: any failing test fails CI. Never raise it.
+        BASELINE=0
         echo "dashboard: $failed failing tests (baseline $BASELINE)"
         if [ "$failed" -gt "$BASELINE" ]; then
           echo "::error::Failing tests increased from $BASELINE to $failed. Fix the new failures."

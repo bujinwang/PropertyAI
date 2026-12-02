@@ -23,11 +23,14 @@ const MobileOptimizer: React.FC<MobileOptimizerProps> = ({ children }) => {
   // Run the mobile-only setup (service worker + response caching) whenever the
   // viewport becomes mobile. Without this effect `handleCache` was dead code
   // and none of the offline behaviour was ever activated.
+  //
+  // Deliberately keyed on `isMobile` only: `handleCache` is stable for this
+  // purpose, so re-running on every render would be wrong. The dashboard ESLint
+  // config does not load `eslint-plugin-react-hooks`, so a disable directive
+  // here referenced a rule that does not exist and failed the lint gate.
   useEffect(() => {
     if (!isMobile) return;
     void handleCache(undefined);
-    // handleCache is stable for this purpose; re-running per render is wrong.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMobile]);
 
   useEffect(() => {
