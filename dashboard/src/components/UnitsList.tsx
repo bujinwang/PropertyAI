@@ -10,11 +10,12 @@ import {
   IconButton,
   Typography,
   Box,
+  Alert,
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AssignmentIcon from '@mui/icons-material/Assignment';
-import { Unit } from '../services/dashboardService';
+import { Unit, dashboardService } from '../services/dashboardService';
 
 import AssignmentModal from './AssignmentModal';
 
@@ -30,6 +31,72 @@ const UnitsList: React.FC<UnitsListProps> = ({ units, propertyId, onEdit, onDele
   const [openAssignModal, setOpenAssignModal] = useState(false);
   const [assignMode, setAssignMode] = useState<'assign' | 'unassign'>('assign');
   const [currentUnitId, setCurrentUnitId] = useState<string | undefined>();
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assignSaving, setAssignSaving] = useState(false);
+
+  interface AssignmentSubmitPayload {
+    tenantId?: string;
+    unitId?: string;
+    leaseStart?: Date | string | null;
+    leaseEnd?: Date | string | null;
+    mode: 'assign' | 'unassign' | 'bulk';
+  }
+
+  const toDate = (value?: Date | string | null): Date | undefined => {
+    if (!value) return undefined;
+    return value instanceof Date ? value : new Date(value);
+  };
+
+  const handleAssignSubmit = async (data: AssignmentSubmitPayload) => {
+    if (assignSaving) return;
+    setAssignSaving(true);
+    setAssignError(null);
+
+    try {
+      if (data.mode === 'assign') {
+        const unitId = data.unitId || currentUnitId;
+        const leaseStart = toDate(data.leaseStart);
+
+        if (!unitId || !data.tenantId || !leaseStart) {
+          throw new Error('A tenant, a unit and a lease start date are required.');
+        }
+
+        await dashboardService.assignTenantToUnit(
+          data.tenantId,
+          unitId,
+          leaseStart,
+          toDate(data.leaseEnd)
+        );
+      } else {
+        if (!currentUnitId) {
+          throw new Error('No unit selected.');
+        }
+
+        const assignments = await dashboardService.getAssignments();
+        const active = assignments.find(
+          assignment => assignment.unitId === currentUnitId && assignment.status === 'active'
+        );
+
+        if (!active) {
+          throw new Error('No active assignment found for this unit.');
+        }
+
+        await dashboardService.unassignTenant(active.id);
+      }
+
+      setOpenAssignModal(false);
+      setCurrentUnitId(undefined);
+
+      // Trigger parent callback to refetch data / invalidate queries
+      if (onAssignmentChange) {
+        onAssignmentChange();
+      }
+    } catch (error) {
+      setAssignError(error instanceof Error ? error.message : 'Assignment failed.');
+    } finally {
+      setAssignSaving(false);
+    }
+  };
 
   if (units.length === 0) {
     return (
@@ -41,19 +108,13 @@ const UnitsList: React.FC<UnitsListProps> = ({ units, propertyId, onEdit, onDele
     );
   }
 
-  const handleAssignSubmit = (data: any) => {
-    console.log('Assignment data:', data); // Placeholder until service implemented
-    setOpenAssignModal(false);
-    setCurrentUnitId(undefined);
-    
-    // Trigger parent callback to refetch data / invalidate queries
-    if (onAssignmentChange) {
-      onAssignmentChange();
-    }
-  };
-
   return (
     <>
+      {assignError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setAssignError(null)}>
+          {assignError}
+        </Alert>
+      )}
       <TableContainer component={Paper}>
         <Table aria-label="units table">
           <TableHead>
