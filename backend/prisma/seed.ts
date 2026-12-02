@@ -24,26 +24,24 @@ function getVendorSpecialty(email: string): string {
 async function seedPostgreSQL() {
   console.log("🌱 Starting PostgreSQL database seeding...");
   try {
-    // Clear existing data in a specific order to avoid foreign key constraints
+    // Clear existing data. TRUNCATE ... CASCADE lets Postgres resolve foreign
+    // key order itself: the previous hand-ordered deleteMany list broke as soon
+    // as a child table was added (re-seeding an existing database failed with
+    // P2003 on WorkOrder_maintenanceRequestId_fkey because work orders outlive
+    // their maintenance requests in that list). `_prisma_migrations` is
+    // excluded so the migration ledger survives, mirroring
+    // src/__tests__/testDb.ts.
     console.log("Clearing existing PostgreSQL data...");
-    await prisma.$transaction([
-      // Delete in reverse dependency order
-      prisma.application.deleteMany(),
-      prisma.permission.deleteMany(),
-      prisma.role.deleteMany(),
-      prisma.transaction.deleteMany(),
-      prisma.notification.deleteMany(),
-      prisma.message.deleteMany(),
-      prisma.document.deleteMany(),
-      prisma.maintenanceRequest.deleteMany(),
-      prisma.tenantRating.deleteMany(), // Add this line to fix foreign key constraint
-      prisma.lease.deleteMany(),
-      prisma.rentalImage.deleteMany(),
-      prisma.rental.deleteMany(),
-      prisma.marketData.deleteMany(),
-      prisma.vendor.deleteMany(),
-      prisma.user.deleteMany(),
-    ]);
+    const tables = await prisma.$queryRawUnsafe<Array<{ tablename: string }>>(
+      `SELECT tablename FROM pg_tables WHERE schemaname = $1 AND tablename NOT LIKE $2`,
+      "public",
+      "_prisma%"
+    );
+    if (tables.length > 0) {
+      const tableList = tables.map(({ tablename }) => `"${tablename}"`).join(", ");
+      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`);
+    }
+
     console.log("PostgreSQL data cleared.");
 
     // Seed Permissions
@@ -137,6 +135,21 @@ async function seedPostgreSQL() {
       createdUsers.push(user);
     }
     console.log(`Seeded ${createdUsers.length} users.`);
+
+    // The seed data files reference users by a positional 1-based id ("2" is
+    // sarah.manager, "4" the first tenant), but Prisma generates cuid ids.
+    // Records that stored those ids — seed/data/messages.ts does — therefore
+    // never resolved their sender/receiver and every message was skipped,
+    // leaving the sentiment-analytics tables empty. Map the seed ids to the
+    // rows actually created instead of relying on id equality.
+    const userBySeedId = new Map<string, (typeof createdUsers)[number]>();
+    users.forEach((userData, index) => {
+      const created = createdUsers[index];
+      if (created) {
+        userBySeedId.set(String(index + 1), created);
+        userBySeedId.set(userData.email, created);
+      }
+    });
 
     // Create Vendor records for VENDOR role users
     const vendorUsers = createdUsers.filter((u) => u.role === "VENDOR");
@@ -294,7 +307,10 @@ async function seedPostgreSQL() {
 
     // Seed Maintenance Requests using comprehensive data
     const createdMaintenanceRequests = [];
-    for (const requestData of maintenanceRequests) {
+    // Seed ids for maintenance requests are positional too ("1", "2", "6"),
+    // so track which array entry produced which row for the message lookups.
+    const maintenanceRequestBySeedId = new Map<string, any>();
+    for (const [requestIndex, requestData] of maintenanceRequests.entries()) {
       // Map rental references
       const unitIndex = parseInt(requestData.unitId) - 1;
       const unitData = units[unitIndex];
@@ -333,6 +349,8 @@ async function seedPostgreSQL() {
         },
       });
       createdMaintenanceRequests.push(maintenanceRequest);
+      maintenanceRequestBySeedId.set(String(requestIndex + 1), maintenanceRequest);
+      maintenanceRequestBySeedId.set(requestData.title, maintenanceRequest);
     }
     console.log(
       `Seeded ${createdMaintenanceRequests.length} maintenance requests.`
@@ -341,29 +359,28 @@ async function seedPostgreSQL() {
     // Seed Messages with sentiment analytics
     const createdMessages = [];
     for (const messageData of messages) {
-      // Find sender and receiver users
-      const sender = createdUsers.find(u => u.id === messageData.senderId);
-      const receiver = createdUsers.find(u => u.id === messageData.receiverId);
-      
+      // Find sender and receiver users through the seed-id map
+      const sender = userBySeedId.get(messageData.senderId);
+      const receiver = userBySeedId.get(messageData.receiverId);
+
       if (!sender || !receiver) {
-        console.warn(`Sender or receiver not found for message, skipping...`);
+        console.warn(
+          `Sender or receiver not found for message "${messageData.content.slice(0, 40)}...", skipping...`
+        );
         continue;
       }
 
-      // Find maintenance request if specified
-      let maintenanceRequest = null;
-      if (messageData.maintenanceRequestId) {
-        maintenanceRequest = createdMaintenanceRequests.find(
-          mr => mr.id === messageData.maintenanceRequestId
-        );
-      }
+      // Find maintenance request if specified (seed ids are positional)
+      const linkedMaintenanceRequest = messageData.maintenanceRequestId
+        ? maintenanceRequestBySeedId.get(messageData.maintenanceRequestId)
+        : undefined;
 
       const message = await prisma.message.create({
         data: {
           content: messageData.content,
-          senderId: messageData.senderId,
-          receiverId: messageData.receiverId,
-          maintenanceRequestId: messageData.maintenanceRequestId || null,
+          senderId: sender.id,
+          receiverId: receiver.id,
+          maintenanceRequestId: linkedMaintenanceRequest?.id ?? null,
           sentAt: messageData.createdAt ? new Date(messageData.createdAt) : new Date(),
           readAt: messageData.readAt ? new Date(messageData.readAt) : null,
           sentiment: messageData.sentiment || 'NEUTRAL',

@@ -5,9 +5,9 @@
   "main": "dist/index.js",
   "scripts": {
     "start": "node dist/index.js",
-    "start:python": "python src/predictive-analytics/src/deployment/deploy_model.py",
-    "dev": "concurrently \"npm:dev:node\" \"npm:start:python\"",
+    "dev": "npm run dev:node",
     "dev:node": "node --require ts-node/register src/index.ts",
+    "dev:ml": "python3 src/predictive-analytics/api-simple.py",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",

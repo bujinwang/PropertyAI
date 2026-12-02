@@ -148,6 +148,15 @@ PropertyManagementAI is a comprehensive, open-source property management platfor
    backend's CORS allow-list (`backend/src/app.ts`), while Vite's default 5173
    is not, so the browser would block every API call.
 
+   **ML predictions are optional.** `npm run dev:backend` starts Node only;
+   every ML call falls back to the rule-based path when the Flask service is
+   absent. To run the real service (needs `python3`, `flask` and
+   `flask-cors` on `:5001`):
+
+   ```bash
+   cd backend && npm run dev:ml
+   ```
+
    Seeded logins all use the password `Password123!` — e.g.
    `admin@propertyai.com` (ADMIN), `sarah.manager@propertyai.com`
    (PROPERTY_MANAGER), `john.tenant@example.com` (TENANT),
