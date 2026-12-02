@@ -1,6 +1,6 @@
 # Known Limitations — Blocked on Product Decisions
 
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-02
 **Status of the build:** all automated gates pass. The items below are **not**
 bugs that a coding pass can close — each needs a product decision or new
 infrastructure before code can be written against it. They are recorded here so
@@ -192,6 +192,14 @@ release** — these are the genuine hard cases, not skipped work:
   npm could not satisfy that against `@expo/cli`'s nested tar 7.x (the override
   left `invalid` entries and was withdrawn). `tar` runs at install time
   (prebuild extraction), never on a request path.
+
+**Update (2026-12-02, Expo SDK 58 upgrade):** propertyapp moved from Expo
+53 / RN 0.74 to Expo 58 / RN 0.88 / React 19, which updates most of the
+expired Expo and React Native transitive packages. The two criticals above
+remain: `proxy-addr` is pinned by express 4.x, and `tar@6.x` comes from
+`@mapbox/node-pre-gyp` (bcrypt's install-time dependency). Current counts:
+critical 2, high 59, moderate 87, low 5, total 153. See
+`docs/EXPO-SDK-58-UPGRADE.md` for the upgrade details.
 
 For context, the previously-alarming transitive advisories that round 3 *did*
 close were `handlebars` (pulled in by `ts-jest` only — test-time, never shipped)

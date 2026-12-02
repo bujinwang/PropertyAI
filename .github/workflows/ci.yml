@@ -313,10 +313,21 @@ jobs:
       # This job did not exist before 2026-12-02: propertyapp's Jest suite was
       # never executed by CI, so its 3 failing tests (a hoisted react-native
       # version conflict) went unnoticed indefinitely. The suite is green now,
-      # so this is a hard gate with no baseline.
+      # so this is a hard gate with no baseline. The Expo 58 upgrade added 4
+      # config regression tests that assert the React/RN pins survive.
       run: |
         cd propertyapp
         timeout --kill-after=30s 600 npm test -- --watchAll=false
+
+    - name: Check Expo SDK 58 dependency alignment
+      # The SDK 58 upgrade moved react-native-reanimated 4.x to an explicit
+      # react-native-worklets peer, and bumped metro-runtime / notifications /
+      # pager-view. `expo install --check` is the authoritative version check
+      # and exits non-zero on drift, so it is a hard gate: a mismatched native
+      # module can crash a release build even when Jest and tsc are green.
+      run: |
+        cd propertyapp
+        npx expo install --check
 
   lint-and-format:
     name: Code Quality
@@ -369,11 +380,15 @@ jobs:
       #   Nothing imported the service's duplicates and no component read any of
       #   their extra fields, so the service now re-exports the canonical model
       #   instead of casting at 8 call sites. The whole monorepo is at 0.
-      #   Never raise this number.
+      #   The Expo SDK 58 upgrade (2026-12-02) fixed propertyapp's last 5
+      #   errors, caused by the hoisted React 18 `@types/react` winning over
+      #   the workspace's React 19 types for react-native-tab-view. Pinning
+      #   `paths.react` in propertyapp/tsconfig.json keeps all four workspaces
+      #   at 0. Never raise this number.
       run: |
         BASELINE=0
         total=0
-        for w in backend dashboard ContractorApp; do
+        for w in backend dashboard ContractorApp propertyapp; do
           out=$( (cd "$w" && npx tsc --noEmit) 2>&1 || true )
           n=$(printf '%s\n' "$out" | grep -c "error TS" || true)
           echo "$w: $n type errors"
