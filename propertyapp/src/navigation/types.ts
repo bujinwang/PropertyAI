@@ -1,27 +1,51 @@
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
+import type { UserRole } from '@/types/auth';
 
 export type RootStackParamList = {
   // ── Live tree: routes registered by RootNavigator (the active navigator,
   // reached from App.tsx → RootNavigator). Keep these in sync with
   // RootNavigator.tsx; screens navigate to them via useNavigation<...>().
   Main: undefined;
-  AIGuidedSetupWizard: undefined;
-  ChatDetail:
-    | { conversationId?: string; rentalId?: string; unitId?: string }
+  /**
+   * `isFirstLogin` / `role` / `portfolioSize` let a caller pre-seed the wizard.
+   * All optional, so the existing bare `navigate('AIGuidedSetupWizard')` calls
+   * keep working; the screen falls back to the auth context when absent.
+   */
+  AIGuidedSetupWizard:
+    | {
+        isFirstLogin?: boolean;
+        role?: UserRole;
+        portfolioSize?: { properties: number; units: number };
+      }
     | undefined;
-  // Routes that live screens navigate to but that NO navigator registers.
-  //
-  // ⚠️ These are declared here purely so `navigation.navigate('X')` type-checks
-  // instead of needing `as any`. Declaring a route does NOT make it work:
-  // React Navigation only resolves routes registered as `<Stack.Screen name=…>`,
-  // and `defaultOnUnhandledAction` returns early in production, so navigating to
-  // any of these is a **silent no-op** (a dead button), not a crash.
-  //
-  // This is a known, unfixed product defect — see the navigation-target audit.
-  // The compiler used to flag these; this declaration trades that signal for
-  // lint cleanliness. Register the screen or delete the call site to fix it
-  // properly. Do not treat this block as evidence the routes exist.
+  ChatDetail: {
+    conversationId?: string;
+    rentalId?: string;
+    unitId?: string;
+    // Direct-chat entry points (InboxScreen / ConversationDetailScreen)
+    // address a conversation by chat id + display name.
+    chatId?: string;
+    recipientName?: string;
+  };
+  // ── Cross-tree flow entry points registered by RootNavigator.tsx. Routes
+  // that also belong to a nested stack (PropertyForm, UnitList, ...) are
+  // registered on the root stack as well: the root stack is an ancestor of
+  // every tab, so that is what lets `navigate('X')` from a screen outside the
+  // owning tab's stack resolve at runtime instead of being a silent no-op.
+  AdminDashboard: undefined;
+  DataPrivacyCompliance: undefined;
+  PaymentMethods: undefined;
+  Application: { unitId: string };
+  Dashboard: undefined;
+  Maintenance: undefined;
+  Payments: undefined;
+  TwoFactorAuth: undefined;
+
+  // ── Legacy declarations. These route names are no longer navigated to — the
+  // dead call sites were repointed to real routes or removed outright — but
+  // the declarations are kept because screens still derive their navigation
+  // prop types from them. Declaring a name here does NOT register a route.
   UserManagement: undefined;
   SystemSettings: undefined;
   Analytics: undefined;
@@ -31,25 +55,22 @@ export type RootStackParamList = {
   EditProfile: undefined;
   Support: undefined;
   About: undefined;
-  DataPrivacyCompliance: undefined;
   AddProperty: undefined;
-  CreateListing: undefined;
   Tasks: undefined;
   Messages: undefined;
   Reports: undefined;
   NotificationSettings: undefined;
-  PaymentMethods: undefined;
   ChangePassword: undefined;
-  TwoFactorAuth: undefined;
   ScheduleTour: { rentalId: string };
-  Application: { unitId: string };
-  Dashboard: undefined;
-  Maintenance: undefined;
-  Payments: undefined;
 
   // Auth Stack
   Login: undefined;
   Register: undefined;
+  /**
+   * Post-registration MFA enrolment. Registered on the unauthenticated branch
+   * of RootNavigator (same flow as Login/Register).
+   */
+  MFASetup: undefined;
   ForgotPassword: undefined;
   /**
    * Carries the reset token handed over by ForgotPasswordScreen
@@ -59,7 +80,7 @@ export type RootStackParamList = {
   ResetPassword: { token: string };
 
   // Public (unauthenticated) entry
-  PublicListing: undefined;
+  PublicListing: { listingId?: string } | undefined;
 
   // Main App Stack
   MainTabs: undefined;
@@ -72,15 +93,21 @@ export type RootStackParamList = {
   // Legacy routes (for backward compatibility)
   PropertyList: undefined;
   PropertyDetail: { propertyId: string };
-  PropertyForm: { propertyId?: string };
+  // `PropertyForm` is the generic property/rental creation form. It is declared
+  // with an optional params object so "Add Property" can navigate to it with no
+  // params at all (`propertyId` is only present when editing).
+  PropertyForm: { propertyId?: string } | undefined;
   
-  UnitList: { propertyId?: string };
+  UnitList: { propertyId?: string; propertyName?: string };
   UnitDetail: { unitId: string };
   UnitForm: { unitId?: string; propertyId?: string };
   
   ListingList: undefined;
   ListingDetail: { listingId: string };
   ListingForm: { listingId?: string };
+  // Listings are created from a property/unit context, so the params carry the
+  // owning ids. They are optional so an "empty" create still type-checks.
+  CreateListing: { unitId?: string; propertyId?: string };
   
   // Tenant Management
   TenantList: undefined;
@@ -151,7 +178,8 @@ export type MainTabParamList = {
  */
 export type ListingStackParamList = {
   ManageListings: undefined;
-  EditListing: undefined;
+  EditListing: { listingId: string };
+  CreateListing: { unitId?: string; propertyId?: string };
 };
 
 export type MaintenanceStackParamList = {

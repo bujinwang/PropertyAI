@@ -168,7 +168,6 @@ export const DataPrivacyComplianceScreen: React.FC = () => {
       tabStyle={styles.tab}
       activeColor="#0066cc"
       inactiveColor="#6c757d"
-      labelStyle={styles.tabLabel}
     />
   );
 
@@ -186,6 +185,9 @@ export const DataPrivacyComplianceScreen: React.FC = () => {
           onIndexChange={setIndex}
           renderTabBar={renderTabBar}
           initialLayout={{ width: Dimensions.get('window').width }}
+          // react-native-tab-view v4 moved label styling from a TabBar prop to
+          // the per-tab descriptor options.
+          commonOptions={{ labelStyle: styles.tabLabel }}
         />
       </View>
     </SafeAreaView>

@@ -194,7 +194,7 @@ export const TenantDashboardScreen: React.FC = () => {
   };
 
   const handlePayRent = () => {
-    navigation.navigate('PaymentList');
+    navigation.navigate('Payments');
   };
 
   const handleVisitorManagement = () => {
@@ -202,7 +202,7 @@ export const TenantDashboardScreen: React.FC = () => {
   };
 
   const handleSubmitMaintenance = () => {
-    navigation.navigate('MaintenanceForm', {});
+    navigation.navigate('Maintenance');
   };
 
   const handleViewDocument = (documentId: string) => {

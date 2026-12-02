@@ -11,6 +11,12 @@ interface CardProps {
 interface CardTitleProps {
   title: string;
   subtitle?: string;
+  /**
+   * Optional trailing content rendered on the right-hand side of the title row.
+   * Callers that previously passed a `right` render-prop (react-native-paper
+   * API) can pass the element directly.
+   */
+  right?: ReactNode;
   style?: StyleProp<ViewStyle>;
   titleStyle?: StyleProp<TextStyle>;
   subtitleStyle?: StyleProp<TextStyle>;
@@ -29,15 +35,31 @@ interface CardActionsProps {
 const CardTitle: React.FC<CardTitleProps> = ({
   title,
   subtitle,
+  right,
   style,
   titleStyle,
   subtitleStyle,
-}) => (
-  <View style={[styles.cardTitleContainer, style]}>
-    <Text style={[styles.cardTitle, titleStyle]}>{title}</Text>
-    {subtitle && <Text style={[styles.cardSubtitle, subtitleStyle]}>{subtitle}</Text>}
-  </View>
-);
+}) => {
+  const text = (
+    <>
+      <Text style={[styles.cardTitle, titleStyle]}>{title}</Text>
+      {subtitle && <Text style={[styles.cardSubtitle, subtitleStyle]}>{subtitle}</Text>}
+    </>
+  );
+
+  return (
+    <View
+      style={[
+        styles.cardTitleContainer,
+        right ? styles.cardTitleContainerRow : undefined,
+        style,
+      ]}
+    >
+      {right ? <View style={styles.cardTitleText}>{text}</View> : text}
+      {right}
+    </View>
+  );
+};
 
 const CardContent: React.FC<CardContentProps> = ({ children, style }) => (
   <View style={[styles.cardContent, style]}>{children}</View>
@@ -71,6 +93,14 @@ const styles = StyleSheet.create({
   },
   cardTitleContainer: {
     marginBottom: SPACING.md,
+  },
+  cardTitleContainerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  cardTitleText: {
+    flex: 1,
   },
   cardTitle: {
     fontSize: FONTS.sizes.lg,

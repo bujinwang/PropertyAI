@@ -73,7 +73,7 @@ export const OptimizedHomeScreen: React.FC = () => {
       type: 'property-management',
       data: [
         { title: 'View Properties', action: () => navigation.navigate('PropertyList') },
-        { title: 'Add Property', action: () => navigation.navigate('PropertyCreate') },
+        { title: 'Add Property', action: () => navigation.navigate('PropertyForm') },
       ],
     },
     {
@@ -81,7 +81,7 @@ export const OptimizedHomeScreen: React.FC = () => {
       title: 'Tenant Portal',
       type: 'tenant-portal',
       data: [
-        { title: 'Maintenance Request', action: () => navigation.navigate('MaintenanceCreate') },
+        { title: 'Maintenance Request', action: () => navigation.navigate('Maintenance') },
         { title: 'View Payments', action: () => navigation.navigate('Payments') },
       ],
     },
@@ -229,7 +229,7 @@ export const OptimizedHomeScreen: React.FC = () => {
                     <Button 
                       title="Create" 
                       variant="primary" 
-                      onPress={() => navigation.navigate('PropertyCreate')}
+                      onPress={() => navigation.navigate('PropertyForm')}
                     />
                   </Card.Actions>
                 </Card>
@@ -288,7 +288,7 @@ export const OptimizedHomeScreen: React.FC = () => {
               variant="outline"
               onPress={() => {
                 setIsQuickActionsOpen(false);
-                navigation.navigate('PropertyCreate');
+                navigation.navigate('PropertyForm');
               }}
               style={styles.sheetActionButton}
             />
@@ -297,7 +297,7 @@ export const OptimizedHomeScreen: React.FC = () => {
               variant="outline"
               onPress={() => {
                 setIsQuickActionsOpen(false);
-                navigation.navigate('MaintenanceCreate');
+                navigation.navigate('Maintenance');
               }}
               style={styles.sheetActionButton}
             />

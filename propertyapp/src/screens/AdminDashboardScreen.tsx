@@ -11,11 +11,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/contexts';
-import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { RootStackParamList } from '@/navigation/types';
-
-type AdminDashboardNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 /** Union of valid Ionicons glyph names, derived from the component's props. */
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -29,13 +24,6 @@ interface StatCard {
   trend: 'up' | 'down' | 'neutral';
 }
 
-interface QuickAction {
-  title: string;
-  icon: IoniconName;
-  color: string;
-  onPress: () => void;
-}
-
 interface RecentActivity {
   id: string;
   type: 'user' | 'property' | 'payment' | 'maintenance';
@@ -46,7 +34,6 @@ interface RecentActivity {
 
 export const AdminDashboardScreen: React.FC = () => {
   const { user } = useAuth();
-  const navigation = useNavigation<AdminDashboardNavigationProp>();
   const [selectedPeriod, setSelectedPeriod] = useState<'7d' | '30d' | '90d'>('30d');
 
   const stats: StatCard[] = [
@@ -81,45 +68,6 @@ export const AdminDashboardScreen: React.FC = () => {
       icon: 'alert-circle-outline',
       color: '#FF3B30',
       trend: 'down',
-    },
-  ];
-
-  const quickActions: QuickAction[] = [
-    {
-      title: 'Manage Users',
-      icon: 'people-outline',
-      color: '#007AFF',
-      onPress: () => navigation.navigate('UserManagement'),
-    },
-    {
-      title: 'System Settings',
-      icon: 'settings-outline',
-      color: '#5856D6',
-      onPress: () => navigation.navigate('SystemSettings'),
-    },
-    {
-      title: 'Analytics',
-      icon: 'analytics-outline',
-      color: '#FF9500',
-      onPress: () => navigation.navigate('Analytics'),
-    },
-    {
-      title: 'Data Export',
-      icon: 'download-outline',
-      color: '#34C759',
-      onPress: () => navigation.navigate('DataExport'),
-    },
-    {
-      title: 'AI Training',
-      icon: 'bulb-outline',
-      color: '#AF52DE',
-      onPress: () => navigation.navigate('AITraining'),
-    },
-    {
-      title: 'API Keys',
-      icon: 'key-outline',
-      color: '#FF2D92',
-      onPress: () => navigation.navigate('APIKeys'),
     },
   ];
 
@@ -215,19 +163,6 @@ export const AdminDashboardScreen: React.FC = () => {
     </Card>
   );
 
-  const renderQuickAction = (action: QuickAction) => (
-    <TouchableOpacity
-      key={action.title}
-      style={[styles.quickAction, { backgroundColor: `${action.color}15` }]}
-      onPress={action.onPress}
-    >
-      <View style={[styles.actionIcon, { backgroundColor: action.color }]}>
-        <Ionicons name={action.icon} size={24} color="#fff" />
-      </View>
-      <Text style={[styles.actionTitle, { color: action.color }]}>{action.title}</Text>
-    </TouchableOpacity>
-  );
-
   const renderActivityItem = (activity: RecentActivity) => (
     <View key={activity.id} style={styles.activityItem}>
       <View style={[styles.activityIcon, { backgroundColor: `${getActivityColor(activity.type)}15` }]}>
@@ -283,16 +218,6 @@ export const AdminDashboardScreen: React.FC = () => {
         <View style={styles.statsContainer}>
           {stats.map(renderStatCard)}
         </View>
-
-        {/* Quick Actions */}
-        <Card style={styles.section}>
-          <Card.Title title="Quick Actions" />
-          <Card.Content>
-            <View style={styles.quickActionsGrid}>
-              {quickActions.map(renderQuickAction)}
-            </View>
-          </Card.Content>
-        </Card>
 
         {/* System Status */}
         <Card style={styles.section}>

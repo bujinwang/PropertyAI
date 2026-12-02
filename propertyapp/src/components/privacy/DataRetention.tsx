@@ -111,7 +111,7 @@ const PolicyCard: React.FC<PolicyCardProps> = ({ policy, expanded, onToggleExpan
       <Card.Title 
         title={typeInfo.title}
         subtitle={formatRetentionPeriod(policy)}
-        right={() => <SensitivityBadge sensitivity={typeInfo.sensitivity} />}
+        right={<SensitivityBadge sensitivity={typeInfo.sensitivity} />}
       />
       <Card.Content>
         <Text style={styles.policyDescription}>{policy.description}</Text>
@@ -216,11 +216,11 @@ const DataItemCard: React.FC<DataItemCardProps> = ({ item, onRequestDeletion }) 
       <Card.Title 
         title={item.description}
         subtitle={typeInfo.title}
-        right={() => (
+        right={
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
             <Text style={styles.statusText}>{item.status.replace('_', ' ').toUpperCase()}</Text>
           </View>
-        )}
+        }
       />
       <Card.Content>
         <View style={styles.dataItemContent}>
@@ -388,7 +388,7 @@ export const DataRetention: React.FC = () => {
       <Card style={styles.complianceCard}>
         <Card.Title 
           title="Compliance Status" 
-          right={() => (
+          right={
             <View style={styles.complianceStatusContainer}>
               <MaterialIcons 
                 name={complianceInfo.compliant ? "check-circle" : "warning"} 
@@ -396,7 +396,7 @@ export const DataRetention: React.FC = () => {
                 color={complianceInfo.compliant ? "#28a745" : "#ffc107"} 
               />
             </View>
-          )}
+          }
         />
         <Card.Content>
           <Text style={styles.complianceStatus}>

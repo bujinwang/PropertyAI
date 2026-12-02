@@ -11,7 +11,7 @@ import {
 import { NavigationProps } from '../navigation/types';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type PaymentMethodScreenProps = NavigationProps<'PaymentList'>;
+type PaymentMethodScreenProps = NavigationProps<'PaymentMethods'>;
 
 interface PaymentMethod {
   id: string;
@@ -58,9 +58,9 @@ export function PaymentMethodScreen({ navigation }: PaymentMethodScreenProps) {
       'Add Payment Method',
       'Choose payment method type',
       [
-        { text: 'Credit/Debit Card', onPress: () => navigation.navigate('PaymentList') },
-        { text: 'Bank Account', onPress: () => navigation.navigate('PaymentList') },
-        { text: 'Digital Wallet', onPress: () => navigation.navigate('PaymentList') },
+        { text: 'Credit/Debit Card', onPress: () => navigation.navigate('Payments') },
+        { text: 'Bank Account', onPress: () => navigation.navigate('Payments') },
+        { text: 'Digital Wallet', onPress: () => navigation.navigate('Payments') },
         { text: 'Cancel', style: 'cancel' },
       ]
     );
@@ -73,9 +73,7 @@ export function PaymentMethodScreen({ navigation }: PaymentMethodScreenProps) {
   const handleContinue = () => {
     const selectedPaymentMethod = mockPaymentMethods.find(m => m.id === selectedMethod);
     if (selectedPaymentMethod) {
-      navigation.navigate('PaymentDetail', {
-        paymentId: 'new-payment',
-      });
+      navigation.navigate('Payments');
     }
   };
 

@@ -5,11 +5,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '@/constants/theme';
 import { PropertyFormScreen } from '@/screens/PropertyFormScreen';
 import ManageListingsScreen from '@/screens/ManageListingsScreen'; // Import the actual property list screen
+import UnitListScreen from '@/screens/UnitListScreen';
+import UnitFormScreen from '@/screens/UnitFormScreen';
 
 // Define stack param list with proper types
 export type PropertyStackParamList = { // Export the type
   PropertyList: undefined;
   PropertyForm: { propertyId?: string };
+  UnitList: { propertyId?: string; propertyName?: string };
+  UnitForm: { unitId?: string; propertyId?: string };
 };
 
 const Stack = createStackNavigator<PropertyStackParamList>();
@@ -53,6 +57,16 @@ const PropertyStackNavigator = () => {
         options={({ route }) => ({
           title: route.params?.propertyId ? 'Edit Property' : 'Add Property',
         })}
+      />
+      <Stack.Screen
+        name="UnitList"
+        component={UnitListScreen}
+        options={{ title: 'Units' }}
+      />
+      <Stack.Screen
+        name="UnitForm"
+        component={UnitFormScreen}
+        options={{ title: 'Unit' }}
       />
     </Stack.Navigator>
   );

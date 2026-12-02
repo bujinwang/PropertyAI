@@ -11,7 +11,7 @@ export const aiTransparencyService = {
    */
   getAIDataUsage: async (): Promise<AIDataUsage> => {
     try {
-      const response = await api.get('/ai/data-usage');
+      const response = await api.get<AIDataUsage>('/ai/data-usage');
       return response;
     } catch (error) {
       console.error('Error fetching AI data usage:', error);
@@ -158,7 +158,7 @@ export const aiTransparencyService = {
     enabled: boolean
   ): Promise<{ success: boolean }> => {
     try {
-      const response = await api.patch('/ai/data-processing', {
+      const response = await api.patch<{ success: boolean }>('/ai/data-processing', {
         categoryId,
         processingTypeId,
         enabled
@@ -178,7 +178,7 @@ export const aiTransparencyService = {
    */
   updateModelTrainingOptOut: async (optedOut: boolean): Promise<{ success: boolean }> => {
     try {
-      const response = await api.patch('/ai/model-training-opt-out', {
+      const response = await api.patch<{ success: boolean }>('/ai/model-training-opt-out', {
         optedOut
       });
       return response;

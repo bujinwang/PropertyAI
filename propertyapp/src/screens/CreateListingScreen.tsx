@@ -19,8 +19,7 @@ import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
 import { RootStackParamList } from '@/navigation/types';
 import { rentalService } from '@/services/rentalService';
-import { CreateRentalDto } from '@/types/rental';
-import { Rental } from '@/types/rental';
+import { CreateRentalDto, PropertyType, Rental, RentalStatus } from '@/types/rental';
 
 type CreateListingScreenRouteProp = RouteProp<RootStackParamList, 'CreateListing'>;
 
@@ -28,7 +27,7 @@ interface CreateListingFormValues {
   title: string;
   description: string;
   price: string;
-  status: string;
+  status: RentalStatus;
 }
 
 const validationSchema = Yup.object().shape({
@@ -61,8 +60,9 @@ const CreateListingScreen = () => {
 
   const loadDetails = async () => {
     try {
-      if (unitId || propertyId) {
-        const rentalData = await rentalService.getRentalById(unitId || propertyId);
+      const rentalId = unitId || propertyId;
+      if (rentalId) {
+        const rentalData = await rentalService.getRentalById(rentalId);
         setRental(rentalData);
         setListingType(rentalData.unitNumber ? 'UNIT' : 'PROPERTY');
       }
@@ -76,7 +76,13 @@ const CreateListingScreen = () => {
     title: '',
     description: '',
     price: '',
-    status: 'DRAFT',
+    status: RentalStatus.DRAFT,
+  };
+
+  const getAmenityList = (amenities: Rental['amenities']): string[] => {
+    if (!amenities) return [];
+    if (Array.isArray(amenities)) return amenities;
+    return Object.keys(amenities).filter((key) => Boolean(amenities[key]));
   };
 
   const handleSubmit = async (values: CreateListingFormValues) => {
@@ -90,9 +96,9 @@ const CreateListingScreen = () => {
         city: rental?.city || '',
         state: rental?.state || '',
         zipCode: rental?.zipCode || '',
-        propertyType: rental?.propertyType || 'APARTMENT',
+        propertyType: rental?.propertyType || PropertyType.APARTMENT,
         status: values.status,
-        isActive: values.status === 'ACTIVE',
+        isActive: values.status === RentalStatus.ACTIVE,
         managerId: rental?.managerId || '',
         ownerId: rental?.ownerId || '',
         createdById: rental?.createdById || '',
@@ -144,8 +150,8 @@ const CreateListingScreen = () => {
         description += ` located on floor ${rental.floorNumber}`;
       }
       
-      if (rental.amenities && Object.keys(rental.amenities).length > 0) {
-        const amenityList = Object.keys(rental.amenities).filter(key => rental.amenities[key]);
+      const amenityList = getAmenityList(rental.amenities);
+      if (amenityList.length > 0) {
         description += `. Features include: ${amenityList.join(', ')}`;
       }
       
@@ -168,8 +174,8 @@ const CreateListingScreen = () => {
         description += `. This ${rental.totalUnits}-unit ${rental.propertyType} offers great investment potential`;
       }
       
-      if (rental.amenities && Object.keys(rental.amenities).length > 0) {
-        const amenityList = Object.keys(rental.amenities).filter(key => rental.amenities[key]);
+      const amenityList = getAmenityList(rental.amenities);
+      if (amenityList.length > 0) {
         description += `. Features include: ${amenityList.join(', ')}`;
       }
       
@@ -219,31 +225,31 @@ const CreateListingScreen = () => {
             Create {listingType === 'UNIT' ? 'Unit' : 'Property'} Listing
           </Text>
           <Text style={styles.subtitle}>
-            {listingType === 'UNIT' ? `Unit ${unit?.unitNumber}` : property?.name || 'Property'}
+            {listingType === 'UNIT' ? `Unit ${rental.unitNumber ?? ''}` : rental.title || 'Property'}
           </Text>
         </View>
 
-        {listingType === 'UNIT' && unit && (
+        {listingType === 'UNIT' && (
           <View style={styles.unitInfo}>
             <View style={styles.unitDetails}>
               <Text style={styles.unitSpecs}>
-                {unit.bedrooms || 0} bed • {unit.bathrooms || 0} bath • {unit.size || 0} sq ft
+                {rental.bedrooms || 0} bed • {rental.bathrooms || 0} bath • {rental.size || 0} sq ft
               </Text>
-              {unit.rent && (
-                <Text style={styles.unitRent}>Current rent: ${unit.rent}/month</Text>
+              {rental.rent && (
+                <Text style={styles.unitRent}>Current rent: ${rental.rent}/month</Text>
               )}
             </View>
           </View>
         )}
 
-        {listingType === 'PROPERTY' && property && (
+        {listingType === 'PROPERTY' && (
           <View style={styles.unitInfo}>
             <View style={styles.unitDetails}>
               <Text style={styles.unitSpecs}>
-                {property.propertyType} • {property.totalUnits} unit{property.totalUnits !== 1 ? 's' : ''}
+                {rental.propertyType} • {rental.totalUnits} unit{rental.totalUnits !== 1 ? 's' : ''}
               </Text>
               <Text style={styles.unitRent}>
-                {property.address || property.city}, {property.state}
+                {rental.address || rental.city}, {rental.state}
               </Text>
             </View>
           </View>
@@ -309,14 +315,14 @@ const CreateListingScreen = () => {
                   <TouchableOpacity
                     style={[
                       styles.statusOption,
-                      values.status === ListingStatus.DRAFT && styles.activeStatus,
+                      values.status === RentalStatus.DRAFT && styles.activeStatus,
                     ]}
-                    onPress={() => setFieldValue('status', ListingStatus.DRAFT)}
+                    onPress={() => setFieldValue('status', RentalStatus.DRAFT)}
                   >
                     <Text
                       style={[
                         styles.statusText,
-                        values.status === ListingStatus.DRAFT && styles.activeStatusText,
+                        values.status === RentalStatus.DRAFT && styles.activeStatusText,
                       ]}
                     >
                       Draft
@@ -326,14 +332,14 @@ const CreateListingScreen = () => {
                   <TouchableOpacity
                     style={[
                       styles.statusOption,
-                      values.status === ListingStatus.ACTIVE && styles.activeStatus,
+                      values.status === RentalStatus.ACTIVE && styles.activeStatus,
                     ]}
-                    onPress={() => setFieldValue('status', ListingStatus.ACTIVE)}
+                    onPress={() => setFieldValue('status', RentalStatus.ACTIVE)}
                   >
                     <Text
                       style={[
                         styles.statusText,
-                        values.status === ListingStatus.ACTIVE && styles.activeStatusText,
+                        values.status === RentalStatus.ACTIVE && styles.activeStatusText,
                       ]}
                     >
                       Active
@@ -376,6 +382,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: SPACING.sm,
+    fontSize: FONTS.sizes.md,
+    color: COLORS.text.secondary,
   },
   header: {
     marginBottom: SPACING.lg,

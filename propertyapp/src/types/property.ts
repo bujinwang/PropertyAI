@@ -25,4 +25,7 @@ export interface UpdatePropertyRequest {
 }
 
 // Re-export for backward compatibility during transition
-export { Rental as PropertyReplacement } from './rental';
+// `PropertyType` is an enum (a value), so it must stay a value re-export;
+// `PropertyReplacement` is a type and needs `export type` under isolatedModules.
+export { PropertyType } from './rental';
+export type { Rental as PropertyReplacement } from './rental';

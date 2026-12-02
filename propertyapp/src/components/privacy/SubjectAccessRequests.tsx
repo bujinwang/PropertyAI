@@ -57,14 +57,14 @@ const RequestTypeCard: React.FC<RequestTypeCardProps> = ({ type, selected, onSel
           {selected && (
             <View style={styles.expandedTypeInfo}>
               <View style={styles.requirementSection}>
-                <Text style={styles.sectionTitle}>Requirements:</Text>
+                <Text style={styles.subsectionTitle}>Requirements:</Text>
                 {typeInfo.requirements.map((req, idx) => (
                   <Text key={`req-${idx}`} style={styles.listItem}>• {req}</Text>
                 ))}
               </View>
               
               <View style={styles.processSection}>
-                <Text style={styles.sectionTitle}>Process:</Text>
+                <Text style={styles.subsectionTitle}>Process:</Text>
                 {typeInfo.process.map((step, idx) => (
                   <Text key={`process-${idx}`} style={styles.listItem}>
                     {idx + 1}. {step}
@@ -94,12 +94,12 @@ const DataCategoryItem: React.FC<DataCategoryItemProps> = ({ category, selected,
     <Card style={styles.categoryCard}>
       <Card.Title 
         title={info.title}
-        right={(props) => (
+        right={
           <Checkbox
-            status={selected ? 'checked' : 'unchecked'}
+            checked={selected}
             onPress={onToggle}
           />
-        )}
+        }
       />
       <Card.Content>
         <Text style={styles.categoryDescription}>{info.description}</Text>
@@ -117,7 +117,7 @@ const DataCategoryItem: React.FC<DataCategoryItemProps> = ({ category, selected,
           <View style={styles.expandedCategoryInfo}>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Examples:</Text>
-              <View style={styles.infoValue}>
+              <View>
                 {info.examples.map((example, idx) => (
                   <Text key={`example-${idx}`} style={styles.exampleItem}>• {example}</Text>
                 ))}
@@ -170,12 +170,12 @@ const RequestHistoryItem: React.FC<RequestHistoryItemProps> = ({ request, onCanc
       <Card.Title 
         title={typeInfo.title}
         subtitle={`Requested on ${requestDate}`}
-        right={(props) => (
+        right={
           <View style={styles.statusBadge}>
             <View style={[styles.statusIndicator, { backgroundColor: getStatusColor(request.status) }]} />
             <Text style={styles.statusText}>{request.status}</Text>
           </View>
-        )}
+        }
       />
       <Card.Content>
         <View style={styles.historyItemContent}>
@@ -232,10 +232,8 @@ const RequestHistoryItem: React.FC<RequestHistoryItemProps> = ({ request, onCanc
             mode="contained"
             onPress={onDownload}
             style={styles.downloadButton}
-            icon="download"
-          >
-            Download Data
-          </Button>
+            title="Download Data"
+          />
         )}
       </Card.Actions>
     </Card>
@@ -588,10 +586,8 @@ export const SubjectAccessRequests: React.FC = () => {
         mode="contained"
         onPress={() => setShowNewRequestModal(true)}
         style={styles.newRequestButton}
-        icon={({ color }) => <FontAwesome name="plus" size={16} color={color} />}
-      >
-        New Data Request
-      </Button>
+        title="New Data Request"
+      />
       
       <View style={styles.requestsContainer}>
         <Text style={styles.requestsTitle}>Your Request History</Text>
@@ -883,7 +879,7 @@ const styles = StyleSheet.create({
   processSection: {
     marginTop: 4,
   },
-  sectionTitle: {
+  subsectionTitle: {
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 8,

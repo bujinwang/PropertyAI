@@ -94,7 +94,7 @@ export const HomeScreen: React.FC = () => {
               <PermissionGate resource={Resource.PROPERTIES} action={Action.CREATE}>
                 <Button 
                   mode="outlined" 
-                  onPress={() => navigation.navigate('AddProperty')}
+                  onPress={() => navigation.navigate('PropertyForm')}
                 >
                   Add Property
                 </Button>
@@ -117,14 +117,6 @@ export const HomeScreen: React.FC = () => {
               >
                 Admin Dashboard
               </Button>
-              <PermissionGate permissions={[Permissions.USERS_VIEW, Permissions.USERS_EDIT]}>
-                <Button 
-                  mode="outlined" 
-                  onPress={() => navigation.navigate('UserManagement')}
-                >
-                  Manage Users
-                </Button>
-              </PermissionGate>
             </Card.Actions>
           </Card>
         </PermissionGate>
@@ -144,7 +136,7 @@ export const HomeScreen: React.FC = () => {
               <PermissionGate resource={Resource.MAINTENANCE} action={Action.CREATE}>
                 <Button 
                   mode="contained" 
-                  onPress={() => navigation.navigate('MaintenanceRequest')}
+                  onPress={() => navigation.navigate('Maintenance')}
                 >
                   Maintenance Request
                 </Button>
@@ -174,14 +166,6 @@ export const HomeScreen: React.FC = () => {
                 onPress={() => navigation.navigate('AIGuidedSetupWizard')}
               >
                 Setup Wizard
-              </Button>
-            </PermissionGate>
-            <PermissionGate resource={Resource.AI_FEATURES} action={Action.GENERATE}>
-              <Button 
-                mode="outlined" 
-                onPress={() => navigation.navigate('AIRecommendations')}
-              >
-                Get Recommendations
               </Button>
             </PermissionGate>
           </Card.Actions>

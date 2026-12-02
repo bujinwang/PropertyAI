@@ -51,11 +51,6 @@ export const PropertyDetailScreen: React.FC = () => {
     navigation.navigate('ChatDetail', { rentalId: propertyId });
   };
 
-  const handleSchedule = () => {
-    // Navigate to scheduling screen
-    navigation.navigate('ScheduleTour', { rentalId: propertyId });
-  };
-
   const handleViewUnits = () => {
     navigation.navigate('UnitList', { 
       propertyId: rental?.id, 
@@ -86,19 +81,6 @@ export const PropertyDetailScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Deprecation Notice */}
-      <View style={styles.deprecationNotice}>
-        <Ionicons name="warning" size={16} color="#FF9500" />
-        <Text style={styles.deprecationText}>
-          This view is deprecated. Use the new Rental Detail view instead.
-        </Text>
-        <TouchableOpacity 
-          onPress={() => navigation.navigate('RentalDetail', { rentalId: rental.id })}
-        >
-          <Text style={styles.deprecationLink}>Switch to new view</Text>
-        </TouchableOpacity>
-      </View>
-
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header Image */}
         <View style={styles.imageContainer}>
@@ -208,12 +190,6 @@ export const PropertyDetailScreen: React.FC = () => {
               title="Contact Agent"
               variant="primary"
               onPress={handleContact}
-              style={styles.button}
-            />
-            <Button
-              title="Schedule Tour"
-              variant="outline"
-              onPress={handleSchedule}
               style={styles.button}
             />
           </View>

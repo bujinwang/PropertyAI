@@ -16,7 +16,7 @@ import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
 import { RootStackParamList } from '@/navigation/types';
 import { rentalService } from '@/services/rentalService';
-import { CreateRentalDto } from '@/types/rental';
+import { CreateRentalDto, PropertyType, RentalType } from '@/types/rental';
 
 type UnitFormScreenRouteProp = RouteProp<RootStackParamList, 'UnitForm'>;
 
@@ -97,8 +97,8 @@ const UnitFormScreen = () => {
         city: values.city,
         state: values.state,
         zipCode: values.zipCode,
-        propertyType: 'APARTMENT',
-        type: 'UNIT',
+        propertyType: PropertyType.APARTMENT,
+        type: RentalType.UNIT,
         parentRentalId: propertyId,
         managerId: '', // Would need to get from context
         ownerId: '', // Would need to get from context
@@ -143,7 +143,7 @@ const UnitFormScreen = () => {
                 value={values.unitNumber}
                 onChangeText={handleChange('unitNumber')}
                 onBlur={handleBlur('unitNumber')}
-                error={touched.unitNumber && errors.unitNumber}
+                error={touched.unitNumber ? errors.unitNumber : undefined}
                 placeholder="e.g., 101A"
               />
 
@@ -152,7 +152,7 @@ const UnitFormScreen = () => {
                 value={values.address}
                 onChangeText={handleChange('address')}
                 onBlur={handleBlur('address')}
-                error={touched.address && errors.address}
+                error={touched.address ? errors.address : undefined}
                 placeholder="e.g., 123 Main St"
               />
 
@@ -161,7 +161,7 @@ const UnitFormScreen = () => {
                 value={values.city}
                 onChangeText={handleChange('city')}
                 onBlur={handleBlur('city')}
-                error={touched.city && errors.city}
+                error={touched.city ? errors.city : undefined}
                 placeholder="e.g., New York"
               />
 
@@ -170,7 +170,7 @@ const UnitFormScreen = () => {
                 value={values.state}
                 onChangeText={handleChange('state')}
                 onBlur={handleBlur('state')}
-                error={touched.state && errors.state}
+                error={touched.state ? errors.state : undefined}
                 placeholder="e.g., NY"
               />
 
@@ -179,7 +179,7 @@ const UnitFormScreen = () => {
                 value={values.zipCode}
                 onChangeText={handleChange('zipCode')}
                 onBlur={handleBlur('zipCode')}
-                error={touched.zipCode && errors.zipCode}
+                error={touched.zipCode ? errors.zipCode : undefined}
                 placeholder="e.g., 10001"
               />
 
@@ -188,7 +188,7 @@ const UnitFormScreen = () => {
                 value={values.floorNumber}
                 onChangeText={handleChange('floorNumber')}
                 onBlur={handleBlur('floorNumber')}
-                error={touched.floorNumber && errors.floorNumber}
+                error={touched.floorNumber ? errors.floorNumber : undefined}
                 placeholder="e.g., 1"
                 keyboardType="numeric"
               />
@@ -198,7 +198,7 @@ const UnitFormScreen = () => {
                 value={values.size}
                 onChangeText={handleChange('size')}
                 onBlur={handleBlur('size')}
-                error={touched.size && errors.size}
+                error={touched.size ? errors.size : undefined}
                 placeholder="e.g., 750"
                 keyboardType="numeric"
               />
@@ -208,7 +208,7 @@ const UnitFormScreen = () => {
                 value={values.bedrooms}
                 onChangeText={handleChange('bedrooms')}
                 onBlur={handleBlur('bedrooms')}
-                error={touched.bedrooms && errors.bedrooms}
+                error={touched.bedrooms ? errors.bedrooms : undefined}
                 placeholder="e.g., 2"
                 keyboardType="numeric"
               />
@@ -218,7 +218,7 @@ const UnitFormScreen = () => {
                 value={values.bathrooms}
                 onChangeText={handleChange('bathrooms')}
                 onBlur={handleBlur('bathrooms')}
-                error={touched.bathrooms && errors.bathrooms}
+                error={touched.bathrooms ? errors.bathrooms : undefined}
                 placeholder="e.g., 1.5"
                 keyboardType="decimal-pad"
               />
@@ -228,7 +228,7 @@ const UnitFormScreen = () => {
                 value={values.rent}
                 onChangeText={handleChange('rent')}
                 onBlur={handleBlur('rent')}
-                error={touched.rent && errors.rent}
+                error={touched.rent ? errors.rent : undefined}
                 placeholder="e.g., 1200"
                 keyboardType="numeric"
               />
@@ -238,7 +238,7 @@ const UnitFormScreen = () => {
                 value={values.deposit}
                 onChangeText={handleChange('deposit')}
                 onBlur={handleBlur('deposit')}
-                error={touched.deposit && errors.deposit}
+                error={touched.deposit ? errors.deposit : undefined}
                 placeholder="e.g., 1200"
                 keyboardType="numeric"
               />

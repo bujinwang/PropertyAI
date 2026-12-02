@@ -122,9 +122,11 @@ export interface CreateRentalDto {
   availableDate?: Date;
   status?: RentalStatus;
   isActive?: boolean;
-  managerId: string;
-  ownerId: string;
-  createdById: string;
+  // Server-owned: rentalController sets these from the authenticated user
+  // (SERVER_OWNED_FIELDS) and does not read them from the request body.
+  managerId?: string;
+  ownerId?: string;
+  createdById?: string;
   type?: RentalType;
   parentRentalId?: string;
 
@@ -165,6 +167,14 @@ export interface UpdateRentalDto {
   availableDate?: Date;
   status?: RentalStatus;
   isActive?: boolean;
+  // Real Prisma columns on `model Rental` and therefore accepted by
+  // `PUT /rentals/:id` (`backend/src/services/rentalService.ts` types its
+  // `UpdateRentalDto` as `Partial<CreateRentalDto>`).
+  amenities?: string[] | Record<string, unknown> | null;
+  deposit?: number | null;
+  leaseTerms?: string | null;
+  yearBuilt?: number | null;
+  totalUnits?: number;
 }
 
 export interface RentalFilterParams {
@@ -188,4 +198,12 @@ export interface RentalFilterParams {
   isActive?: boolean;
   type?: RentalType;
   parentRentalId?: string;
+  /**
+   * Legacy filter used by `services/unitService.ts` to ask for rentals that
+   * have a unit number. The API does not implement this filter, so the
+   * deprecated adapter ends up sending `unitNumber=[object Object]` through
+   * `String(value)` in `rentalService.getRentals`; typed to describe that
+   * existing request rather than silently dropping it.
+   */
+  unitNumber?: string | { not: null };
 }

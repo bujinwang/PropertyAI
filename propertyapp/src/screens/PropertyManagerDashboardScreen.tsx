@@ -101,20 +101,13 @@ export const PropertyManagerDashboardScreen: React.FC = () => {
       title: 'Add Property',
       icon: 'add-circle-outline',
       color: '#007AFF',
-      onPress: () => navigation.navigate('AddProperty'),
+      onPress: () => navigation.navigate('PropertyForm'),
     },
     {
       title: 'Create Listing',
       icon: 'create-outline',
       color: '#34C759',
-      onPress: () => navigation.navigate('CreateListing'),
-    },
-    {
-      title: 'View Tasks',
-      icon: 'checkmark-done-circle-outline',
-      color: '#FF9500',
-      onPress: () => navigation.navigate('Tasks'),
-      count: 7,
+      onPress: () => navigation.navigate('CreateListing', {}),
     },
     {
       title: 'Maintenance',
@@ -129,12 +122,6 @@ export const PropertyManagerDashboardScreen: React.FC = () => {
       color: '#AF52DE',
       onPress: () => navigation.navigate('Messages'),
       count: 12,
-    },
-    {
-      title: 'Reports',
-      icon: 'document-text-outline',
-      color: '#FF2D92',
-      onPress: () => navigation.navigate('Reports'),
     },
   ];
 

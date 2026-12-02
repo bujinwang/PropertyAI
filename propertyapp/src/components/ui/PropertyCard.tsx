@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
-import { COLORS, FONTS, SPACING } from '@/constants/theme';
+import { COLORS, SPACING } from '@/constants/theme';
 import { shadows } from '@/utils/shadows';
 import { Rental, PropertyType } from '../../types/rental';
 
@@ -139,7 +139,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.text.primary,
     marginBottom: SPACING.xs,
-    ...FONTS.medium,
   },
   address: {
     fontSize: 14,
@@ -175,7 +174,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     color: COLORS.success,
-    ...FONTS.bold,
   },
   availableBadge: {
     backgroundColor: COLORS.success,

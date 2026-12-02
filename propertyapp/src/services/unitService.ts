@@ -1,7 +1,7 @@
 import { api } from './api';
 import { Unit, CreateUnitRequest, UpdateUnitRequest } from '../types/unit';
 import { rentalService } from './rentalService';
-import { Rental, CreateRentalDto, UpdateRentalDto, RentalStatus } from '../types/rental';
+import { Rental, CreateRentalDto, UpdateRentalDto, RentalStatus, PropertyType } from '../types/rental';
 
 /**
  * @deprecated Use rentalService instead
@@ -77,7 +77,7 @@ const createUnit = async (unitData: CreateUnitRequest): Promise<Unit> => {
       city: unitData.city || '',
       state: unitData.state || '',
       zipCode: unitData.zipCode || '',
-      propertyType: 'APARTMENT', // Default
+      propertyType: PropertyType.APARTMENT, // Default
       unitNumber: unitData.unitNumber,
       floorNumber: unitData.floorNumber,
       size: unitData.size,

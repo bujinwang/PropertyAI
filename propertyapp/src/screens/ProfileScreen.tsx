@@ -62,11 +62,6 @@ export const ProfileScreen: React.FC = () => {
     );
   };
 
-  const handleEditProfile = () => {
-    // Navigate to edit profile screen
-    navigation.navigate('EditProfile');
-  };
-
   const handlePrivacySettings = () => {
     navigation.navigate('DataPrivacyCompliance');
   };
@@ -125,22 +120,6 @@ export const ProfileScreen: React.FC = () => {
       type: 'navigate',
       onPress: handlePrivacySettings,
     },
-    {
-      id: 'help',
-      title: 'Help & Support',
-      description: 'Get help and contact support',
-      icon: 'help-circle-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('Support'),
-    },
-    {
-      id: 'about',
-      title: 'About',
-      description: 'App version and legal information',
-      icon: 'information-circle-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('About'),
-    },
   ];
 
   const renderSettingItem = (item: SettingItem) => (
@@ -182,26 +161,19 @@ export const ProfileScreen: React.FC = () => {
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Profile Header */}
         <View style={styles.profileHeader}>
-          <TouchableOpacity style={styles.avatarContainer} onPress={handleEditProfile}>
-            {user?.avatar ? (
+          <View style={styles.avatarContainer}>
+            {typeof user?.avatar === 'string' && user.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.avatar} />
             ) : (
               <View style={styles.avatarPlaceholder}>
                 <Ionicons name="person" size={40} color="#fff" />
               </View>
             )}
-            <View style={styles.editIcon}>
-              <Ionicons name="camera" size={16} color="#fff" />
-            </View>
-          </TouchableOpacity>
+          </View>
           
           <Text style={styles.userName}>{user?.firstName} {user?.lastName}</Text>
           <Text style={styles.userEmail}>{user?.email}</Text>
           <Text style={styles.userRole}>{user?.role}</Text>
-          
-          <TouchableOpacity style={styles.editButton} onPress={handleEditProfile}>
-            <Text style={styles.editButtonText}>Edit Profile</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Account Information */}

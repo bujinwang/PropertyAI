@@ -13,6 +13,7 @@ import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, SPACING } from '@/constants/theme';
 import { rentalService } from '@/services/rentalService';
+import { RentalType } from '@/types/rental';
 import { RootStackParamList } from '@/navigation/types';
 import { Rental } from '@/types/rental';
 
@@ -36,10 +37,10 @@ const UnitListScreen = () => {
       setLoading(true);
       // Get rentals that are units for this property
       const response = await rentalService.getRentals({ 
-        type: 'UNIT',
+        type: RentalType.UNIT,
         parentRentalId: propertyId 
       });
-      setUnits(response.data);
+      setUnits(response);
     } catch (error) {
       console.error('Failed to load units:', error);
       Alert.alert('Error', 'Failed to load units');
@@ -55,14 +56,11 @@ const UnitListScreen = () => {
   };
 
   const handleUnitPress = (unit: Rental) => {
-    navigation.navigate('RentalDetail', { rentalId: unit.id });
+    navigation.navigate('UnitDetail', { unitId: unit.id });
   };
 
   const handleAddUnit = () => {
-    navigation.navigate('RentalForm', { 
-      type: 'UNIT',
-      parentRentalId: propertyId 
-    });
+    navigation.navigate('UnitForm', { propertyId });
   };
 
   const renderUnit = ({ item }: { item: Rental }) => (
@@ -99,9 +97,9 @@ const UnitListScreen = () => {
       <View style={styles.unitActions}>
         <TouchableOpacity 
           style={styles.listingButton}
-          onPress={() => navigation.navigate('RentalForm', { 
-            type: 'LISTING',
-            parentRentalId: item.id 
+          onPress={() => navigation.navigate('CreateListing', { 
+            unitId: item.id,
+            propertyId,
           })}
         >
           <Ionicons name="pricetag" size={16} color={COLORS.primary} />

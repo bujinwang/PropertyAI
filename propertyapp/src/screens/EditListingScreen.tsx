@@ -3,7 +3,8 @@ import { View, Text, TextInput, Button, StyleSheet, ScrollView, ActivityIndicato
 import { RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { ListingStackParamList } from '../navigation/types';
-import { listingService, Listing } from '../services/listingService';
+import { rentalService } from '../services/rentalService';
+import { Rental } from '../types/rental';
 
 type EditListingScreenRouteProp = RouteProp<ListingStackParamList, 'EditListing'>;
 type EditListingScreenNavigationProp = StackNavigationProp<ListingStackParamList, 'EditListing'>;
@@ -15,7 +16,7 @@ type Props = {
 
 const EditListingScreen: React.FC<Props> = ({ route, navigation }) => {
   const { listingId } = route.params;
-  const [listing, setListing] = useState<Listing | null>(null);
+  const [listing, setListing] = useState<Rental | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [rent, setRent] = useState('');
@@ -31,12 +32,16 @@ const EditListingScreen: React.FC<Props> = ({ route, navigation }) => {
   const fetchListingDetails = async () => {
     try {
       setIsLoading(true);
-      const listingData = await listingService.getListingById(listingId);
+      const listingData = await rentalService.getRentalById(listingId);
       setListing(listingData);
       setTitle(listingData.title);
-      setDescription(listingData.description);
+      setDescription(listingData.description ?? '');
       setRent(listingData.rent.toString());
-      setAvailableDate(listingData.availableDate);
+      setAvailableDate(
+        listingData.availableDate
+          ? new Date(listingData.availableDate).toISOString().slice(0, 10)
+          : ''
+      );
       setLeaseTerms(listingData.leaseTerms || '');
     } catch (error) {
       console.error('Error fetching listing details:', error);
@@ -49,11 +54,11 @@ const EditListingScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleSave = async () => {
     try {
       setIsSaving(true);
-      await listingService.updateListing(listingId, {
+      await rentalService.updateRental(listingId, {
         title,
         description,
         rent: parseFloat(rent),
-        availableDate,
+        availableDate: availableDate ? new Date(availableDate) : undefined,
         leaseTerms,
       });
       Alert.alert('Success', 'Listing updated successfully', [

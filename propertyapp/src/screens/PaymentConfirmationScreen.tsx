@@ -49,7 +49,7 @@ export function PaymentConfirmationScreen({ navigation, route }: PaymentConfirma
     // Simulate payment processing
     setTimeout(() => {
       setIsProcessing(false);
-      navigation.navigate('PaymentList');
+      navigation.navigate('Payments');
     }, 2000);
   };
 

@@ -243,7 +243,7 @@ export function PropertyFormScreen() {
               if (isEditing) {
                 navigation.goBack();
               } else {
-                navigation.navigate('RentalDetail', { rentalId: response.id });
+                navigation.navigate('PropertyDetail', { propertyId: response.id });
               }
             }
           }

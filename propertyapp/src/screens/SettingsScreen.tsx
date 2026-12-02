@@ -119,63 +119,12 @@ export const SettingsScreen: React.FC = () => {
       onPress: () => navigation.navigate('DataPrivacyCompliance'),
     },
     {
-      id: 'notifications-settings',
-      title: 'Notification Preferences',
-      description: 'Customize what notifications you receive',
-      icon: 'settings-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('NotificationSettings'),
-    },
-    {
       id: 'payment-methods',
       title: 'Payment Methods',
       description: 'Manage your saved payment methods',
       icon: 'card-outline',
       type: 'navigate',
       onPress: () => navigation.navigate('PaymentMethods'),
-    },
-    {
-      id: 'help',
-      title: 'Help & Support',
-      description: 'Get help and contact customer support',
-      icon: 'help-circle-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('Support'),
-    },
-    {
-      id: 'about',
-      title: 'About',
-      description: 'App version, terms of service, and privacy policy',
-      icon: 'information-circle-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('About'),
-    },
-  ];
-
-  const accountItems: SettingItem[] = [
-    {
-      id: 'profile',
-      title: 'Edit Profile',
-      description: 'Update your personal information',
-      icon: 'person-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('EditProfile'),
-    },
-    {
-      id: 'change-password',
-      title: 'Change Password',
-      description: 'Update your account password',
-      icon: 'lock-closed-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('ChangePassword'),
-    },
-    {
-      id: 'two-factor',
-      title: 'Two-Factor Authentication',
-      description: 'Add an extra layer of security to your account',
-      icon: 'key-outline',
-      type: 'navigate',
-      onPress: () => navigation.navigate('TwoFactorAuth'),
     },
   ];
 
@@ -225,14 +174,6 @@ export const SettingsScreen: React.FC = () => {
           <Text style={styles.title}>Settings</Text>
         </View>
 
-        {/* Account Section */}
-        <Card style={styles.section}>
-          <Card.Title title="Account" />
-          <Card.Content>
-            {accountItems.map(renderSettingItem)}
-          </Card.Content>
-        </Card>
-
         {/* Preferences Section */}
         <Card style={styles.section}>
           <Card.Title title="Preferences" />
@@ -246,6 +187,21 @@ export const SettingsScreen: React.FC = () => {
           <Card.Title title="General" />
           <Card.Content>
             {settingItems.slice(4).map(renderSettingItem)}
+          </Card.Content>
+        </Card>
+
+        {/* Security Section */}
+        <Card style={styles.section}>
+          <Card.Title title="Security" />
+          <Card.Content>
+            {renderSettingItem({
+              id: 'two-factor',
+              title: 'Two-Factor Authentication',
+              description: 'Add an extra layer of security to your account',
+              icon: 'key-outline',
+              type: 'navigate',
+              onPress: () => navigation.navigate('TwoFactorAuth'),
+            })}
           </Card.Content>
         </Card>
 

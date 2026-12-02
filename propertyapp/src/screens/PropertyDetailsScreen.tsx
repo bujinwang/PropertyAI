@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity } from 'rea
 import { RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/types';
-import { getPropertyDetails } from '../services/api';
+import { rentalService } from '../services/rentalService';
 import { Property } from '../types/property';
 
 type PropertyDetailsScreenRouteProp = RouteProp<RootStackParamList, 'PropertyDetails'>;
@@ -22,7 +22,7 @@ const PropertyDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     const fetchPropertyDetails = async () => {
       try {
-        const data = await getPropertyDetails(propertyId);
+        const data = await rentalService.getRentalById(propertyId);
         setProperty(data);
       } catch (error) {
         console.error('Error fetching property details:', error);
@@ -50,20 +50,32 @@ const PropertyDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     );
   }
 
+  // The application flow is keyed on a unit. A property-level listing has no
+  // unit of its own, so the CTA is only offered when the listing carries the
+  // legacy unit id of the unit it represents.
+  const applyUnitId = property.legacyUnitId;
+  const imageUrl = property.images?.[0]?.url;
+
   return (
     <ScrollView style={styles.container}>
-      <Image source={{ uri: property.photos[0] }} style={styles.headerImage} />
+      {imageUrl ? (
+        <Image source={{ uri: imageUrl }} style={styles.headerImage} />
+      ) : (
+        <View style={[styles.headerImage, styles.headerImagePlaceholder]} />
+      )}
       <View style={styles.detailsContainer}>
         <Text style={styles.address}>{property.address}</Text>
         <Text style={styles.rent}>{`$${property.rent} / month`}</Text>
-        <Text style={styles.bedsBaths}>{`${property.bedrooms} beds / ${property.bathrooms} baths`}</Text>
+        <Text style={styles.bedsBaths}>{`${property.bedrooms ?? '-'} beds / ${property.bathrooms ?? '-'} baths`}</Text>
         <Text style={styles.description}>{property.description}</Text>
-        <TouchableOpacity
-          style={styles.applyButton}
-          onPress={() => navigation.navigate('Application', { unitId: property.units[0].id })}
-        >
-          <Text style={styles.applyButtonText}>Apply Now</Text>
-        </TouchableOpacity>
+        {applyUnitId ? (
+          <TouchableOpacity
+            style={styles.applyButton}
+            onPress={() => navigation.navigate('Application', { unitId: applyUnitId })}
+          >
+            <Text style={styles.applyButtonText}>Apply Now</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </ScrollView>
   );
@@ -78,6 +90,9 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  headerImagePlaceholder: {
+    backgroundColor: '#E5E7EB',
   },
   headerImage: {
     width: '100%',

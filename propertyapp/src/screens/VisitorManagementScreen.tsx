@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { visitorService } from '../services/visitorService';
 import { Visitor as VisitorType, Delivery as DeliveryType } from '../types/visitor';
 
-type VisitorManagementScreenProps = NavigationProps<'Settings'>;
+type VisitorManagementScreenProps = NavigationProps<'VisitorManagement'>;
 
 export function VisitorManagementScreen({ navigation }: VisitorManagementScreenProps) {
   const [visitors, setVisitors] = useState<VisitorType[]>([]);

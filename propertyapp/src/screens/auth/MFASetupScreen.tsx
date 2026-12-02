@@ -18,14 +18,13 @@ import { useAuth } from '@/contexts';
 import { useNavigation } from '@react-navigation/native';
 import { RootStackParamList } from '@/navigation/types';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { setupMFA, enableMFA } from '@/services/authService';
 import * as Clipboard from 'expo-clipboard';
 
 type MFASetupScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'MFASetup'>;
 
 export const MFASetupScreen: React.FC = () => {
   const navigation = useNavigation<MFASetupScreenNavigationProp>();
-  const { token, user } = useAuth();
+  const { token, user, setupMFA, enableMFA } = useAuth();
   
   // Setup state
   const [isLoading, setIsLoading] = useState(false);
@@ -51,7 +50,7 @@ export const MFASetupScreen: React.FC = () => {
       
       try {
         setSetupLoading(true);
-        const data = await setupMFA(token);
+        const data = await setupMFA();
         
         // QR code URL from backend (Base64 or URL)
         setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=otpauth://totp/PropertyAI:${data.email}?secret=${data.secret}&issuer=PropertyAI`);
@@ -99,7 +98,7 @@ export const MFASetupScreen: React.FC = () => {
     setError(null);
     
     try {
-      const response = await enableMFA(token!, verificationCode);
+      await enableMFA(verificationCode);
       setSetupComplete(true);
       Alert.alert(
         'MFA Enabled',
@@ -124,7 +123,9 @@ export const MFASetupScreen: React.FC = () => {
       'Backup codes have been copied to your clipboard. Please save these in a secure location.'
     );
     
-    navigation.navigate('Home');
+    // 'Home' is a tab route inside 'Main', not a root route; navigating to a
+    // non-existent root route was a silent no-op.
+    navigation.navigate('Main');
   };
   
   // Cancel setup
@@ -240,12 +241,13 @@ export const MFASetupScreen: React.FC = () => {
               </Text>
               
               <FormInput
+                label="Verification Code"
                 placeholder="Enter 6-digit code"
                 keyboardType="number-pad"
                 maxLength={6}
                 value={verificationCode}
                 onChangeText={setVerificationCode}
-                error={error}
+                error={error ?? undefined}
                 touched={!!verificationCode}
               />
               

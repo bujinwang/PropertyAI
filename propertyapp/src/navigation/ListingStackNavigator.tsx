@@ -2,6 +2,7 @@ import React from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import ManageListingsScreen from '../screens/ManageListingsScreen';
 import EditListingScreen from '../screens/EditListingScreen';
+import CreateListingScreen from '../screens/CreateListingScreen';
 import { ListingStackParamList } from './types';
 
 const Stack = createStackNavigator<ListingStackParamList>();
@@ -18,6 +19,7 @@ const ListingStackNavigator = () => {
         component={ManageListingsScreen as unknown as React.ComponentType<object>}
       />
       <Stack.Screen name="EditListing" component={EditListingScreen} />
+      <Stack.Screen name="CreateListing" component={CreateListingScreen} />
     </Stack.Navigator>
   );
 };

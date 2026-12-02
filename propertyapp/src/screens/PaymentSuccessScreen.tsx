@@ -58,9 +58,7 @@ export function PaymentSuccessScreen({ navigation }: PaymentSuccessScreenProps) 
 
   const handleViewReceipt = () => {
     // Navigate to receipt screen or show receipt modal
-    navigation.navigate('PaymentDetail', {
-      paymentId: paymentResult.transactionId,
-    });
+    navigation.navigate('Payments');
   };
 
   const handleDone = () => {

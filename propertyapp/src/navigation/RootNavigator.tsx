@@ -11,6 +11,7 @@ import { LoginScreen } from '@/screens/auth/LoginScreen';
 import { ForgotPasswordScreen } from '@/screens/auth/ForgotPasswordScreen';
 import { RegisterScreen } from '@/screens/auth/RegisterScreen';
 import { ResetPasswordScreen } from '@/screens/auth/ResetPasswordScreen';
+import { MFASetupScreen } from '@/screens/auth/MFASetupScreen';
 import { LoadingIndicator } from '@/components/ui/LoadingIndicator';
 import AIGuidedSetupWizardScreen from '@/screens/AIGuidedSetupWizardScreen';
 import PublicListingScreen from '@/screens/PublicListingScreen';
@@ -22,6 +23,23 @@ import ChatDetailScreen from '@/screens/ChatDetailScreen';
 import SettingsScreen from '@/screens/SettingsScreen';
 import MaintenanceRequestsScreen from '@/screens/MaintenanceRequestsScreen';
 import { FinancialDashboardScreen } from '@/screens/FinancialDashboardScreen';
+// Full-screen flows that live outside the bottom-tab tree.
+import ApplicationScreen from '@/screens/ApplicationScreen';
+import AdminDashboardScreen from '@/screens/AdminDashboardScreen';
+import { DataPrivacyComplianceScreen } from '@/screens/DataPrivacyComplianceScreen';
+import TenantDashboardScreen from '@/screens/TenantDashboardScreen';
+import { VisitorManagementScreen } from '@/screens/VisitorManagementScreen';
+import { PaymentMethodScreen } from '@/screens/PaymentMethodScreen';
+// Property / listing flows. These are also registered in their own nested
+// stacks (PropertyStackNavigator / ListingStackNavigator); the root entries
+// below are cross-tree entry points so that a `navigate()` issued from a tab
+// that does not own that stack (e.g. Home, PropertyDetail) still resolves.
+import { PropertyFormScreen } from '@/screens/PropertyFormScreen';
+import UnitListScreen from '@/screens/UnitListScreen';
+import UnitFormScreen from '@/screens/UnitFormScreen';
+import CreateListingScreen from '@/screens/CreateListingScreen';
+// Public (unauthenticated) property details, opened from PublicListing.
+import PropertyDetailsScreen from '@/screens/PropertyDetailsScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -75,6 +93,11 @@ export function RootNavigator() {
               options={{ headerShown: true, title: 'Settings' }}
             />
             <Stack.Screen
+              name="TwoFactorAuth"
+              component={MFASetupScreen}
+              options={{ headerShown: true, title: 'Two-Factor Authentication' }}
+            />
+            <Stack.Screen
               name="MLInsights"
               component={MLInsightsScreen}
               options={{ headerShown: false }}
@@ -99,13 +122,75 @@ export function RootNavigator() {
               component={FinancialDashboardScreen}
               options={{ headerShown: true, title: 'Payments' }}
             />
+
+            {/* Full-screen flows that are not part of the bottom tabs. */}
+            <Stack.Screen
+              name="Application"
+              component={ApplicationScreen}
+              options={{ headerShown: true, title: 'Apply' }}
+            />
+            <Stack.Screen
+              name="AdminDashboard"
+              component={AdminDashboardScreen}
+              options={{ headerShown: true, title: 'Admin' }}
+            />
+            <Stack.Screen
+              name="DataPrivacyCompliance"
+              component={DataPrivacyComplianceScreen}
+              options={{ headerShown: true, title: 'Privacy & Compliance' }}
+            />
+            <Stack.Screen
+              name="TenantDashboard"
+              component={TenantDashboardScreen}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="VisitorManagement"
+              component={VisitorManagementScreen}
+              options={{ headerShown: true, title: 'Visitors' }}
+            />
+            <Stack.Screen
+              name="PaymentMethods"
+              component={PaymentMethodScreen}
+              options={{ headerShown: true, title: 'Payment Methods' }}
+            />
+
+            {/* Property / listing flow entry points (see import comment). */}
+            <Stack.Screen
+              name="PropertyForm"
+              component={PropertyFormScreen}
+              options={{ headerShown: true, title: 'Property' }}
+            />
+            <Stack.Screen
+              name="UnitList"
+              component={UnitListScreen}
+              options={{ headerShown: true, title: 'Units' }}
+            />
+            <Stack.Screen
+              name="UnitForm"
+              component={UnitFormScreen}
+              options={{ headerShown: true, title: 'Unit' }}
+            />
+            <Stack.Screen
+              name="CreateListing"
+              component={CreateListingScreen}
+              options={{ headerShown: true, title: 'Create Listing' }}
+            />
           </>
         ) : (
           // Auth screens
           <>
             <Stack.Screen name="PublicListing" component={PublicListingScreen} />
+            {/* Property details for logged-out browsers. Registered on the
+                unauthenticated branch so tapping a public listing resolves. */}
+            <Stack.Screen
+              name="PropertyDetails"
+              component={PropertyDetailsScreen}
+              options={{ headerShown: true, title: 'Property Details' }}
+            />
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Register" component={RegisterScreen} />
+            <Stack.Screen name="MFASetup" component={MFASetupScreen} />
             <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
             <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
           </>
