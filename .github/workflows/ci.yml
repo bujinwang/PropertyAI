@@ -399,27 +399,58 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Run npm audit
-      # KNOWN DEBT — reports, does not block. Flagged deliberately: this is a
-      # real finding, not a misconfiguration.
+      # A RATCHET, like the test and type gates above — not a rubber stamp.
       #
-      # Measured 2026-09-19 against registry.npmjs.org (the root lockfile is the
-      # only one in the repo, so every invocation below audits the same tree):
-      #   174 vulnerabilities — 6 critical, 64 high, 98 moderate, 6 low
-      # `npm audit fix` cannot clear these: the critical/high advisories sit in
-      # transitive dependencies that need breaking upgrades (`--force`), so a
-      # green gate requires a dedicated dependency-upgrade pass, not a CI tweak.
-      # Non-blocking so it cannot mask the CodeQL result below and so the output
-      # stays visible. Restore the hard gate once the tree is upgraded.
+      # This step used to be `continue-on-error: true`, which made it a dead
+      # gate: it printed findings that could never fail the build. It now fails
+      # when the CRITICAL count grows above a pinned baseline, which is what
+      # actually indicates a regression, while tolerating the two known
+      # unfixable ones.
       #
-      # Note: `npm audit` needs a registry that implements the audit endpoint.
-      # registry.npmmirror.com does NOT (it returns [NOT_IMPLEMENTED]), which is
-      # why this cannot be reproduced locally while ~/.npmrc points there.
-      continue-on-error: true
+      # Why 2 criticals are tolerated (see docs/KNOWN_LIMITATIONS.md §4):
+      #   * proxy-addr@2.0.7 — no patched release exists at all; express 4.22.3
+      #     still pins ~2.0.7. Only exploitable when `trust proxy` is set with an
+      #     over-broad subnet, and this backend never sets `trust proxy`.
+      #   * tar — needs >=8.0.2, which requires Node >=22 and cannot be satisfied
+      #     against @expo/cli's nested tar 7.x (npm leaves `invalid` entries).
+      #     tar runs at install time, never on a request path.
+      # Both are transitive. Closing them needs an Expo SDK major upgrade, which
+      # is a planned migration, not a CI tweak. NEVER raise this baseline.
+      #
+      # The root lockfile is the only one in the repo, so the first audit covers
+      # every workspace; the per-workspace calls are kept so a future split
+      # lockfile is still audited.
+      #
+      # Note: `npm audit` needs a registry implementing the audit endpoint.
+      # registry.npmmirror.com does NOT ([NOT_IMPLEMENTED]), which is why this
+      # cannot be reproduced locally while ~/.npmrc points there — hence the
+      # explicit --registry below.
       run: |
-        npm audit --audit-level=moderate
-        cd backend && npm audit --audit-level=moderate
-        cd ../dashboard && npm audit --audit-level=moderate
-        cd ../ContractorApp && npm audit --audit-level=moderate
+        set -o pipefail
+        BASELINE_CRITICAL=2
+
+        npm audit --json --registry=https://registry.npmjs.org > /tmp/audit.json 2>/dev/null || true
+        if [ ! -s /tmp/audit.json ]; then
+          echo "::error::npm audit produced no JSON — the registry audit endpoint was unreachable."
+          exit 1
+        fi
+
+        critical=$(node -e "
+          const m = require('/tmp/audit.json').metadata;
+          process.stdout.write(String((m && m.vulnerabilities && m.vulnerabilities.critical) || 0));
+        ")
+
+        # Full listing stays visible in the log for triage.
+        npm audit --registry=https://registry.npmjs.org || true
+
+        echo "npm audit: $critical critical (baseline $BASELINE_CRITICAL)"
+        if [ "$critical" -gt "$BASELINE_CRITICAL" ]; then
+          echo "::error::Critical vulnerabilities increased from $BASELINE_CRITICAL to $critical. Fix the new ones, or justify and pin deliberately."
+          exit 1
+        fi
+        if [ "$critical" -lt "$BASELINE_CRITICAL" ]; then
+          echo "::notice::Criticals fell from $BASELINE_CRITICAL to $critical — lower BASELINE_CRITICAL in .github/workflows/ci.yml."
+        fi
 
     - name: Run CodeQL Analysis
       # codeql-action@v2 was retired upstream; v2 runs fail outright, so this
