@@ -1,9 +1,10 @@
 # Known Limitations — Blocked on Product Decisions
 
 **Last verified:** 2026-12-02
-**Status of the build:** all automated gates pass. §1 was an open product
-decision but is now RESOLVED; §2 remains a product decision and needs new
-infrastructure before code can be written against it. Historical detail is
+**Status of the build:** all automated gates pass. The two open product
+decisions (§1 emergency-response persistence, §2 occupancy/rent "ML") are both
+RESOLVED — §1 by implementing the backend, §2 by relabelling the heuristics
+honestly. No product decision currently blocks the build. Historical detail is
 retained for context so it is not mistaken for current work.
 
 ---
@@ -69,32 +70,46 @@ and the dashboard wire adapter tests. No product decision remains for §1.
 
 ---
 
-## 2. Occupancy and rent "ML" predictions are deterministic heuristics
+## 2. Occupancy and rent insights — RESOLVED 2026-12-02 (relabelled as rule-based estimates)
 
-`propertyapp/src/services/mlPredictionService.ts` presents four predictions.
-Two are real HTTP calls to the Flask service; two are arithmetic:
+> **Status: resolved by option (b), relabelling.** There is still no trained
+> occupancy or rent model, and the app no longer claims one. The two heuristic
+> methods are now named `estimateOccupancy` / `estimateRent`, every response
+> carries `method: 'rule_based'` plus a human-readable `basis` list, and the
+> invented `confidence: 0.7` / `0.75` values are gone. The screen that presented
+> them no longer renders hardcoded mock rows: it reads real rentals and active
+> leases, and says "rule-based estimates computed on this device — no trained
+> model is involved".
 
-| Method | Behaviour |
+**What changed (2026-12-02):**
+
+| Before | After |
 |---|---|
-| `predictChurn` / `predictMaintenance` | ✅ POST to the Flask API |
-| `forecastOccupancy` (`:260-293`) | ❌ No HTTP call — `axios.post` is commented out. Returns `currentRate + trend` clamped to `[0.5, 0.99]`, with `confidence: 0.7` hardcoded |
-| `optimizeRent` (`:298-340`) | ❌ No HTTP call — same pattern |
+| `forecastOccupancy` / `optimizeRent`, both unreachable | `estimateOccupancy` / `estimateRent` in `propertyapp/src/services/mlPredictionService.ts`, both called by the screen |
+| `confidence: 0.7` / `0.75` hardcoded | no confidence field; `method: 'rule_based'` + `basis: string[]` instead |
+| UI titled "ML Insights", subtitle "AI-powered predictions" | "Property Insights", subtitle states which tabs use the backend service and which are device-side estimates |
+| Occupancy/rent tabs rendered hardcoded rows ("Sunset Apartments", 0.87 confidence, $1,950) that never called the service | Occupancy = active leases ÷ rentals; rent = per-listing current rent, with the market comparison reported **unavailable** when no market data exists |
+| Clamp of `[0.5, 0.99]` (could report impossible occupancy as 99%) | clamped to `[0, 1]`, and a rate outside it is corrected rather than trusted |
 
-**There is nothing to call.** `backend/src/predictive-analytics/api-simple.py`
+Components were renamed to match: `propertyapp/src/components/ml/OccupancyEstimateCard.tsx`
+and `RentEstimateCard.tsx` (the old `OccupancyForecastCard` /
+`RentOptimizationCard` were deleted). `RentEstimateCard` shows a "Market
+comparison unavailable" panel instead of inventing a suggested rent; that path is
+the normal case today because `Rental` rows carry no market-rent column. Unit
+tests for both heuristics live in
+`propertyapp/src/services/__tests__/mlPredictionService.test.ts` and assert
+`axios.post` is never called.
+
+**There is still nothing to call.** `backend/src/predictive-analytics/api-simple.py`
 exposes `/health`, `/predict/churn`, `/predict/maintenance`, and
 `/api/predict/tenant-issue` — no `/forecast/occupancy` or `/optimize/rent`. Its
 `/health` response reports `"mode": "rule_based_only"` and `"models_loaded": []`,
 and `backend/src/predictive-analytics/models/` contains no trained artifacts.
 
-So implementing this requires **training and shipping models first**. Writing the
-endpoint without a model would move the same hardcoded arithmetic to the server
-and label it ML, which is worse than leaving it in place where it is visible.
-
-**Decision needed:** either (a) train and deploy occupancy/rent models, then add
-the two Flask routes and uncomment the client calls, or (b) accept these as
-deterministic heuristics and rename the methods / relabel the UI so it does not
-promise ML. Option (b) is a small, honest change; option (a) is a data-science
-project.
+**Option (a) remains available and is not a blocker.** Training and deploying real
+occupancy/rent models, then adding the two Flask routes and switching the client
+to HTTP, is a data-science project that can be picked up on its own schedule.
+Until then the app labels these as estimates, which is accurate.
 
 ---
 

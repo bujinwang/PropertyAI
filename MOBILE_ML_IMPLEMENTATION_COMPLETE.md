@@ -1,5 +1,11 @@
 # Mobile ML Integration - Implementation Complete ✅
 
+> **UPDATE (2026-12-02).** Occupancy and rent are no longer presented as ML
+> anywhere in the app: the methods are `estimateOccupancy` / `estimateRent`, every
+> response carries `method: 'rule_based'` plus a `basis` list, the hardcoded mock
+> rows on the insights screen were deleted, and the screen is now titled "Property
+> Insights". See `docs/KNOWN_LIMITATIONS.md` §2 and
+> `propertyapp/ML_INTEGRATION_README.md` for the current contract.
 > **⚠️ STATUS CORRECTION (2026-09-17).** Written 2025-10-06; the "complete" framing
 > is inaccurate. Verified state as of commit `9c3551c0`: the UI layer and service
 > layer exist, but only 2 of 4 predictions call a remote endpoint, the test suite

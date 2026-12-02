@@ -92,7 +92,7 @@ export const PropertyManagerDashboardScreen: React.FC = () => {
 
   const quickActions: QuickAction[] = [
     {
-      title: 'ML Insights',
+      title: 'Property Insights',
       icon: 'analytics-outline',
       color: '#1976D2',
       onPress: () => navigation.navigate('MLInsights'),

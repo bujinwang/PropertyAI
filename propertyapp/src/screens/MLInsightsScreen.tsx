@@ -12,11 +12,13 @@ import {
   mlPredictionService,
   ChurnPredictionResponse,
   MaintenancePredictionResponse,
+  OccupancyEstimateResponse,
+  RentEstimateResponse,
 } from '../services/mlPredictionService';
 import { ChurnRiskCard } from '../components/ml/ChurnRiskCard';
 import { MaintenancePredictionCard } from '../components/ml/MaintenancePredictionCard';
-import { OccupancyForecastCard } from '../components/ml/OccupancyForecastCard';
-import { RentOptimizationCard } from '../components/ml/RentOptimizationCard';
+import { OccupancyEstimateCard } from '../components/ml/OccupancyEstimateCard';
+import { RentEstimateCard } from '../components/ml/RentEstimateCard';
 import { api } from '../services/api';
 import { ENDPOINTS } from '../constants/api';
 
@@ -30,28 +32,14 @@ interface MaintenancePredictionWithName extends MaintenancePredictionResponse {
   propertyName: string;
 }
 
-interface OccupancyForecastWithName {
-  nextMonthForecast: number;
-  nextQuarterForecast: number;
-  confidence: number;
-  trends: Array<{ period: string; forecast: number; factors: string[] }>;
-  recommendations: string[];
+// Both extend the service response instead of re-declaring it, so a change to
+// the heuristic contract breaks here instead of silently drifting.
+interface OccupancyEstimateWithName extends OccupancyEstimateResponse {
   propertyName: string;
 }
 
-interface RentOptimizationWithName {
-  recommendedRent: number;
-  currentMarketPosition: 'below' | 'at' | 'above';
-  adjustmentPercentage: number;
-  confidence: number;
-  marketAnalysis: {
-    avgMarketRent: number;
-    competitorRange: { min: number; max: number };
-    demandLevel: 'low' | 'medium' | 'high';
-  };
-  recommendations: string[];
+interface RentEstimateWithName extends RentEstimateResponse {
   propertyName: string;
-  currentRent: number;
 }
 
 /** Minimal shape of a lease row returned by the backend leases endpoint. */
@@ -59,6 +47,7 @@ interface LeaseLike {
   id: string;
   status?: string;
   endDate: string;
+  rentalId?: string;
   tenantId?: string;
   tenant?: { firstName?: string; lastName?: string };
 }
@@ -67,20 +56,36 @@ interface LeaseLike {
 interface RentalLike {
   id: string;
   name?: string;
+  title?: string;
   address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
   yearBuilt?: number;
   type?: string;
+  propertyType?: string;
   squareFeet?: number;
+  size?: number;
+  bedrooms?: number;
+  bathrooms?: number;
+  rent?: number;
 }
 
+/**
+ * Property insights for property managers.
+ *
+ * The route/screen name is historical (`MLInsights`): only the churn and
+ * maintenance tabs call the backend service. The occupancy and rent tabs are
+ * rule-based estimates over leases and rentals, and are labelled as such.
+ */
 export const MLInsightsScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'churn' | 'maintenance' | 'occupancy' | 'rent'>('churn');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [churnPredictions, setChurnPredictions] = useState<ChurnPredictionWithName[]>([]);
   const [maintenancePredictions, setMaintenancePredictions] = useState<MaintenancePredictionWithName[]>([]);
-  const [occupancyForecasts, setOccupancyForecasts] = useState<OccupancyForecastWithName[]>([]);
-  const [rentOptimizations, setRentOptimizations] = useState<RentOptimizationWithName[]>([]);
+  const [occupancyEstimates, setOccupancyEstimates] = useState<OccupancyEstimateWithName[]>([]);
+  const [rentEstimates, setRentEstimates] = useState<RentEstimateWithName[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,13 +103,13 @@ export const MLInsightsScreen: React.FC = () => {
       } else if (activeTab === 'maintenance') {
         await loadMaintenancePredictions();
       } else if (activeTab === 'occupancy') {
-        await loadOccupancyForecasts();
+        await loadOccupancyEstimates();
       } else {
-        await loadRentOptimizations();
+        await loadRentEstimates();
       }
     } catch (err) {
       console.error('Error loading predictions:', err);
-      setError('Failed to load predictions. Please try again.');
+      setError('Failed to load insights. Please try again.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -234,49 +239,105 @@ export const MLInsightsScreen: React.FC = () => {
     }
   };
 
-  const loadOccupancyForecasts = async () => {
-    // Mock occupancy forecast data
-    const forecasts = [
-      {
-        propertyName: 'Sunset Apartments',
-        nextMonthForecast: 0.94,
-        nextQuarterForecast: 0.96,
-        confidence: 0.87,
-        trends: [
-          {
-            period: 'Next Month',
-            forecast: 0.94,
-            factors: ['Seasonal demand', 'Recent renovations'],
-          },
-        ],
-        recommendations: ['Consider slight rent increase', 'Market property online'],
-      },
-    ];
-    setOccupancyForecasts(forecasts);
+  /**
+   * Portfolio occupancy, computed from the rentals and active leases the backend
+   * already stores. The schema has no historical occupancy series, so the
+   * estimate carries the current rate forward — and the card says exactly that.
+   */
+  const loadOccupancyEstimates = async () => {
+    try {
+      const [rentalsResponse, leasesResponse] = await Promise.all([
+        api.get<RentalLike[] | { rentals?: RentalLike[] }>(ENDPOINTS.RENTALS.LIST),
+        api.get<LeaseLike[] | { leases?: LeaseLike[] }>(ENDPOINTS.LEASES.LIST),
+      ]);
+
+      const rentals = Array.isArray(rentalsResponse)
+        ? rentalsResponse
+        : rentalsResponse.rentals ?? [];
+      const leases = Array.isArray(leasesResponse) ? leasesResponse : leasesResponse.leases ?? [];
+
+      if (rentals.length === 0) {
+        setOccupancyEstimates([]);
+        return;
+      }
+
+      const leasedRentalIds = new Set(
+        leases
+          .filter((lease) => (lease.status || '').toUpperCase() === 'ACTIVE' && lease.rentalId)
+          .map((lease) => lease.rentalId as string)
+      );
+      const leasedCount = rentals.filter((rental) => leasedRentalIds.has(rental.id)).length;
+
+      const estimate = await mlPredictionService.estimateOccupancy({
+        propertyId: 'portfolio',
+        currentOccupancyRate: leasedCount / rentals.length,
+        historicalData: [],
+      });
+
+      setOccupancyEstimates([
+        {
+          ...estimate,
+          propertyName: `Portfolio — ${leasedCount} of ${rentals.length} listings leased`,
+        },
+      ]);
+    } catch (error) {
+      console.error('Error loading occupancy estimate:', error);
+      setOccupancyEstimates([]);
+    }
   };
 
-  const loadRentOptimizations = async () => {
-    // Mock rent optimization data
-    const optimizations = [
-      {
-        propertyName: 'Sunset Apartments #101',
-        currentRent: 1800,
-        recommendedRent: 1950,
-        currentMarketPosition: 'below' as const,
-        adjustmentPercentage: 8.3,
-        confidence: 0.82,
-        marketAnalysis: {
-          avgMarketRent: 2000,
-          competitorRange: { min: 1850, max: 2150 },
-          demandLevel: 'high' as const,
-        },
-        recommendations: [
-          'Increase rent to match market rate',
-          'Highlight recent upgrades in listing',
-        ],
-      },
-    ];
-    setRentOptimizations(optimizations);
+  /**
+   * Per-listing rent check. Rentals carry no market rent data, so the heuristic
+   * reports the market comparison as unavailable rather than inventing a rate.
+   */
+  const loadRentEstimates = async () => {
+    try {
+      const rentalsResponse = await api.get<RentalLike[] | { rentals?: RentalLike[] }>(
+        ENDPOINTS.RENTALS.LIST
+      );
+      const rentals = Array.isArray(rentalsResponse)
+        ? rentalsResponse
+        : rentalsResponse.rentals ?? [];
+
+      if (rentals.length === 0) {
+        setRentEstimates([]);
+        return;
+      }
+
+      const estimates = await Promise.all(
+        rentals.slice(0, 10).map(async (rental): Promise<RentEstimateWithName> => {
+          const estimate = await mlPredictionService.estimateRent({
+            rentalId: rental.id,
+            currentRent: rental.rent ?? 0,
+            propertyFeatures: {
+              bedrooms: rental.bedrooms ?? 0,
+              bathrooms: rental.bathrooms ?? 0,
+              squareFeet: rental.squareFeet ?? rental.size ?? 0,
+              amenities: [],
+            },
+            location: {
+              city: rental.city ?? '',
+              state: rental.state ?? '',
+              zipCode: rental.zipCode ?? '',
+            },
+          });
+
+          return {
+            ...estimate,
+            propertyName:
+              rental.title ||
+              rental.name ||
+              rental.address ||
+              `Rental ${rental.id.substring(0, 8)}`,
+          };
+        })
+      );
+
+      setRentEstimates(estimates);
+    } catch (error) {
+      console.error('Error loading rent estimates:', error);
+      setRentEstimates([]);
+    }
   };
 
   const onRefresh = () => {
@@ -287,8 +348,11 @@ export const MLInsightsScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>ML Insights</Text>
-        <Text style={styles.subtitle}>AI-powered predictions for your properties</Text>
+        <Text style={styles.title}>Property Insights</Text>
+        <Text style={styles.subtitle}>
+          Churn and maintenance predictions come from the backend service. Occupancy and rent
+          are rule-based estimates computed on this device — no trained model is involved.
+        </Text>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBar}>
@@ -321,7 +385,7 @@ export const MLInsightsScreen: React.FC = () => {
           onPress={() => setActiveTab('rent')}
         >
           <Text style={[styles.tabText, activeTab === 'rent' && styles.activeTabText]}>
-            Rent Pricing
+            Rent check
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -333,7 +397,7 @@ export const MLInsightsScreen: React.FC = () => {
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#1976D2" />
-            <Text style={styles.loadingText}>Loading predictions...</Text>
+            <Text style={styles.loadingText}>Loading insights...</Text>
           </View>
         ) : error ? (
           <View style={styles.errorContainer}>
@@ -382,16 +446,16 @@ export const MLInsightsScreen: React.FC = () => {
 
             {activeTab === 'occupancy' && (
               <View>
-                {occupancyForecasts.length === 0 ? (
+                {occupancyEstimates.length === 0 ? (
                   <View style={styles.emptyState}>
-                    <Text style={styles.emptyText}>No occupancy forecasts available</Text>
+                    <Text style={styles.emptyText}>No occupancy estimate available</Text>
                   </View>
                 ) : (
-                  occupancyForecasts.map((forecast, index) => (
-                    <OccupancyForecastCard
+                  occupancyEstimates.map((estimate, index) => (
+                    <OccupancyEstimateCard
                       key={index}
-                      forecast={forecast}
-                      propertyName={forecast.propertyName}
+                      estimate={estimate}
+                      propertyName={estimate.propertyName}
                     />
                   ))
                 )}
@@ -400,17 +464,16 @@ export const MLInsightsScreen: React.FC = () => {
 
             {activeTab === 'rent' && (
               <View>
-                {rentOptimizations.length === 0 ? (
+                {rentEstimates.length === 0 ? (
                   <View style={styles.emptyState}>
-                    <Text style={styles.emptyText}>No rent optimizations available</Text>
+                    <Text style={styles.emptyText}>No rent estimates available</Text>
                   </View>
                 ) : (
-                  rentOptimizations.map((optimization, index) => (
-                    <RentOptimizationCard
+                  rentEstimates.map((estimate, index) => (
+                    <RentEstimateCard
                       key={index}
-                      optimization={optimization}
-                      propertyName={optimization.propertyName}
-                      currentRent={optimization.currentRent}
+                      estimate={estimate}
+                      propertyName={estimate.propertyName}
                     />
                   ))
                 )}

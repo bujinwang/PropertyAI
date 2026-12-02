@@ -1,5 +1,10 @@
 # Mobile App ML Integration - Implementation Summary
 
+> **UPDATE (2026-12-02).** Occupancy and rent are now explicitly labelled as
+> rule-based estimates (`estimateOccupancy` / `estimateRent`, `method: 'rule_based'`)
+> and the screen is titled "Property Insights"; the hardcoded mock rows are gone and
+> the propertyapp Jest suite runs in CI. See `docs/KNOWN_LIMITATIONS.md` §2.
+
 > **⚠️ STATUS CORRECTION (2026-09-17).** Written 2025-10-06. The code described below
 > does exist, but the integration is partial and unverified: only churn and
 > maintenance call a remote endpoint (occupancy and rent are rule-based), the test

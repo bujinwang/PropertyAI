@@ -1,5 +1,8 @@
 # Mobile ML Integration - Test Results
 
+> **UPDATE (2026-12-02).** The propertyapp Jest suite now runs in CI (3 suites,
+> 20 tests, including 7 for the rule-based occupancy/rent estimates). Occupancy and
+> rent no longer claim to be ML: see `docs/KNOWN_LIMITATIONS.md` §2.
 > **⚠️ STATUS CORRECTION (2026-09-17).** The test results below were never actually
 > produced — they were written 2025-10-06 describing intended checks, not executed
 > ones. Verified state as of commit `9c3551c0`:

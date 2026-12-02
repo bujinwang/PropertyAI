@@ -1,306 +1,190 @@
-# PropertyApp ML Integration
+# PropertyApp Insights Integration
 
-This document describes the Machine Learning (ML) integration in the PropertyFlow AI mobile application.
+This document describes how the PropertyFlow AI mobile app produces the insights on
+the **Property Insights** screen (`src/screens/MLInsightsScreen.tsx`). The route and
+screen name `MLInsights` are historical and kept for navigation stability.
 
-## Overview
+## Two kinds of insight — do not confuse them
 
-The mobile app now includes comprehensive ML prediction capabilities that provide property managers with AI-powered insights for:
+| Tab | Source | Network |
+|---|---|---|
+| Churn risk | `POST {ML_API_URL}/predict/churn` on the Flask service | yes |
+| Maintenance cost | `POST {ML_API_URL}/predict/maintenance` on the Flask service | yes |
+| Occupancy | `estimateOccupancy()` — rule-based, computed on device from rentals + active leases | no |
+| Rent check | `estimateRent()` — rule-based, computed on device from the rental's own rent | no |
 
-1. **Tenant Churn Prediction** - Identify tenants at risk of not renewing their lease
-2. **Maintenance Cost Prediction** - Forecast upcoming maintenance expenses
-3. **Occupancy Forecasting** - Predict future occupancy rates
-4. **Rent Optimization** - Get data-driven rent recommendations
+The occupancy and rent tabs are **not machine learning**. There is no trained
+occupancy or rent model in this repository: `backend/src/predictive-analytics/api-simple.py`
+exposes only `/health`, `/predict/churn`, `/predict/maintenance`, and
+`/api/predict/tenant-issue`, and its `/health` response reports
+`"mode": "rule_based_only"` with `"models_loaded": []`. Every estimate response
+therefore carries `method: 'rule_based'` and a `basis: string[]` explaining how the
+number was produced, and there is no `confidence` field to mistake for model
+certainty.
 
 ## Architecture
 
-### Service Layer
+### Service layer — `src/services/mlPredictionService.ts`
 
-**`src/services/mlPredictionService.ts`**
-- Centralized service for all ML prediction API calls
-- Type-safe interfaces for requests and responses
-- Error handling and fallback mechanisms
-- Support for both individual and batch predictions
+- `predictChurnRisk(data)` / `predictMaintenanceCosts(data)` — HTTP calls to the
+  Flask API, with the same typed request/response shapes the backend returns.
+- `predictBatchChurnRisk(tenantIds)` — fans out one request per tenant (the Flask
+  service exposes no batch route).
+- `estimateOccupancy(data)` — averages the change across the supplied historical
+  periods and clamps to `[0, 1]`. Fewer than two periods means the current rate is
+  carried forward with no trend, and `basis` says so.
+- `estimateRent(data)` — compares the current rent against market data when it is
+  supplied (`avgRentInArea`, else the median of `competitorRents`, rounded to the
+  nearest \$25) and otherwise returns `marketComparisonAvailable: false` with an
+  `unavailableReason`. It never invents a market rate.
 
-### UI Components
+### UI components — `src/components/ml/`
 
-**`src/components/ml/ChurnRiskCard.tsx`**
-- Displays tenant churn risk predictions
-- Visual risk indicators (low/medium/high)
-- Key factors contributing to churn risk
-- Actionable recommendations
+- `ChurnRiskCard.tsx` — risk level, probability, contributing factors, actions.
+- `MaintenancePredictionCard.tsx` — predicted cost, category breakdown, urgency.
+- `OccupancyEstimateCard.tsx` — current / next month / next quarter, delta, basis,
+  recommendations, and a "Rule-based estimate" badge.
+- `RentEstimateCard.tsx` — current rent and \$/sqft, then either the market
+  comparison or a "Market comparison unavailable" panel with the reason.
 
-**`src/components/ml/MaintenancePredictionCard.tsx`**
-- Shows predicted maintenance costs
-- Cost breakdown by category
-- Urgency indicators
-- Timeline and confidence metrics
+### Screen — `src/screens/MLInsightsScreen.tsx`
 
-### Screens
-
-**`src/screens/MLInsightsScreen.tsx`**
-- Main ML insights dashboard
-- Tabbed interface for different prediction types
-- Pull-to-refresh functionality
-- Loading and error states
+Tabbed view with pull-to-refresh, loading and error states. Occupancy is computed as
+active leases ÷ rentals for the portfolio; the rent tab lists up to 10 rentals by
+their stored rent. Both read real data from `ENDPOINTS.RENTALS.LIST` and
+`ENDPOINTS.LEASES.LIST` — there are no hardcoded sample rows.
 
 ## Usage
 
-### Accessing ML Insights
+### Opening the screen
 
-1. Navigate to the Property Manager Dashboard
-2. Tap on "ML Insights" quick action
-3. View churn predictions or maintenance forecasts
-4. Pull down to refresh predictions
+1. Property Manager Dashboard → **Property Insights**.
+2. Churn and maintenance tabs call the Flask service; occupancy and rent are
+   instant because they never leave the device.
 
-### Integration in Navigation
-
-The MLInsights screen is registered in the navigation stack:
-
-```typescript
-// In navigation/types.ts
-export type RootStackParamList = {
-  // ... other routes
-  MLInsights: undefined;
-};
-
-// Navigate to ML Insights
-navigation.navigate('MLInsights');
-```
-
-### Using ML Services
-
-#### Predict Tenant Churn
+### Calling the services directly
 
 ```typescript
 import { mlPredictionService } from '@/services/mlPredictionService';
 
-const prediction = await mlPredictionService.predictChurnRisk({
+const churn = await mlPredictionService.predictChurnRisk({
   tenantId: 'tenant123',
-  paymentHistory: {
-    onTimePayments: 18,
-    latePayments: 6,
-    totalPayments: 24,
-  },
+  paymentHistory: { onTimePayments: 18, latePayments: 6, totalPayments: 24 },
   maintenanceRequests: 8,
   leaseMonthsRemaining: 3,
   communicationFrequency: 12,
 });
 
-console.log('Churn Risk:', prediction.prediction);
-console.log('Probability:', prediction.probability);
-console.log('Factors:', prediction.factors);
-```
-
-#### Predict Maintenance Costs
-
-```typescript
-const prediction = await mlPredictionService.predictMaintenanceCosts({
-  rentalId: 'rental123',
-  propertyAge: 15,
-  propertyType: 'apartment',
-  squareFeet: 1200,
-  lastMaintenanceDate: '2024-01-15',
-  maintenanceHistory: [
-    { date: '2024-01-15', cost: 450, category: 'plumbing' },
-    { date: '2023-11-10', cost: 1200, category: 'hvac' },
-  ],
-  systems: {
-    hvac: { age: 12, lastService: '2023-11-10' },
-    plumbing: { age: 15, lastService: '2024-01-15' },
-  },
+const occupancy = await mlPredictionService.estimateOccupancy({
+  propertyId: 'portfolio',
+  currentOccupancyRate: 0.9,
+  historicalData: [], // no history → carried forward, stated in `basis`
 });
 
-console.log('Predicted Cost:', prediction.predictedCost);
-console.log('Breakdown:', prediction.breakdown);
+const rent = await mlPredictionService.estimateRent({
+  rentalId: 'rental123',
+  currentRent: 1800,
+  propertyFeatures: { bedrooms: 2, bathrooms: 1, squareFeet: 1200, amenities: [] },
+  location: { city: 'Austin', state: 'TX', zipCode: '78701' },
+  // marketData omitted → marketComparisonAvailable: false
+});
 ```
 
-## API Endpoints
+### Navigation
 
-All ML predictions are made against the backend ML API:
+```typescript
+// navigation/types.ts
+export type RootStackParamList = {
+  MLInsights: undefined; // historical name; screen title is "Property Insights"
+};
 
-- `POST /ml/predict/churn` - Predict tenant churn risk
-- `POST /ml/predict/churn/batch` - Batch predict churn for multiple tenants
-- `GET /ml/predict/churn/history/:tenantId` - Get churn prediction history
-- `POST /ml/predict/maintenance` - Predict maintenance costs
-- `GET /ml/predict/maintenance/history/:rentalId` - Get maintenance prediction history
-- `POST /ml/forecast/occupancy` - Forecast occupancy rates
-- `POST /ml/optimize/rent` - Get rent optimization recommendations
-- `GET /ml/health` - Check ML model health status
+navigation.navigate('MLInsights');
+```
 
-## Features
+## ML API endpoints (Flask service)
 
-### Churn Prediction
+`ML_API_URL` defaults to `http://localhost:5001` (`src/constants/api.ts`) and the
+client uses exactly these paths:
 
-**Inputs:**
-- Payment history (on-time vs. late payments)
-- Maintenance request frequency
-- Lease months remaining
-- Communication frequency with property manager
+- `GET /health` — model status; reports `"mode": "rule_based_only"`.
+- `POST /predict/churn` — tenant churn risk.
+- `POST /predict/maintenance` — maintenance cost prediction.
 
-**Outputs:**
-- Risk level (low/medium/high)
-- Churn probability (0-1)
-- Confidence score
-- Key contributing factors with impact scores
-- Actionable recommendations
+The older `/ml/...` paths and the `/ml/forecast/occupancy` /
+`/ml/optimize/rent` routes described in earlier revisions of this document **do
+not exist**. The client never calls them: occupancy and rent are estimated locally.
 
-### Maintenance Prediction
+## Backend prediction details
 
-**Inputs:**
-- Property age and type
-- Square footage
-- Maintenance history
-- Building systems (HVAC, plumbing, electrical, roof)
-- Last maintenance dates
+### Churn
 
-**Outputs:**
-- Predicted total cost
-- Cost range (min/max)
-- Confidence score
-- Breakdown by category with urgency levels
-- Timeline and recommendations
+Inputs: payment history (on-time vs. late), maintenance request frequency, lease
+months remaining, communication frequency.
 
-### Occupancy Forecasting
+Outputs: risk level (low/medium/high), probability, confidence, contributing
+factors with impact, recommendations. The Flask implementation is rule-based; the
+`confidence` it returns describes how far the inputs sit from its thresholds, not a
+trained model's certainty.
 
-**Inputs:**
-- Current occupancy rate
-- Historical occupancy data
-- Market data (optional)
-- Seasonal trends
+### Maintenance
 
-**Outputs:**
-- Next month forecast
-- Next quarter forecast
-- Confidence score
-- Trend analysis
-- Recommendations
+Inputs: property age and type, square footage, maintenance history, building
+systems (HVAC, plumbing, electrical, roof), last service dates.
 
-### Rent Optimization
+Outputs: predicted total cost, cost range, confidence, category breakdown with
+urgency, timeline, recommendations.
 
-**Inputs:**
-- Current rent amount
-- Property features (beds, baths, sqft, amenities)
-- Location data
-- Market data (optional)
+## Privacy
 
-**Outputs:**
-- Recommended rent amount
-- Market position (below/at/above market)
-- Adjustment percentage
-- Confidence score
-- Market analysis
-- Recommendations
+Churn and maintenance requests are sent to the Flask service. Occupancy and rent
+estimates are computed in the app from data the app already fetched from the
+backend; they are never transmitted to the ML service. No tenant or property data
+is persisted by the mobile app beyond what the screen displays.
 
-## Data Requirements
-
-### For Accurate Predictions
-
-1. **Tenant Data**: At least 6 months of payment history
-2. **Maintenance Data**: Historical maintenance costs and dates
-3. **Property Data**: Complete property details and system ages
-4. **Market Data**: Optional but improves accuracy
-
-### Data Privacy
-
-All ML predictions are performed server-side. No sensitive tenant or property data is stored in the mobile app beyond what's necessary for display.
-
-## Error Handling
-
-The ML service includes comprehensive error handling:
+## Error handling
 
 ```typescript
 try {
   const prediction = await mlPredictionService.predictChurnRisk(data);
-  // Handle success
 } catch (error) {
-  // Error is logged automatically
-  // Display user-friendly error message
+  // The service logs the failure; the screen shows "Failed to load insights."
   console.error('Prediction failed:', error);
 }
 ```
 
-## Performance Considerations
+The estimate methods cannot fail on the network — they have none. They do throw on
+malformed input (for example a missing `location`), which the screen catches per
+tab.
 
-- Predictions are cached on the backend (15 minutes default)
-- Batch predictions should be used when predicting for multiple tenants
-- Pull-to-refresh clears local cache and fetches fresh predictions
-- Loading states prevent UI blocking during API calls
+## Performance
+
+- Churn/maintenance results are cached on the Flask side (15 minutes by default).
+- Batch churn fans out one request per tenant; there is no batch route.
+- Pull-to-refresh clears local state and re-fetches what the active tab needs.
+- Estimates are synchronous arithmetic and need no loading state of their own.
 
 ## Testing
 
-### Mock Data
+- `src/services/__tests__/mlPredictionService.test.ts` covers the two HTTP
+  predictions (including the per-tenant fan-out) and both heuristics: trend
+  projection, carry-forward without history, clamping, market-data present/absent,
+  median fallback, and the assertion that `axios.post` is never called for an
+  estimate.
+- Manual check: open the dashboard → Property Insights → confirm the churn and
+  maintenance tabs show the service error/loading states when the Flask API is
+  down, while the occupancy and rent tabs still render their estimates with the
+  "Rule-based estimate" badge and a truthful basis line.
 
-The MLInsightsScreen includes mock tenant and property data for testing:
+## Future work
 
-```typescript
-const mockTenants: Tenant[] = [
-  {
-    id: 'tenant1',
-    name: 'John Smith',
-    paymentHistory: { onTimePayments: 18, latePayments: 6, totalPayments: 24 },
-    // ... other fields
-  },
-];
-```
+Real models are a separate project. If occupancy/rent models are trained and
+deployed, add the Flask routes, switch the client methods to HTTP, and remove the
+`method: 'rule_based'` labels — see `docs/KNOWN_LIMITATIONS.md` §2 for the record
+of why the current behaviour is the honest one.
 
-### Manual Testing
+## Version history
 
-1. Open the Property Manager Dashboard
-2. Tap "ML Insights"
-3. Verify loading states
-4. Check churn predictions display correctly
-5. Switch to maintenance tab
-6. Verify maintenance predictions display
-7. Test pull-to-refresh
-8. Test error states (disconnect network)
-
-## Future Enhancements
-
-- [ ] Real-time prediction updates via WebSocket
-- [ ] Prediction history charts and trends
-- [ ] Export predictions to PDF/CSV
-- [ ] Push notifications for high-risk predictions
-- [ ] Prediction accuracy feedback mechanism
-- [ ] Personalized recommendation actions
-- [ ] Integration with calendar for preventive maintenance scheduling
-- [ ] Multi-property comparison views
-- [ ] Predictive analytics for portfolio optimization
-
-## Troubleshooting
-
-### Predictions Not Loading
-
-1. Check internet connection
-2. Verify backend ML API is running
-3. Check API endpoint configuration in `constants/api.ts`
-4. Review logs for specific error messages
-
-### Inaccurate Predictions
-
-1. Ensure sufficient historical data is available
-2. Verify data quality (no missing or corrupted records)
-3. Check ML model version and last training date
-4. Contact backend team for model retraining if needed
-
-### Performance Issues
-
-1. Use batch predictions for multiple entities
-2. Implement result caching on app side
-3. Reduce prediction frequency
-4. Optimize network requests
-
-## Support
-
-For issues or questions:
-- Check backend ML API documentation
-- Review backend logs for API errors
-- Contact the ML team for model-specific issues
-- File issues in the project repository
-
-## Version History
-
-- **v1.0.0** (Current)
-  - Initial ML integration
-  - Churn and maintenance predictions
-  - ML Insights screen
-  - PropertyManager Dashboard integration
+- **v1.1.0** (2026-12-02) — Occupancy/rent relabelled as rule-based estimates;
+  fabricated mock rows removed; card and method renames; endpoint list corrected.
+- **v1.0.0** — Initial integration of churn and maintenance predictions and the
+  insights screen (then named "ML Insights").

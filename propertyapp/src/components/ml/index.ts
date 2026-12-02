@@ -1,4 +1,4 @@
 export { ChurnRiskCard } from './ChurnRiskCard';
 export { MaintenancePredictionCard } from './MaintenancePredictionCard';
-export { OccupancyForecastCard } from './OccupancyForecastCard';
-export { RentOptimizationCard } from './RentOptimizationCard';
+export { OccupancyEstimateCard } from './OccupancyEstimateCard';
+export { RentEstimateCard } from './RentEstimateCard';

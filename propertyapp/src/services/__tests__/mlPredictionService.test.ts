@@ -203,4 +203,119 @@ describe('mlPredictionService', () => {
       expect(mockedPost).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('estimateOccupancy (rule-based, no HTTP call)', () => {
+    it('projects the average historical change and labels itself rule-based', async () => {
+      const result = await mlPredictionService.estimateOccupancy({
+        propertyId: 'portfolio',
+        currentOccupancyRate: 0.9,
+        historicalData: [
+          { month: '2026-08', occupancyRate: 0.8, avgRent: 1800 },
+          { month: '2026-09', occupancyRate: 0.85, avgRent: 1850 },
+          { month: '2026-10', occupancyRate: 0.9, avgRent: 1900 },
+        ],
+      });
+
+      // Average change = (0.9 - 0.8) / 2 intervals = +0.05 per period.
+      expect(result.method).toBe('rule_based');
+      expect(result.currentOccupancyRate).toBe(0.9);
+      expect(result.nextMonthEstimate).toBeCloseTo(0.95, 5);
+      // 0.9 + 0.05 * 3 = 1.05, clamped to 1.
+      expect(result.nextQuarterEstimate).toBe(1);
+      expect(result.basis.join(' ')).toContain('Average change of +5.00 points per period across 3 historical periods');
+      expect(result.basis.join(' ')).toContain('no trained occupancy model');
+      // No invented model confidence.
+      expect(result).not.toHaveProperty('confidence');
+      expect(mockedPost).not.toHaveBeenCalled();
+    });
+
+    it('carries the current rate forward when there is no history', async () => {
+      const result = await mlPredictionService.estimateOccupancy({
+        propertyId: 'portfolio',
+        currentOccupancyRate: 0.6,
+        historicalData: [],
+      });
+
+      expect(result.nextMonthEstimate).toBe(0.6);
+      expect(result.nextQuarterEstimate).toBe(0.6);
+      expect(result.basis.join(' ')).toContain('carried forward with no trend');
+      expect(result.recommendations[0]).toContain('below 85%');
+    });
+
+    it('clamps out-of-range input instead of trusting it', async () => {
+      const result = await mlPredictionService.estimateOccupancy({
+        propertyId: 'portfolio',
+        currentOccupancyRate: 1.4,
+        historicalData: [],
+      });
+
+      expect(result.currentOccupancyRate).toBe(1);
+      expect(result.nextMonthEstimate).toBe(1);
+    });
+  });
+
+  describe('estimateRent (rule-based, no HTTP call)', () => {
+    it('reports the comparison as unavailable when no market data is supplied', async () => {
+      const result = await mlPredictionService.estimateRent({
+        rentalId: 'rental1',
+        currentRent: 1800,
+        propertyFeatures: { bedrooms: 2, bathrooms: 1, squareFeet: 1200, amenities: [] },
+        location: { city: 'Austin', state: 'TX', zipCode: '78701' },
+      });
+
+      expect(result.method).toBe('rule_based');
+      expect(result.rentPerSquareFoot).toBe(1.5);
+      expect(result.marketComparisonAvailable).toBe(false);
+      expect(result.suggestedRent).toBeNull();
+      expect(result.position).toBeNull();
+      expect(result.adjustmentPercentage).toBeNull();
+      expect(result.unavailableReason).toContain('No market rent data was supplied');
+      expect(mockedPost).not.toHaveBeenCalled();
+    });
+
+    it('compares against a supplied area average rent', async () => {
+      const result = await mlPredictionService.estimateRent({
+        rentalId: 'rental1',
+        currentRent: 1800,
+        propertyFeatures: { bedrooms: 2, bathrooms: 1, squareFeet: 1200, amenities: ['parking'] },
+        location: { city: 'Austin', state: 'TX', zipCode: '78701' },
+        marketData: { avgRentInArea: 2000, competitorRents: [] },
+      });
+
+      expect(result.marketComparisonAvailable).toBe(true);
+      expect(result.suggestedRent).toBe(2000);
+      // Current rent is more than 5% below the supplied market rent.
+      expect(result.position).toBe('below');
+      expect(result.adjustmentPercentage).toBe(11.1);
+      expect(result.basis.join(' ')).toContain('Area average rent of $2000');
+    });
+
+    it('falls back to the median competitor rent and rounds to $25', async () => {
+      const result = await mlPredictionService.estimateRent({
+        rentalId: 'rental1',
+        currentRent: 2000,
+        propertyFeatures: { bedrooms: 2, bathrooms: 1, squareFeet: 1000, amenities: [] },
+        location: { city: 'Austin', state: 'TX', zipCode: '78701' },
+        marketData: { avgRentInArea: 0, competitorRents: [1900, 2010, 2100] },
+      });
+
+      // Median = 2010, rounded to the nearest 25 = 2000.
+      expect(result.suggestedRent).toBe(2000);
+      expect(result.position).toBe('at');
+      expect(result.adjustmentPercentage).toBe(0);
+      expect(result.basis.join(' ')).toContain('Median of 3 competitor rents');
+    });
+
+    it('omits rent per square foot when square footage is missing', async () => {
+      const result = await mlPredictionService.estimateRent({
+        rentalId: 'rental1',
+        currentRent: 1800,
+        propertyFeatures: { bedrooms: 2, bathrooms: 1, squareFeet: 0, amenities: [] },
+        location: { city: 'Austin', state: 'TX', zipCode: '78701' },
+      });
+
+      expect(result.rentPerSquareFoot).toBeNull();
+      expect(result.basis.join(' ')).toContain('Square footage was not supplied');
+    });
+  });
 });
