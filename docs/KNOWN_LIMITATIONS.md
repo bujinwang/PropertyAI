@@ -178,36 +178,53 @@ reduced criticals 8 → 1 and highs 91 → 27, but it rewrote 13k lockfile lines
 package-lock.json` + reinstall); the targeted mongoose patch was kept. Do not
 re-run a blanket `npm audit fix` without re-verifying all four workspaces.
 
-**What remains.** Measured against `registry.npmjs.org` after both upgrade
-rounds (the default mirror `registry.npmmirror.com` does not implement the audit
-endpoint, so `npm audit` cannot run locally without `--registry`):
+**What remains.** Measured against `registry.npmjs.org` after the Expo 58
+upgrade and the two follow-up patches below (the default mirror
+`registry.npmmirror.com` does not implement the audit endpoint, so `npm audit`
+cannot run locally without `--registry`):
 
 | Severity | Count |
 |---|---|
-| critical | 2 |
-| high | 62 |
-| moderate | 70 |
-| low | 6 |
-| **total** | **140** |
+| critical | 1 |
+| high | 58 |
+| moderate | 87 |
+| low | 5 |
+| **total** | **151** |
 
-**Both remaining criticals are transitive and have no satisfiable patched
-release** — these are the genuine hard cases, not skipped work:
+**Criticals went 2 → 1 on 2026-12-02**, both cleared by in-range changes rather
+than by accepting the risk:
 
-- `proxy-addr@2.0.7` — **no patched release exists.** Express 4.22.3 still pins
-  `~2.0.7`, and the advisory range is `1.1.0 - 2.0.7`, so even the newest
-  express cannot clear it. Exploitable only when `trust proxy` is set with an
-  over-broad subnet; this backend never sets `trust proxy`.
-- `tar` — needs **≥8.0.2** to clear every advisory, and tar 8 requires Node ≥22.
-  npm could not satisfy that against `@expo/cli`'s nested tar 7.x (the override
-  left `invalid` entries and was withdrawn). `tar` runs at install time
-  (prebuild extraction), never on a request path.
+- `proxy-addr@2.0.7` → **2.0.8** via a root `overrides` entry. The earlier note
+  here said no patched release existed; that stopped being true — jshttp
+  published 2.0.8 on 2026-09-15 with the same `forwarded`/`ipaddr.js` deps, and
+  express's `~2.0.7` range already accepts it. Verified: `npm ls proxy-addr`
+  resolves a single 2.0.8 with no `invalid` entries, and an express app with
+  `trust proxy` set correctly resolves `X-Forwarded-For` through the patched
+  parser. Note that `npm install` alone did **not** move the already-installed
+  copy — `npm update proxy-addr` was required.
+- `bcrypt@5.1.1` → **6.0.0** removes `@mapbox/node-pre-gyp` entirely, which was
+  the only reason the backend pulled `tar@6.2.1`. bcrypt 6 ships prebuilt
+  binaries for every platform this repo builds on (linux-x64/arm64 glibc+musl,
+  darwin-x64/arm64, win32-x64/arm64), needs no install-time compile, and its
+  API is unchanged for the single `bcrypt.hash` call site in
+  `backend/src/controllers/userController.ts`. Verified with a real
+  hash/compare round-trip and the full backend suite (62/62 suites, 618 passed).
+
+**One critical remains, and it is now confined to ContractorApp:**
+
+- `tar <= 8.0.1` — reached only through `ContractorApp`'s `expo@52.0.47` →
+  `@expo/cli@0.22.26` → `tar@6.2.1` (and its `cacache` copy). tar 8 requires
+  Node ≥22 and `@expo/cli@0.22.x` pins `tar ^6.2.1`, so every override shape
+  (`^8.0.5`, `^7.5.24`, nested per-parent) leaves `invalid` entries. Clearing it
+  means upgrading **ContractorApp** from Expo 52 to 58 — the same migration just
+  completed for propertyapp (`docs/EXPO-SDK-58-UPGRADE.md`). Until then, tar
+  runs at install time (prebuild extraction), never on a request path.
 
 **Update (2026-12-02, Expo SDK 58 upgrade):** propertyapp moved from Expo
 53 / RN 0.74 to Expo 58 / RN 0.88 / React 19, which updates most of the
-expired Expo and React Native transitive packages. The two criticals above
-remain: `proxy-addr` is pinned by express 4.x, and `tar@6.x` comes from
-`@mapbox/node-pre-gyp` (bcrypt's install-time dependency). Current counts:
-critical 2, high 59, moderate 87, low 5, total 153. See
+expired Expo and React Native transitive packages. Expo 58's `@expo/cli@58.1.23`
+depends on `multitars` instead of `tar`/`cacache`, which is why propertyapp no
+longer contributes to the `tar` finding at all. See
 `docs/EXPO-SDK-58-UPGRADE.md` for the upgrade details.
 
 For context, the previously-alarming transitive advisories that round 3 *did*

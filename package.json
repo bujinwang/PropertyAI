@@ -105,6 +105,7 @@
     "protobufjs": "^7.6.6",
     "shell-quote": "^1.8.4",
     "websocket-driver": "^0.8.3",
-    "fast-xml-parser": "^5.12.1"
+    "fast-xml-parser": "^5.12.1",
+    "proxy-addr": "^2.0.8"
   }
 }
