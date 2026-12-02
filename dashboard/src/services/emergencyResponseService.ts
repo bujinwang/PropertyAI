@@ -399,21 +399,33 @@ class EmergencyResponseService {
   }
 
   // Emergency contacts
-  async getEmergencyContacts(search?: string): Promise<EmergencyContact[]> {
+  async getEmergencyContacts(searchOrRentalId?: string, maybeSearch?: string): Promise<EmergencyContact[]> {
     const params = new URLSearchParams();
-    if (search) params.append('search', search);
+    // Backward-compatible: callers that passed search positionally still work,
+    // but the backend now requires rentalId for tenancy scoping.
+    const rentalId = maybeSearch !== undefined ? searchOrRentalId : undefined;
+    const search = maybeSearch !== undefined ? maybeSearch : searchOrRentalId;
+    if (rentalId) params.append('rentalId', rentalId);
+    if (search && search !== rentalId) params.append('search', search);
 
     const response = await api.get(`/emergency-response/contacts?${params.toString()}`);
     return (response.data as any[]).map(fromWireContact);
   }
 
-  async createEmergencyContact(contact: Omit<EmergencyContact, 'id'>): Promise<EmergencyContact> {
-    const response = await api.post('/emergency-response/contacts', contact);
+  async createEmergencyContact(contact: Omit<EmergencyContact, 'id'>, rentalId?: string): Promise<EmergencyContact> {
+    const resolvedRentalId = rentalId ?? (contact as any).rentalId;
+    const response = await api.post('/emergency-response/contacts', {
+      ...contact,
+      ...(resolvedRentalId ? { rentalId: resolvedRentalId } : {}),
+    });
     return fromWireContact(response.data);
   }
 
-  async updateEmergencyContact(id: string, contact: Partial<EmergencyContact>): Promise<EmergencyContact> {
-    const response = await api.patch(`/emergency-response/contacts/${id}`, contact);
+  async updateEmergencyContact(id: string, contact: Partial<EmergencyContact>, rentalId?: string): Promise<EmergencyContact> {
+    const response = await api.patch(`/emergency-response/contacts/${id}`, {
+      ...contact,
+      ...(rentalId ? { rentalId } : {}),
+    });
     return fromWireContact(response.data);
   }
 

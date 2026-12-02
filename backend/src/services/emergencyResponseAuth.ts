@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { UserRole } from '@prisma/client';
+import { LeaseStatus, UserRole } from '@prisma/client';
 import { prisma } from '../config/database';
 
 /**
@@ -47,9 +47,25 @@ export async function canAccessRental(user: Caller | undefined, rentalId: string
       select: { id: true },
     });
     if (owned) return true;
+  } else {
+    // A rental creator of any role (including USER) may access what they created.
+    const created = await prisma.rental.findFirst({
+      where: { id: rentalId, createdById: user.id },
+      select: { id: true },
+    });
+    if (created) return true;
   }
+  // Former tenants must not retain emergency access: require an active lease
+  // whose term covers today.
+  const now = new Date();
   const lease = await prisma.lease.findFirst({
-    where: { rentalId, tenantId: user.id },
+    where: {
+      rentalId,
+      tenantId: user.id,
+      status: LeaseStatus.ACTIVE,
+      startDate: { lte: now },
+      endDate: { gte: now },
+    },
     select: { id: true },
   });
   return !!lease;

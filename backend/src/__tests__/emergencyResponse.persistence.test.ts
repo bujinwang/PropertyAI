@@ -1,7 +1,7 @@
 import http from 'http';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import { UserRole } from '@prisma/client';
+import { LeaseStatus, UserRole } from '@prisma/client';
 import { app } from '../app';
 import { prisma } from '../config/database';
 import { resetDatabase } from './testDb';
@@ -77,8 +77,9 @@ describe('Emergency response persistence and tenancy', () => {
     rentalBId = (await mkRental(landlordB.id, 'ErBravo')).id;
     await prisma.lease.create({
       data: {
+        status: LeaseStatus.ACTIVE,
         startDate: new Date('2025-01-01'),
-        endDate: new Date('2026-01-01'),
+        endDate: new Date('2030-01-01'),
         rentAmount: 1500,
         securityDeposit: 750,
         rentalId: rentalAId,
@@ -345,5 +346,106 @@ describe('Emergency response persistence and tenancy', () => {
       .set(auth(outsider.token))
       .expect(200)
       .expect((r) => expect(r.body).toEqual([]));
+  });
+
+  it('rejects an alertId linked to another rental in an incident report', async () => {
+    const otherAlert = await prisma.emergencyAlert.create({
+      data: {
+        rentalId: rentalBId,
+        title: 'Other alert',
+        description: 'Other alert',
+        type: 'OTHER',
+        priority: 'MEDIUM',
+        reportedById: landlordB.id,
+      },
+    });
+    const res = await request(server)
+      .post('/api/emergency-response/incidents')
+      .set('Authorization', 'Bearer ' + landlordA.token)
+      .send({ rentalId: rentalAId, title: 'Bad link', description: 'Cross tenant', alertId: otherAlert.id });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects an alertId linked to another rental in a services report', async () => {
+    const otherAlert = await prisma.emergencyAlert.create({
+      data: {
+        rentalId: rentalBId,
+        title: 'Other alert 2',
+        description: 'Other alert 2',
+        type: 'OTHER',
+        priority: 'MEDIUM',
+        reportedById: landlordB.id,
+      },
+    });
+    const res = await request(server)
+      .post('/api/emergency-response/emergency-services/report')
+      .set('Authorization', 'Bearer ' + landlordA.token)
+      .send({ rentalId: rentalAId, serviceType: 'POLICE', alertId: otherAlert.id });
+    expect(res.status).toBe(400);
+  });
+
+  it('does not disclose a services report whose alert is readable but whose rental is not', async () => {
+    const crossAlert = await prisma.emergencyAlert.create({
+      data: {
+        rentalId: rentalAId,
+        title: 'Cross-rental alert',
+        description: 'Cross-rental alert',
+        type: 'OTHER',
+        priority: 'MEDIUM',
+        reportedById: landlordA.id,
+      },
+    });
+    const report = await prisma.emergencyServicesReport.create({
+      data: {
+        rentalId: rentalBId,
+        alertId: crossAlert.id,
+        serviceType: 'POLICE',
+        details: 'SECRET-B',
+        reportedById: landlordB.id,
+      },
+    });
+    await request(server)
+      .get('/api/emergency-response/emergency-services/report/' + crossAlert.id)
+      .set('Authorization', 'Bearer ' + landlordA.token)
+      .expect(404);
+    const asB = await request(server)
+      .get('/api/emergency-response/emergency-services/report/' + crossAlert.id)
+      .set('Authorization', 'Bearer ' + landlordB.token);
+    expect(asB.status).toBe(200);
+    expect(asB.body.id).toBe(report.id);
+  });
+
+  it('does not grant emergency access through an expired lease', async () => {
+    const formerTenant = await mkUser('er-former-tenant@example.com', UserRole.TENANT);
+    // rentalId is unique, so expire the existing fixture lease instead of creating a second one.
+    await prisma.lease.update({
+      where: { rentalId: rentalAId },
+      data: {
+        status: LeaseStatus.EXPIRED,
+        startDate: new Date('2020-01-01'),
+        endDate: new Date('2021-01-01'),
+        rentAmount: 1500,
+        securityDeposit: 750,
+        rentalId: rentalAId,
+        tenantId: formerTenant.id,
+      },
+    });
+    await request(server)
+      .get('/api/emergency-response/alerts?rentalId=' + rentalAId)
+      .set('Authorization', 'Bearer ' + formerTenant.token)
+      .expect(404);
+  });
+
+  it('does not leak database internals in 500 responses', async () => {
+    // Prisma unique-constraint failures must not echo raw error text.
+    const dup = await prisma.emergencyNotificationConfig.findUnique({ where: { userId: landlordA.id } });
+    if (dup) {
+      const res = await request(server)
+        .post('/api/emergency-response/notifications/config')
+        .set('Authorization', 'Bearer ' + landlordA.token)
+        .send({});
+      // No assertion on status; only that a 500 never carries a Prisma message.
+      if (res.status === 500) expect(res.body.message).toBe('Internal server error');
+    }
   });
 });

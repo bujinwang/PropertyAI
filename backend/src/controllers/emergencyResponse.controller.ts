@@ -5,7 +5,6 @@ import {
   EmergencyAlertType,
   EmergencyChatType,
   EmergencyCommunicationType,
-  EmergencyIncidentStatus,
   EmergencyServiceType,
   EmergencyServicesReportStatus,
   EmergencyServicesUpdateType,
@@ -76,8 +75,9 @@ function handleError(res: Response, error: unknown) {
   if (error instanceof Error && /must be|required|invalid/i.test(error.message)) {
     return badRequest(res, error.message);
   }
-  const message = error instanceof Error ? error.message : 'Internal server error';
-  return res.status(500).json({ message });
+  // Do not leak Prisma/DB internals to clients; log server-side instead.
+  console.error('[emergency-response]', error);
+  return res.status(500).json({ message: 'Internal server error' });
 }
 
 async function alertRentalId(alertId: string): Promise<string | null> {
@@ -86,6 +86,18 @@ async function alertRentalId(alertId: string): Promise<string | null> {
     select: { rentalId: true },
   });
   return alert?.rentalId ?? null;
+}
+
+/** Verify an alert reference belongs to the same rental as the write. */
+async function alertMatchesRental(alertId: unknown, rentalId: string): Promise<boolean> {
+  if (alertId === undefined || alertId === null || alertId === '') return true;
+  const id = asString(alertId, 'alertId');
+  if (!id) return false;
+  const alert = await prisma.emergencyAlert.findUnique({
+    where: { id },
+    select: { rentalId: true },
+  });
+  return !!alert && alert.rentalId === rentalId;
 }
 
 async function rentalIdFor(req: Request, res: Response, source: 'body' | 'query'): Promise<string | null> {
@@ -185,6 +197,14 @@ export const createAlert = async (req: Request, res: Response) => {
     if (!title || !description) return badRequest(res, 'title and description are required');
     const type = asEnum(req.body?.type, Object.values(EmergencyAlertType), 'type') ?? EmergencyAlertType.OTHER;
     const priority = asEnum(req.body?.priority, Object.values(EmergencyAlertPriority), 'priority') ?? EmergencyAlertPriority.MEDIUM;
+    const maintenanceRequestId = req.body?.maintenanceRequestId || undefined;
+    if (maintenanceRequestId) {
+      const mr = await prisma.maintenanceRequest.findUnique({
+        where: { id: asString(maintenanceRequestId, 'maintenanceRequestId')! },
+        select: { rentalId: true },
+      });
+      if (!mr || mr.rentalId !== rentalId) return badRequest(res, 'maintenanceRequestId must belong to the same rental');
+    }
 
     const alert = await prisma.emergencyAlert.create({
       data: {
@@ -194,7 +214,7 @@ export const createAlert = async (req: Request, res: Response) => {
         type,
         priority,
         reportedById: caller(req)!.id,
-        maintenanceRequestId: req.body?.maintenanceRequestId || undefined,
+        maintenanceRequestId,
         estimatedResolution: req.body?.estimatedResolution ? new Date(req.body.estimatedResolution) : undefined,
       },
       select: ALERT_SELECT,
@@ -404,6 +424,9 @@ export const createIncidentReport = async (req: Request, res: Response) => {
     const title = asString(req.body?.title, 'title');
     const description = asString(req.body?.description, 'description');
     if (!title || !description) return badRequest(res, 'title and description are required');
+    if (!(await alertMatchesRental(req.body?.alertId, rentalId))) {
+      return badRequest(res, 'alertId must belong to the same rental');
+    }
 
     const report = await prisma.emergencyIncidentReport.create({
       data: {
@@ -433,6 +456,9 @@ export const reportToEmergencyServices = async (req: Request, res: Response) => 
 
     const serviceType = asEnum(req.body?.serviceType, Object.values(EmergencyServiceType), 'serviceType');
     if (!serviceType) return badRequest(res, 'serviceType is required');
+    if (!(await alertMatchesRental(req.body?.alertId, rentalId))) {
+      return badRequest(res, 'alertId must belong to the same rental');
+    }
 
     const report = await prisma.emergencyServicesReport.create({
       data: {
@@ -459,15 +485,17 @@ export const reportToEmergencyServices = async (req: Request, res: Response) => 
 
 export const getEmergencyServicesReport = async (req: Request, res: Response) => {
   try {
-    const rentalId = await alertRentalId(req.params.alertId);
-    if (!rentalId) return res.json(null);
-    if (!(await requireRentalRead(req, res, rentalId))) return;
+    // Authorize by the report's own rental, never by the linked alert's rental:
+    // a caller could have linked a report from another rental to an alert they
+    // can read. A mismatch is treated as "not found" to avoid disclosure.
     const report = await prisma.emergencyServicesReport.findFirst({
       where: { alertId: req.params.alertId },
       orderBy: { reportedAt: 'desc' },
       include: { Updates: true, Communications: true },
     });
-    return res.json(report ?? null);
+    if (!report) return res.json(null);
+    if (!(await requireRentalRead(req, res, report.rentalId))) return;
+    return res.json(report);
   } catch (error) {
     return handleError(res, error);
   }
@@ -526,7 +554,7 @@ export const addCommunicationLogEntry = async (req: Request, res: Response) => {
         reportId: req.params.reportId,
         type,
         message,
-        operatorId: req.body?.operatorId || undefined,
+        operatorId: user.id,
         duration: req.body?.duration ?? undefined,
       },
     });
@@ -587,6 +615,8 @@ export const uploadVoiceNote = async (req: Request, res: Response) => {
 
     const file = (req as any).file as { buffer?: Buffer; originalname?: string; mimetype?: string } | undefined;
     if (!file?.buffer) return badRequest(res, 'audio file is required');
+    const mime = (file.mimetype || '').toLowerCase();
+    if (!mime.startsWith('audio/')) return badRequest(res, 'only audio files are accepted');
     const duration = Number(req.body?.duration) || 0;
 
     const note = await prisma.emergencyVoiceNote.create({
@@ -595,12 +625,12 @@ export const uploadVoiceNote = async (req: Request, res: Response) => {
         senderId: caller(req)!.id,
         // Persist bytes as a data URL. Object storage is intentionally not
         // assumed; the record is real and retrievable without a fake URL.
-        audioUrl: 'data:' + (file.mimetype || 'application/octet-stream') + ';base64,' + file.buffer.toString('base64'),
+        audioUrl: 'data:' + mime + ';base64,' + file.buffer.toString('base64'),
         duration,
         transcription: req.body?.transcription || undefined,
       },
     });
-    return res.status(201).json({ ...note, audioUrl: undefined });
+    return res.status(201).json(note);
   } catch (error) {
     return handleError(res, error);
   }
@@ -619,7 +649,7 @@ export const updateNotificationConfig = async (req: Request, res: Response) => {
       methods: req.body?.methods ?? undefined,
       schedule: req.body?.schedule ?? undefined,
       escalation: req.body?.escalation ?? undefined,
-      enabled: req.body?.enabled ?? true,
+      enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : true,
     };
     const config = await prisma.emergencyNotificationConfig.upsert({
       where: { userId: user.id },
