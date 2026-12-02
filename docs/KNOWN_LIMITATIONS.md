@@ -119,14 +119,14 @@ These were checked and are fine, recorded so they are not re-investigated:
 
 ---
 
-## 4. Dependency vulnerabilities — the `npm audit` gate is still advisory
+## 4. Dependency vulnerabilities — the `npm audit` gate is a hard zero
 
-**Status: now a blocking ratchet, not a dead gate.** `npm audit` in
+**Status: blocking ratchet with `BASELINE_CRITICAL=0`.** `npm audit` in
 `.github/workflows/ci.yml` used to be `continue-on-error: true`, which meant it
-printed findings that could never fail the build. It now **fails when the
-critical count exceeds a pinned baseline of 2** — the same ratchet pattern the
-test and type gates use. So a *new* critical breaks CI, while the two known
-unfixable ones are tolerated and documented below.
+printed findings that could never fail the build. It now **fails on any critical
+advisory** — the same ratchet pattern the test and type gates use. The last two
+criticals were closed on 2026-12-02 (see "Criticals went 2 → 0" below), so every
+critical found from here on is a regression that fails CI.
 
 **What was fixed (2026-12-02):** two rounds of *targeted*, in-range upgrades —
 no semver-major bumps, no blanket `npm audit fix`.
