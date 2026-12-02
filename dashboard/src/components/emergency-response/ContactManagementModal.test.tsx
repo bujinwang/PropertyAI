@@ -5,8 +5,8 @@ import { ContactManagementModal } from './ContactManagementModal';
 import { emergencyResponseService } from '../../services/emergencyResponseService';
 import { EmergencyContact } from '../../types/emergency-response';
 
-// The backend emergency-response endpoints are 501 stubs, so the service is
-// mocked in full. The mock keeps the real exported method names and signatures.
+// The service is mocked in full so this component test stays isolated from
+// the network. The mock keeps the real exported method names and signatures.
 jest.mock('../../services/emergencyResponseService', () => ({
   emergencyResponseService: {
     createEmergencyContact: jest.fn(),

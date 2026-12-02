@@ -1,39 +1,39 @@
 # Known Limitations — Blocked on Product Decisions
 
 **Last verified:** 2026-12-02
-**Status of the build:** all automated gates pass. The items below are **not**
-bugs that a coding pass can close — each needs a product decision or new
-infrastructure before code can be written against it. They are recorded here so
-they are not mistaken for finished work.
+**Status of the build:** all automated gates pass. §1 was an open product
+decision but is now RESOLVED; §2 remains a product decision and needs new
+infrastructure before code can be written against it. Historical detail is
+retained for context so it is not mistaken for current work.
 
 ---
 
 ## 1. Emergency Response module — RESOLVED 2026-12-02 (backend persistence + tenancy)
 
 > **Status: implemented.** All 21 handlers now read/write real Prisma rows,
-> scoped to the Rental tenancy boundary; the two 501-producing read paths are
-> gone and the previously stubbed 16 handlers are live. See
-> `docs/EMERGENCY_RESPONSE_BACKEND.md` for the schema, authorization rules,
-> wire adapter, and verification evidence. The historical duplicate-model
-> analysis below is retained for context; the backend no longer returns 501s.
+> scoped to the Rental tenancy boundary; the 16 previously stubbed handlers are
+> live and zero handlers return 501. See `docs/EMERGENCY_RESPONSE_BACKEND.md`
+> for the schema, authorization rules, wire adapter, and verification evidence.
+> The historical analysis below describes the state before 2026-12-02 and is
+> retained only for context.
 
 ### Historical: two client models, no backend persistence
 
-**What the UI claims vs. what exists.** `dashboard/src/components/emergency-response/*`
-renders an alert dashboard, contact management, and incident reporting. The
-backend can only serve part of that:
+**What the UI claimed vs. what existed before 2026-12-02.**
+`dashboard/src/components/emergency-response/*` renders an alert dashboard,
+contact management, and incident reporting. At that time the backend could only
+serve part of that:
 
 | Endpoint | Backend reality |
 |---|---|
 | `GET /api/emergency-response/alerts` | ✅ Implemented — returns `MaintenanceRequest` rows with `priority: EMERGENCY` |
 | `GET /api/emergency-response/alerts/:id` | ✅ Implemented — same shape |
-| everything else (16 handlers) | ❌ `501 Not Implemented` — see `backend/src/controllers/emergencyResponse.controller.ts:111-150` |
+| everything else (16 handlers) | ❌ `501 Not Implemented` at the time — now all implemented and persisted |
 
-The 501s are deliberate. `backend/src/controllers/emergencyResponse.controller.ts`
-documents that the previous implementation returned hardcoded fixtures (a fake
-fire alarm in "Building A, Floor 3", fake contacts at `fire@emergency.gov`) and
-only `console.log`ged its writes. Returning 501 is the honest answer: 200 would
-claim a write that never happened.
+The pre-fix controller documented that the previous implementation returned
+hardcoded fixtures (a fake fire alarm in "Building A, Floor 3", fake contacts at
+`fire@emergency.gov`) and only `console.log`ged its writes. Returning 501 was
+the honest answer then: 200 would have claimed a write that never happened.
 
 **The type mismatch is a symptom of that gap, not an independent bug.**
 `dashboard/src/types/emergency-response.ts` and
@@ -61,12 +61,11 @@ of their service-only fields (`primaryPhone`, `specializations`,
 **8 TypeScript errors in the monorepo**; `tsc` is now **0 across all four
 workspaces** and the CI baseline is `BASELINE=0`.
 
-**What still needs a decision:** the backend persistence layer
-(`EmergencyAlert`, `EmergencyContact`, `IncidentReport`, `ResponseProtocol`
-Prisma models) and the 16 `501` handlers. Unifying the client types does not make
-those endpoints work — it only means the client no longer contradicts itself.
-The unified client model is also *not* yet validated against a real server
-response, because no server response exists to validate against.
+**What was resolved:** the backend persistence layer (13 `Emergency*` Prisma
+models + idempotent migration) and all 16 previously stubbed handlers are now
+implemented and tenant-scoped. The unified client model is validated against the
+real Prisma-backed server by `emergencyResponse.persistence.test.ts` (20 tests)
+and the dashboard wire adapter tests. No product decision remains for §1.
 
 ---
 

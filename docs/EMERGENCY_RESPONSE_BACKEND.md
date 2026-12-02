@@ -70,12 +70,13 @@ fresh database with no errors, and by `prisma migrate deploy` on a fresh DB.
 
 | Gate | Result |
 |---|---|
-| New integration suite (`emergencyResponse.persistence.test.ts`) | 15/15 passed (incl. unfiltered-list tenancy regression) |
-| Full backend Jest | 62 suites, 612 passed / 3 skipped |
+| Persistence suite (`emergencyResponse.persistence.test.ts`) | 20/20 passed (incl. unfiltered-list tenancy regression) |
+| Property-scoped authz suite (`property-scoped-authz.test.ts`) | 28/28 passed |
+| Full backend Jest | 62 suites, 618 passed / 3 skipped |
 | Backend ESLint | 0 errors (154 pre-existing warnings) |
 | Monorepo `tsc --noEmit` | 0 errors across all 4 workspaces |
 | `prisma migrate deploy` on fresh DB | all 52 migrations applied |
-| Dashboard Jest | 90 suites, 1064 passed (incl. 2 adapter tests) |
+| Dashboard Jest | 91 suites, 1064 passed (incl. 2 adapter tests) |
 
 ## Notes / non-goals
 

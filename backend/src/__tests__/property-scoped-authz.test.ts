@@ -58,14 +58,11 @@ import { resetDatabase } from './testDb';
  *
  * A NOTE ON `emergencyResponse`
  * -----------------------------
- * `/api/emergency-response` is NOT included in the tenancy assertions below on
- * purpose. `services/emergencyResponse.service.ts` contains zero Prisma calls —
- * all 21 handlers return hardcoded fixture data and several only `console.log`.
- * There is no row to authorize and no tenant data to leak, so a tenancy test
- * would be asserting against a mock and could never redden. It is a fake
- * feature, not an authorization hole; recorded as such rather than papered over
- * with a green test. The one genuine defect it has (module-scope state) is
- * covered separately.
+ * `/api/emergency-response` is NOT included in the tenancy assertions below:
+ * its handlers are Prisma-backed and enforce rental tenancy, and that behavior
+ * is covered by `emergencyResponse.persistence.test.ts` (cross-tenant 404s,
+ * expired-lease denial, unfiltered-list isolation, admin cross-rental reads).
+ * The old mock service that motivated this note has been removed.
  */
 
 let server: http.Server;

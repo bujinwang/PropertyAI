@@ -25,8 +25,8 @@ import { fromWireAlert, fromWireContact } from './emergencyResponseWire';
 // `primaryPhone`, `specializations`, `isActive`, ...): they were speculative
 // scaffolding. Re-exporting the canonical model instead keeps one shape for the
 // client and removes the mismatch at its source rather than casting at each call
-// site. NOTE: the backend handlers for these endpoints are 501 stubs, so the
-// wire format is not yet pinned by a server — see docs/KNOWN_LIMITATIONS.md §1.
+// site. The wire format is now pinned by the Prisma-backed backend handlers;
+// see docs/EMERGENCY_RESPONSE_BACKEND.md and docs/KNOWN_LIMITATIONS.md §1.
 import type {
   EmergencyAlert,
   EmergencyContact,

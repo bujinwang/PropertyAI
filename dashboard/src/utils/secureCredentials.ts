@@ -176,13 +176,19 @@ class SecureCredentialsManager {
       throw new Error('Encryption key not available');
     }
 
-    const encrypted = this.base64ToArrayBuffer(encryptedData.encrypted);
-    const iv = this.base64ToArrayBuffer(encryptedData.iv);
+    // WebCrypto requires *typed arrays* from the current realm, not a raw
+    // ArrayBuffer. Node 20 (the repo's documented minimum) rejects an
+    // ArrayBuffer produced by another realm with:
+    //   Failed to execute 'decrypt' on 'SubtleCrypto': 3rd argument is not
+    //   instance of ArrayBuffer, Buffer, TypedArray, or DataView.
+    // Wrapping in Uint8Array also works on browser WebCrypto and newer Node.
+    const encrypted = new Uint8Array(this.base64ToArrayBuffer(encryptedData.encrypted));
+    const iv = new Uint8Array(this.base64ToArrayBuffer(encryptedData.iv));
 
     const decrypted = await crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
-        iv: iv,
+        iv,
       },
       this.encryptionKey,
       encrypted
