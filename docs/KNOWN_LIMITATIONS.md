@@ -124,11 +124,30 @@ existing semver range:
 | `express-validator` | 7.2.1 | 7.3.2 |
 | `morgan` | 1.10.1 | 1.12.1 |
 
-After both rounds: **critical 9 → 8, high 91 → 84, total 178 → 166.** Backend
-`tsc` 0, build exit 0, 61/61 suites / 597 passed, all four workspaces at their
-type baselines. (`npm install` also promoted `lodash` into backend
-`dependencies` as a phantom entry — nothing in `backend/src` imports it, so it
-was removed rather than left to inflate the tree.)
+Round 3 — npm `overrides` for the transitive criticals that *do* have a patched
+release in their existing major line (the repo already used `overrides` for
+`ip`, `jsonwebtoken`, `node-forge`, `semver`, `react`, `@mui/utils`):
+
+| Package | Override |
+|---|---|
+| `cross-spawn` | `^7.1.2` |
+| `handlebars` | `^4.7.10` |
+| `protobufjs` | `^7.6.6` |
+| `shell-quote` | `^1.8.4` |
+| `websocket-driver` | `^0.8.3` |
+| `fast-xml-parser` | `^5.12.1` |
+
+After all three rounds: **critical 9 → 2, high 91 → 62, total 178 → 140.** Backend
+`tsc` 0, build exit 0, backend 598 passed / 3 skipped, dashboard 1062, propertyapp
+8, ContractorApp 10 — all four workspaces at their type baselines. (`npm install`
+also promoted `lodash` into backend `dependencies` as a phantom entry — nothing in
+`backend/src` imports it, so it was removed rather than left to inflate the tree.)
+
+A `tar` override to `^8.0.5` was attempted and **withdrawn**: tar 8 requires
+Node ≥22 and npm could not satisfy it against `@expo/cli`'s nested tar 7.x, so it
+left the tree with `invalid` entries. A `^6.2.1` override likewise conflicted
+with propertyapp's nested 7.4.3. The override was removed rather than shipped
+broken; `npm ls tar` is clean with no `invalid` entries.
 
 **What a blanket `npm audit fix` did — and why it was reverted.** Applying it
 reduced criticals 8 → 1 and highs 91 → 27, but it rewrote 13k lockfile lines and
@@ -143,31 +162,29 @@ endpoint, so `npm audit` cannot run locally without `--registry`):
 
 | Severity | Count |
 |---|---|
-| critical | 8 |
-| high | 84 |
-| moderate | 68 |
+| critical | 2 |
+| high | 62 |
+| moderate | 70 |
 | low | 6 |
-| **total** | **166** |
+| **total** | **140** |
 
-**All 8 remaining criticals are transitive — none is a direct dependency.**
-They are: `cross-spawn`, `fast-xml-parser`, `handlebars`, `protobufjs`,
-`proxy-addr`, `shell-quote`, `tar`, `websocket-driver`. Each one's only offered
-remedy is a semver-major bump of some *other* package (`expo`, `@aws-sdk/*`,
-`@opentelemetry/*`, `firebase-admin`, …), which is why they cannot be closed by
-in-range upgrades.
+**Both remaining criticals are transitive and have no satisfiable patched
+release** — these are the genuine hard cases, not skipped work:
 
-Reachability of the two that would otherwise look alarming:
-- `tar@6.2.1` arrives via `@mapbox/node-pre-gyp` (a `bcrypt` **build**
-  dependency) and `@expo/cli`. It runs at install time (prebuild extraction), not
-  on a request path. Its `fixAvailable` is `expo@58.1.0` — an Expo SDK upgrade.
-- `proxy-addr@2.0.7` (IP spoofing via IPv4-mapped IPv6) has **no patched
-  release**: express 4.22.3 still pins `~2.0.7`. It is only exploitable when
-  `trust proxy` is enabled with an over-broad subnet, and this backend never sets
-  `trust proxy`, so it is not reachable here.
-- `handlebars` is pulled in by `ts-jest` only — test-time, never shipped.
-- `protobufjs` arrives via `firebase-admin`'s gRPC stack; the advisories are
-  denial-of-service on descriptor parsing from untrusted `.proto` input, which
-  this app does not accept at runtime.
+- `proxy-addr@2.0.7` — **no patched release exists.** Express 4.22.3 still pins
+  `~2.0.7`, and the advisory range is `1.1.0 - 2.0.7`, so even the newest
+  express cannot clear it. Exploitable only when `trust proxy` is set with an
+  over-broad subnet; this backend never sets `trust proxy`.
+- `tar` — needs **≥8.0.2** to clear every advisory, and tar 8 requires Node ≥22.
+  npm could not satisfy that against `@expo/cli`'s nested tar 7.x (the override
+  left `invalid` entries and was withdrawn). `tar` runs at install time
+  (prebuild extraction), never on a request path.
+
+For context, the previously-alarming transitive advisories that round 3 *did*
+close were `handlebars` (pulled in by `ts-jest` only — test-time, never shipped)
+and `protobufjs` (via `firebase-admin`'s gRPC stack; the advisories are
+denial-of-service on descriptor parsing from untrusted `.proto` input, which this
+app does not accept at runtime).
 
 **To make this a hard gate**, the tree needs a dedicated dependency-upgrade pass
 (major bumps across Expo, OpenTelemetry, react-navigation, aws-sdk) with the four
