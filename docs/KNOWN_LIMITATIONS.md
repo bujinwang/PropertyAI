@@ -112,9 +112,12 @@ These were checked and are fine, recorded so they are not re-investigated:
 
 ## 4. Dependency vulnerabilities — the `npm audit` gate is still advisory
 
-**Status:** `npm audit` in `.github/workflows/ci.yml` is
-`continue-on-error: true`, so it reports but does not block. This is deliberate
-and is recorded here as a known gate gap rather than a passing check.
+**Status: now a blocking ratchet, not a dead gate.** `npm audit` in
+`.github/workflows/ci.yml` used to be `continue-on-error: true`, which meant it
+printed findings that could never fail the build. It now **fails when the
+critical count exceeds a pinned baseline of 2** — the same ratchet pattern the
+test and type gates use. So a *new* critical breaks CI, while the two known
+unfixable ones are tolerated and documented below.
 
 **What was fixed (2026-12-02):** two rounds of *targeted*, in-range upgrades —
 no semver-major bumps, no blanket `npm audit fix`.
