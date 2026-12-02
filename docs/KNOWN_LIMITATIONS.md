@@ -95,4 +95,55 @@ These were checked and are fine, recorded so they are not re-investigated:
   installs exactly those and polls `/health` before running Jest.
 - **`IncidentType.SUSPICIOUS_ACTIVITY`:** migration added at
   `backend/prisma/migrations/20261201214500_add_suspicious_activity_incident_type/`
-  and verified to apply and re-apply cleanly.
+  and verified to apply and re-apply cleanly. CI's `prisma migrate deploy` reports
+  50 migrations and "All migrations have been successfully applied."
+
+---
+
+## 4. Dependency vulnerabilities — the `npm audit` gate is still advisory
+
+**Status:** `npm audit` in `.github/workflows/ci.yml` is
+`continue-on-error: true`, so it reports but does not block. This is deliberate
+and is recorded here as a known gate gap rather than a passing check.
+
+**What was fixed (2026-12-02):** `mongoose` 8.18.0 → 8.24.12, which patches the
+`__proto__`-prefixed dotted-path prototype-pollution advisory and the
+`Schema.prototype.virtual()` advisory. Mongoose is a **direct, runtime**
+dependency of the backend, so this one mattered; the fix stayed inside the
+existing `^8.2.0` range and the full suite stayed green.
+
+**What a blanket `npm audit fix` did — and why it was reverted.** Applying it
+reduced criticals 8 → 1 and highs 91 → 27, but it rewrote 13k lockfile lines and
+**broke the mobile workspaces**: `propertyapp` went 0 → 97 type errors and
+`ContractorApp` 0 → 81. It was reverted wholesale (`git checkout
+package-lock.json` + reinstall); the targeted mongoose patch was kept. Do not
+re-run a blanket `npm audit fix` without re-verifying all four workspaces.
+
+**What remains.** Measured against `registry.npmjs.org` after the mongoose fix
+(the default mirror `registry.npmmirror.com` does not implement the audit
+endpoint, so `npm audit` cannot run locally without `--registry`):
+
+| Severity | Count |
+|---|---|
+| critical | 1 |
+| high | 91 |
+| moderate | 72 |
+| low | 6 |
+| **total** | **178** |
+
+The single remaining critical is `tar@6.2.1`, pulled in transitively by
+`@mapbox/node-pre-gyp` (a `bcrypt` build dependency) and `@expo/cli`. Its
+`fixAvailable` is `expo@58.1.0`, a **semver-major** Expo upgrade. `tar` is used
+only at install time (prebuild extraction), not on a request path. Closing it
+means an Expo SDK upgrade, which is a separate, planned migration — not a
+patch-level bump.
+
+`proxy-addr@2.0.7` (critical, IP-spoofing via IPv4-mapped IPv6) has no patched
+release: express 4.22.3 still pins `~2.0.7`. It is only exploitable when
+`trust proxy` is enabled with an over-broad subnet, and this backend never sets
+`trust proxy`, so it is not reachable here.
+
+**To make this a hard gate**, the tree needs a dedicated dependency-upgrade pass
+(major bumps across Expo, OpenTelemetry, react-navigation, aws-sdk) with the four
+workspaces re-verified after each step. That is the only way to flip
+`continue-on-error` to `false` honestly.
