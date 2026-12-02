@@ -83,6 +83,35 @@ jobs:
         echo "MONGODB_URI=mongodb://admin:admin@localhost:27017/propertyai_test" >> .env
         echo "REDIS_URL=redis://localhost:6379" >> .env
 
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Start Flask ML API
+      # backend-ml.test.ts and ml-api.test.ts call http://localhost:5001.
+      # Without a server there the 31 ML integration tests fail with
+      # ECONNREFUSED. api-simple.py is a rule-based service whose only
+      # third-party imports are flask and flask-cors; install just those and
+      # wait for /health before Jest starts so the suite measures the code,
+      # not a race against server boot.
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install flask==3.0.3 flask-cors==4.0.0
+        cd backend/src/predictive-analytics
+        nohup python api-simple.py > /tmp/ml-api.log 2>&1 &
+        echo $! > /tmp/ml-api.pid
+        for i in $(seq 1 30); do
+          if curl -fsS http://localhost:5001/health > /dev/null 2>&1; then
+            echo "ML API ready"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "::error::ML API did not start on :5001"
+        cat /tmp/ml-api.log
+        exit 1
+
     - name: Run database migrations
       run: |
         cd backend

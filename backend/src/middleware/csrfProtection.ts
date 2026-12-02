@@ -70,11 +70,20 @@ function validateCsrfToken(sessionId: string, token: string): boolean {
     return false;
   }
   
+  // `timingSafeEqual` throws a RangeError when the buffers have different
+  // lengths. An attacker-supplied token is fully length-controlled, so without
+  // this guard a wrong-length token turns a 403 into a 500 (and can be used to
+  // probe the stored token's length by timing). Comparing against a fixed
+  // dummy of the same length keeps the mismatch path free of an early return.
+  const expected = Buffer.from(stored.token);
+  const actual = Buffer.from(token);
+  if (actual.length !== expected.length) {
+    crypto.timingSafeEqual(actual, Buffer.alloc(actual.length));
+    return false;
+  }
+
   // Use timing-safe comparison to prevent timing attacks
-  return crypto.timingSafeEqual(
-    Buffer.from(stored.token),
-    Buffer.from(token)
-  );
+  return crypto.timingSafeEqual(expected, actual);
 }
 
 /**
