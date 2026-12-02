@@ -129,7 +129,12 @@ const PaymentForm: React.FC<PaymentFormProps> = ({
     tenantId: initialValues.tenantId || '',
     leaseId: initialValues.leaseId || '',
     amount: initialValues.amount || 0,
-    paymentMethod: initialValues.paymentMethod || 'cash',
+    // The API has no payment-method column and may return 'unknown', which is
+    // not one of this form's options.
+    paymentMethod:
+      initialValues.paymentMethod && initialValues.paymentMethod !== 'unknown'
+        ? initialValues.paymentMethod
+        : 'cash',
     paymentDate: initialValues.paymentDate ? new Date(initialValues.paymentDate) : new Date(),
     status: initialValues.status || 'pending',
     notes: initialValues.notes || '',

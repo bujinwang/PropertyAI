@@ -175,3 +175,76 @@ describe('dashboardService - Lease methods', () => {
     });
   });
 });
+
+describe('dashboardService - list response normalization', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const tenant = {
+    id: 'tenant1',
+    name: 'John Doe',
+    email: 'john@example.com',
+    leaseStart: '2024-01-01',
+    status: 'active' as const,
+    createdAt: '2024-01-01T00:00:00Z',
+    updatedAt: '2024-01-01T00:00:00Z',
+  };
+
+  const lease = {
+    id: 'lease1',
+    tenantId: 'tenant1',
+    unitId: 'unit1',
+    startDate: '2024-01-01',
+    endDate: '2024-12-31',
+    rentAmount: 1500,
+    paymentFrequency: 'monthly' as const,
+    status: 'active' as const,
+    createdAt: '2024-01-01T00:00:00Z',
+    updatedAt: '2024-01-01T00:00:00Z',
+  };
+
+  it('normalizes a bare array returned by GET /tenants into { data, total }', async () => {
+    mockApi.get.mockResolvedValue({ data: [tenant] });
+
+    const result = await dashboardService.getTenants(1, 10);
+
+    expect(mockApi.get).toHaveBeenCalledWith('/tenants?page=1&limit=10');
+    expect(result).toEqual({ data: [tenant], total: 1 });
+  });
+
+  it('normalizes an empty bare array returned by GET /tenants to total 0', async () => {
+    mockApi.get.mockResolvedValue({ data: [] });
+
+    const result = await dashboardService.getTenants(1, 10);
+
+    expect(result).toEqual({ data: [], total: 0 });
+  });
+
+  it('preserves an already-wrapped GET /tenants payload', async () => {
+    const wrapped = { data: [tenant], total: 42 };
+    mockApi.get.mockResolvedValue({ data: wrapped });
+
+    const result = await dashboardService.getTenants(1, 10);
+
+    expect(result).toEqual(wrapped);
+  });
+
+  it('normalizes a bare array returned by GET /leases into { data, total }', async () => {
+    mockApi.get.mockResolvedValue({ data: [lease] });
+
+    const result = await dashboardService.getLeases(1, 10);
+
+    expect(mockApi.get).toHaveBeenCalledWith('/leases?page=1&limit=10');
+    expect(result).toEqual({ data: [lease], total: 1 });
+  });
+
+  it('preserves an already-wrapped GET /leases payload', async () => {
+    const wrapped = { data: [lease], total: 7 };
+    mockApi.get.mockResolvedValue({ data: wrapped });
+
+    const result = await dashboardService.getLeases(1, 10);
+
+    expect(result).toEqual(wrapped);
+  });
+});

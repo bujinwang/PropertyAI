@@ -142,15 +142,16 @@ const PaymentList: React.FC = () => {
   };
 
   const handleExport = (format: string) => {
-    if (!data?.payments || data.payments.length === 0) {
+    const payments = data?.payments || [];
+    if (payments.length === 0) {
       setSnackbar({ open: true, message: 'No payment records to export', severity: 'warning' });
       return;
     }
 
     if (format === 'csv') {
-      exportToCSV(data.payments);
+      exportToCSV(payments);
     } else if (format === 'json') {
-      exportToJSON(data.payments);
+      exportToJSON(payments);
     }
   };
 
@@ -336,7 +337,7 @@ const PaymentList: React.FC = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {data?.payments.map((payment: PaymentRecord) => (
+            {data?.payments?.map((payment: PaymentRecord) => (
               <TableRow key={payment.id}>
                 <TableCell>{payment.tenantName || 'N/A'}</TableCell>
                 <TableCell>{payment.leaseDetails || 'N/A'}</TableCell>

@@ -128,7 +128,7 @@ export interface PaymentRecord {
   tenantId: string;
   leaseId: string;
   amount: number;
-  paymentMethod: 'cash' | 'check' | 'bank_transfer' | 'credit_card';
+  paymentMethod: 'cash' | 'check' | 'bank_transfer' | 'credit_card' | 'unknown';
   paymentDate: string;
   status: 'pending' | 'completed' | 'failed';
   notes?: string;
@@ -173,13 +173,15 @@ export interface Tenant {
   id: string;
   name: string;
   email: string;
-  phone?: string;
-  leaseStart: string;
-  leaseEnd?: string;
+  phone?: string | null;
+  /** Null while the tenant has no active lease (the backend says status 'pending'). */
+  leaseStart: string | null;
+  leaseEnd?: string | null;
+  leaseId?: string | null;
   status: 'active' | 'pending' | 'evicted';
   createdAt: string;
   updatedAt: string;
-  unitId?: string;
+  unitId?: string | null;
 }
 
 export interface Lease {
@@ -941,8 +943,11 @@ export const dashboardService = {
     if (search) {
       params.append('search', search);
     }
-    const response = await api.get<{data: Tenant[], total: number}>(`/tenants?${params.toString()}`);
-    return response.data;
+    const response = await api.get<Tenant[] | {data: Tenant[], total: number}>(`/tenants?${params.toString()}`);
+    const payload = response.data;
+    // The endpoint returns { data, total }; older deployments returned a bare
+    // array, so normalise both rather than letting the page read `undefined`.
+    return Array.isArray(payload) ? { data: payload, total: payload.length } : payload;
   },
 
   createTenant: async (tenant: Omit<Tenant, 'id' | 'createdAt' | 'updatedAt'>): Promise<Tenant> => {
@@ -1005,8 +1010,11 @@ export const dashboardService = {
     if (search) {
       params.append('search', search);
     }
-    const response = await api.get<{data: Lease[], total: number}>(`/leases?${params.toString()}`);
-    return response.data;
+    const response = await api.get<Lease[] | {data: Lease[], total: number}>(`/leases?${params.toString()}`);
+    const payload = response.data;
+    // /api/leases is a bare array by design (the mobile app depends on it), so
+    // wrap it here; accepting an envelope keeps the page working either way.
+    return Array.isArray(payload) ? { data: payload, total: payload.length } : payload;
   },
 
   createLease: async (lease: Omit<Lease, 'id' | 'createdAt' | 'updatedAt'>): Promise<Lease> => {

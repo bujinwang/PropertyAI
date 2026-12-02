@@ -31,6 +31,19 @@ import { dashboardService, Lease } from '../services/dashboardService';
 import LeaseForm from '../components/LeaseForm';
 import AssociationModal from '../components/AssociationModal';
 
+/**
+ * The API sends lease dates as `YYYY-MM-DD` (calendar dates). `new Date('2024-03-01')`
+ * parses as UTC midnight and renders the previous day west of UTC, so a bare
+ * date is parsed at local midnight and a full timestamp is left to the browser.
+ */
+function formatLeaseDate(value?: string | null): string {
+  if (!value) return 'N/A';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T00:00:00`)
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString();
+}
+
 const LeaseList: React.FC = () => {
   const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
@@ -197,12 +210,12 @@ const LeaseList: React.FC = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {data?.leases.map((lease: Lease) => (
+            {data?.leases?.map((lease: Lease) => (
               <TableRow key={lease.id}>
                 <TableCell>{lease.tenantName || 'N/A'}</TableCell>
                 <TableCell>{lease.unitAddress || 'N/A'}</TableCell>
-                <TableCell>{new Date(lease.startDate).toLocaleDateString()}</TableCell>
-                <TableCell>{new Date(lease.endDate).toLocaleDateString()}</TableCell>
+                <TableCell>{formatLeaseDate(lease.startDate)}</TableCell>
+                <TableCell>{formatLeaseDate(lease.endDate)}</TableCell>
                 <TableCell>${lease.rentAmount.toLocaleString()}</TableCell>
                 <TableCell>{lease.status}</TableCell>
                 <TableCell>

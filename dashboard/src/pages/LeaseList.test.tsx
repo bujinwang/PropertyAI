@@ -95,6 +95,18 @@ describe('LeaseList', () => {
     expect(screen.getByText('456 Oak Ave')).toBeInTheDocument();
   });
 
+  it('renders the empty state without crashing when the selected lease list is undefined', async () => {
+    (dashboardService.getLeases as jest.Mock).mockResolvedValue({ data: undefined, total: 0 });
+
+    render(<LeaseList />, { wrapper: createWrapper() });
+
+    await waitFor(() => {
+      expect(screen.getByText('Leases')).toBeInTheDocument();
+      expect(screen.getByRole('table')).toBeInTheDocument();
+      expect(screen.getAllByRole('row')).toHaveLength(1); // header only
+    });
+  });
+
   it('displays loading state', () => {
     (dashboardService.getLeases as jest.Mock).mockImplementation(() => new Promise(() => {}));
     render(<LeaseList />, { wrapper: createWrapper() });

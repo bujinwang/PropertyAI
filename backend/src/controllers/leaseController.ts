@@ -70,10 +70,68 @@ function coerce(data: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
-/** Ownership ids needed by `canAccessLease` for an operator. */
+/**
+ * Ownership ids needed by `canAccessLease` for an operator, plus the extra
+ * rental/tenant fields the dashboard's lease table renders. The joins are a
+ * `select` so the tenant's password hash never enters the transaction.
+ */
 const OWNERSHIP_INCLUDE = {
-  Rental: { select: { managerId: true, ownerId: true, createdById: true } },
+  Rental: {
+    select: {
+      managerId: true,
+      ownerId: true,
+      createdById: true,
+      unitNumber: true,
+      title: true,
+      address: true,
+      city: true,
+      state: true,
+    },
+  },
+  User: { select: { firstName: true, lastName: true, email: true } },
 } as const;
+
+/**
+ * Add the dashboard's lease fields without removing anything.
+ *
+ * The mobile app reads `rentalId` and `status` off this endpoint (see
+ * propertyapp/src/screens/MLInsightsScreen.tsx), so the payload stays a bare
+ * array of the existing row plus these aliases:
+ *   - `unitId` is `rentalId` (a lease has one rental; the dashboard calls it a unit)
+ *   - `unitAddress` is the rental's unit label
+ *   - `tenantName` is the joined User's display name
+ *   - `paymentFrequency` is 'monthly': `Lease` has no frequency column and rents
+ *     are stored as monthly amounts, so the constant states the convention
+ *     rather than inventing per-row data.
+ */
+function dateOnly(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
+function toDashboardLease<T extends {
+  startDate: Date;
+  endDate: Date;
+  rentalId: string;
+  Rental: { unitNumber: string | null; title: string | null; address: string; city: string; state: string };
+  User: { firstName: string; lastName: string; email: string };
+}>(lease: T) {
+  const name = `${lease.User.firstName} ${lease.User.lastName}`.trim() || lease.User.email;
+  return {
+    ...lease,
+    // Calendar dates, not instants: the dashboard renders these with
+    // `new Date(...).toLocaleDateString()`, and an ISO datetime would show the
+    // previous day anywhere west of UTC.
+    startDate: dateOnly(lease.startDate),
+    endDate: dateOnly(lease.endDate),
+    unitId: lease.rentalId,
+    unitAddress:
+      lease.Rental.unitNumber ??
+      lease.Rental.title ??
+      `${lease.Rental.address}, ${lease.Rental.city}, ${lease.Rental.state}`,
+    tenantName: name,
+    paymentFrequency: 'monthly',
+  };
+}
 
 class LeaseController {
   async getAllLeases(req: Request, res: Response) {
@@ -82,8 +140,11 @@ class LeaseController {
       const leases = await prisma.lease.findMany({
         where: scope,
         include: OWNERSHIP_INCLUDE,
+        orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
       });
-      res.status(200).json(leases);
+      // Bare array on purpose: the mobile app type-guards on Array.isArray and
+      // a { data, total } envelope would silently empty its occupancy estimate.
+      res.status(200).json(leases.map(toDashboardLease));
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

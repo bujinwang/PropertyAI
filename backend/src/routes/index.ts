@@ -100,6 +100,10 @@ router.use(`${API_PREFIX}/tenants`, tenantRoutes);
 router.use(`${API_PREFIX}/tenant`, tenantAnalyticsRoutes); // NEW: Tenant sentiment analytics routes
 router.use(`${API_PREFIX}/leases`, leaseRoutes);
 router.use(`${API_PREFIX}/maintenance`, maintenanceRoutes);
+// Dashboard alias: the UI calls /api/maintenance-requests, while the canonical
+// (and app-facing) mount above is /api/maintenance. The same router is mounted
+// twice so both path sets resolve identically; there are no handler changes.
+router.use(`${API_PREFIX}/maintenance-requests`, maintenanceRoutes);
 router.use(`${API_PREFIX}/transactions`, transactionRoutes);
 router.use(`${API_PREFIX}/publish`, legacyPublishingRoutes);
 router.use(`${API_PREFIX}/password-reset`, passwordResetRoutes);

@@ -157,7 +157,7 @@ const TenantList: React.FC = () => {
   // `new Date('2024-01-01')` is parsed as UTC and then formatted in the local
   // zone, shifting the displayed day back for users west of UTC. Parse
   // date-only values as local midnight instead.
-  const formatDate = (value?: string) => {
+  const formatDate = (value?: string | null) => {
     if (!value) return 'N/A';
     return /^\d{4}-\d{2}-\d{2}$/.test(value)
       ? new Date(`${value}T00:00:00`).toLocaleDateString()
@@ -250,7 +250,7 @@ const TenantList: React.FC = () => {
               <TableCell padding="checkbox">
                 <Checkbox
                   indeterminate={selectedTenants.length > 0 && selectedTenants.length < (data?.tenants?.length || 0)}
-                  checked={(data?.tenants?.length || 0) > 0 && selectedTenants.length === data?.tenants.length}
+                  checked={(data?.tenants?.length || 0) > 0 && selectedTenants.length === data?.tenants?.length}
                   onChange={(e) => {
                     if (e.target.checked) {
                       setSelectedTenants(data?.tenants?.map(t => t.id) || []);
@@ -270,7 +270,7 @@ const TenantList: React.FC = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {data?.tenants.map((tenant: Tenant) => (
+            {data?.tenants?.map((tenant: Tenant) => (
               <TableRow key={tenant.id}>
                 <TableCell padding="checkbox">
                   <Checkbox

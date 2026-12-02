@@ -1,6 +1,7 @@
 import { Router, RequestHandler } from 'express';
 import { UserRole } from '@prisma/client';
 import PaymentController from '../controllers/paymentController';
+import PaymentListController from '../controllers/paymentListController';
 import { isAuthenticated, checkRole } from '../middleware/auth';
 
 const router = Router();
@@ -28,6 +29,27 @@ const requireOwnerOrAdmin: RequestHandler[] = [
   isAuthenticated,
   checkRole([UserRole.OWNER, UserRole.ADMIN]),
 ];
+
+/**
+ * Read-only transaction projections for the dashboard.
+ *
+ * Unlike the money-moving routes below, these are plain list endpoints: the
+ * global `app.use('/api', requireAuth)` (app.ts:139) already authenticates the
+ * caller, and sibling list routers (unitRoutes.ts) add no further role check.
+ * Adding one here would 403 the property managers the dashboard is built for.
+ *
+ * `/overdue` is registered before `/` for clarity; Express only matches `/` on
+ * the exact root, so there is no shadowing either way.
+ */
+router.get('/overdue', PaymentListController.getOverduePayments);
+router.get('/', PaymentListController.getPaymentRecords);
+
+// Recording, editing and deleting a payment row. The controller enforces the
+// operator role itself (isOperator), so these stay in step with the read
+// endpoints' auth model instead of using the Stripe router's OWNER/ADMIN guard.
+router.post('/', PaymentListController.createPaymentRecord);
+router.put('/:id', PaymentListController.updatePaymentRecord);
+router.delete('/:id', PaymentListController.deletePaymentRecord);
 
 router.post('/customers', ...requireOwnerOrAdmin, PaymentController.createCustomer);
 router.post('/payment-intents', ...requireOwnerOrAdmin, PaymentController.createPaymentIntent);

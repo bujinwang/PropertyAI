@@ -362,3 +362,25 @@ the `afterAll` `prisma.$disconnect()` in a *preceding* suite (there are 11
 suites that call it on the shared singleton) is tearing down a connection pool
 another suite is still using. That cross-suite teardown is a known landmine
 already documented in `oauth-verify.test.ts`.
+
+## 6. Dashboard surfaces with no backend yet
+
+The dashboard's main navigation is fully backed — dashboard, properties,
+maintenance, payments, tenants, leases and documents all load with zero failed
+API calls. Two secondary surfaces are knowingly incomplete and are listed in
+[docs/DASHBOARD_API_CONTRACT.md](DASHBOARD_API_CONTRACT.md) under "Known gaps":
+
+- **Document mutations.** The Documents page can list documents but
+  `POST /documents/upload`, `PUT`/`DELETE /documents/:id`, download, move, tags,
+  sharing, versions and the bulk operations have no backend route. Listing works;
+  clicking an upload/mutation button returns 404.
+- **Admin navigation.** `/users`, `/roles`, `/permissions`, `/user-invitations`
+  and `/reports` are linked in `Layout.tsx` but are not registered routes, and
+  `role.routes.ts` defines `/roles` and `/permissions` while being mounted at
+  `/api/roles`, so its real paths are `/api/roles/roles` and
+  `/api/roles/permissions`.
+
+Neither is a correctness or security problem: the routes render the app's
+"Page Not Found" screen or surface an error toast. Turning them on is feature
+work, not cleanup.
+

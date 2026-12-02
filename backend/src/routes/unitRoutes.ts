@@ -30,6 +30,15 @@ router.get('/property/:propertyId', unitController.getUnitsByProperty);
 /** @route GET /api/units/property/:propertyId/occupancy */
 router.get('/property/:propertyId/occupancy', unitController.getPropertyOccupancy);
 
+/**
+ * @route GET /api/units/vacant — flat array for the dashboard.
+ *
+ * MUST stay above `GET /:id`: Express matches in registration order, so with
+ * this handler below it "vacant" would bind to `:id` and every dashboard call
+ * would 404 on a rental id of "vacant".
+ */
+router.get('/vacant', unitController.getVacantUnits);
+
 /** @route GET /api/units/:id */
 router.get('/:id', unitController.getUnitById);
 

@@ -93,7 +93,7 @@ const DocumentList: React.FC = () => {
   const downloadMutation = useMutation({
     mutationFn: (id: string) => dashboardService.downloadDocument(id),
     onSuccess: (blob, id) => {
-      const doc = data?.documents.find(d => d.id === id);
+      const doc = data?.documents?.find(d => d.id === id);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -305,7 +305,7 @@ const DocumentList: React.FC = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {data?.documents.map((document: Document) => (
+            {data?.documents?.map((document: Document) => (
               <TableRow key={document.id}>
                 <TableCell>
                   <Box>
