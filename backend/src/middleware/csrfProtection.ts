@@ -144,19 +144,21 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
   const token = extractCsrfToken(req);
   
   if (!token) {
-    return res.status(StatusCodes.FORBIDDEN).json({
+    res.status(StatusCodes.FORBIDDEN).json({
       success: false,
       message: 'CSRF token is missing',
       code: 'CSRF_TOKEN_MISSING',
     });
+    return;
   }
   
   if (!validateCsrfToken(sessionId, token)) {
-    return res.status(StatusCodes.FORBIDDEN).json({
+    res.status(StatusCodes.FORBIDDEN).json({
       success: false,
       message: 'Invalid CSRF token',
       code: 'CSRF_TOKEN_INVALID',
     });
+    return;
   }
   
   next();

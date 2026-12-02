@@ -1,5 +1,6 @@
 import { prisma } from '../config/database';
 import {
+  Prisma,
   ApprovalWorkflow,
   ApprovalStep,
   ApprovalInstance,
@@ -42,6 +43,15 @@ function toApprovalMetadata(value: unknown): ApprovalMetadataPayload {
   return (value ?? {}) as ApprovalMetadataPayload;
 }
 
+/**
+ * An approval instance loaded together with its workflow and the workflow's steps.
+ * Helpers that read `instance.workflow.steps` take this type, so every call site
+ * must load the instance with the matching `include`.
+ */
+type ApprovalInstanceWithWorkflowSteps = Prisma.ApprovalInstanceGetPayload<{
+  include: { workflow: { include: { steps: true } } };
+}>;
+
 class ApprovalWorkflowService {
   /**
    * Create a new approval workflow
@@ -61,7 +71,12 @@ class ApprovalWorkflowService {
           requestType,
           autoApprovalRules,
           steps: {
-            create: steps
+            create: steps.map(step => ({
+              ...step,
+              conditions: step.conditions === null || step.conditions === undefined
+                ? Prisma.JsonNull
+                : (step.conditions as Prisma.InputJsonValue)
+            }))
           }
         },
         include: {
@@ -287,7 +302,7 @@ class ApprovalWorkflowService {
           steps: {
             some: {
               stepNumber: {
-                equals: prisma.approvalInstance.fields.currentStep
+                equals: prisma.approvalStep.fields.stepNumber
               },
               OR: [
                 { approverUserId: userId },
@@ -466,7 +481,7 @@ class ApprovalWorkflowService {
     return user?.Role.map(role => role.name) || [];
   }
 
-  private async notifyNextApprover(instance: ApprovalInstance): Promise<void> {
+  private async notifyNextApprover(instance: ApprovalInstanceWithWorkflowSteps): Promise<void> {
     const currentStep = instance.workflow.steps.find((s: { stepNumber: number }) => s.stepNumber === instance.currentStep);
 
     if (!currentStep) return;
@@ -499,7 +514,7 @@ class ApprovalWorkflowService {
     }
   }
 
-  private async handleEscalation(instance: ApprovalInstance, decision: ApprovalDecision): Promise<void> {
+  private async handleEscalation(instance: ApprovalInstanceWithWorkflowSteps, decision: ApprovalDecision): Promise<void> {
     const currentStep = instance.workflow.steps.find((s: { stepNumber: number }) => s.stepNumber === instance.currentStep);
 
     if (!currentStep?.escalationRole) {

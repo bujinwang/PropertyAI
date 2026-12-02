@@ -375,6 +375,101 @@ export class AuditService {
       cutoffDate,
     };
   }
+
+  /**
+   * Run the retention cleanup for every active auto-delete policy.
+   *
+   * Only data types this service owns are handled (currently `audit_logs`,
+   * reusing {@link deleteOldLogs}); other auto-delete policies are reported as
+   * skipped rather than guessed at. The return value is a plain,
+   * JSON-serializable object because the cleanup scheduler persists it inside
+   * an audit-log event's `details`.
+   */
+  async runFullDataRetentionCleanup() {
+    const startedAt = Date.now();
+
+    const policies = await prisma.dataRetentionPolicy.findMany({
+      where: { isActive: true, autoDelete: true },
+      orderBy: { dataType: 'asc' },
+    });
+
+    const deletedCounts: Record<string, number> = {};
+    const appliedPolicies: Array<{
+      dataType: string;
+      retentionPeriodDays: number;
+      cutoffDate: string;
+    }> = [];
+    const skippedPolicies: Array<{ dataType: string; reason: string }> = [];
+
+    for (const policy of policies) {
+      if (policy.dataType === 'audit_logs') {
+        const { deleted, cutoffDate } = await this.deleteOldLogs(policy.retentionPeriod);
+        deletedCounts[policy.dataType] = (deletedCounts[policy.dataType] ?? 0) + deleted;
+        appliedPolicies.push({
+          dataType: policy.dataType,
+          retentionPeriodDays: policy.retentionPeriod,
+          cutoffDate: cutoffDate.toISOString(),
+        });
+      } else {
+        skippedPolicies.push({
+          dataType: policy.dataType,
+          reason: 'No cleanup handler in AuditService for this data type',
+        });
+      }
+    }
+
+    return {
+      deletedCounts,
+      totalDeleted: Object.values(deletedCounts).reduce((sum, count) => sum + count, 0),
+      appliedPolicies,
+      skippedPolicies,
+      durationMs: Date.now() - startedAt,
+      executedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Snapshot of audit-log volume plus the currently configured retention
+   * policies.
+   *
+   * Used by the cleanup scheduler for its weekly report; the returned object is
+   * JSON-serializable (dates are rendered as ISO strings).
+   */
+  async getDataRetentionStatistics() {
+    const [totalEntries, timestampRange, bySeverity, retentionPolicies] = await Promise.all([
+      prisma.auditEntry.count(),
+      prisma.auditEntry.aggregate({
+        _min: { timestamp: true },
+        _max: { timestamp: true },
+      }),
+      prisma.auditEntry.groupBy({
+        by: ['severity'],
+        _count: true,
+      }),
+      prisma.dataRetentionPolicy.findMany({
+        where: { isActive: true },
+        orderBy: { dataType: 'asc' },
+      }),
+    ]);
+
+    return {
+      totalEntries,
+      oldestEntry: timestampRange._min.timestamp?.toISOString() ?? null,
+      newestEntry: timestampRange._max.timestamp?.toISOString() ?? null,
+      bySeverity: bySeverity.map(entry => ({
+        severity: entry.severity,
+        count: entry._count,
+      })),
+      retentionPolicies: retentionPolicies.map(policy => ({
+        dataType: policy.dataType,
+        retentionPeriodDays: policy.retentionPeriod,
+        autoDelete: policy.autoDelete,
+        complianceType: policy.complianceType,
+        lastUpdatedAt: policy.updatedAt.toISOString(),
+      })),
+      generatedAt: new Date().toISOString(),
+    };
+  }
 }
 
 export const auditService = new AuditService();

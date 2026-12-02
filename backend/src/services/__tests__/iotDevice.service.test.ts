@@ -255,7 +255,10 @@ describe('IoTDeviceService', () => {
       expect(prisma.ioTSensor.create).toHaveBeenCalledWith({
         data: {
           deviceId: 'device-123',
-          ...sensorData
+          ...sensorData,
+          // `IoTSensor.metadata` is a non-nullable Json column, so the service
+          // must always send a value even when the caller omits it.
+          metadata: {}
         }
       });
       expect(result).toBeDefined();

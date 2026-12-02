@@ -251,7 +251,8 @@ class IoTDeviceService {
     return prisma.ioTSensor.create({
       data: {
         deviceId,
-        ...sensorData
+        ...sensorData,
+        metadata: sensorData.metadata ?? {}
       }
     });
   }

@@ -44,6 +44,15 @@ interface WorkflowTrigger {
   context?: any;
 }
 
+/**
+ * A workflow instance loaded together with its definition and the definition's
+ * steps. `executeWorkflow` needs `instance.definition.steps`, so every call site
+ * must load the instance with the matching `include`.
+ */
+type WorkflowInstanceWithDefinitionSteps = Prisma.WorkflowInstanceGetPayload<{
+  include: { definition: { include: { steps: true } } };
+}>;
+
 class WorkflowAutomationService {
   /**
    * Create a new workflow definition
@@ -162,7 +171,7 @@ class WorkflowAutomationService {
   /**
    * Execute workflow instance
    */
-  private async executeWorkflow(instance: WorkflowInstance): Promise<void> {
+  private async executeWorkflow(instance: WorkflowInstanceWithDefinitionSteps): Promise<void> {
     const context: WorkflowExecutionContext = {
       instanceId: instance.id,
       variables: { ...asJsonObject(instance.variables) },
@@ -638,8 +647,12 @@ class WorkflowAutomationService {
               name: step.name,
               type: step.type,
               config: { ...asJsonObject(step.config), ...customizations.stepConfigs?.[step.stepId] },
-              position: step.position,
-              connections: step.connections
+              position: step.position === null || step.position === undefined
+                ? Prisma.JsonNull
+                : (step.position as Prisma.InputJsonValue),
+              connections: step.connections === null || step.connections === undefined
+                ? Prisma.JsonNull
+                : (step.connections as Prisma.InputJsonValue)
             }))
           }
         },

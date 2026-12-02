@@ -1,11 +1,20 @@
 /**
  * Global Express type augmentations for the backend.
  *
- * `req.user` is already provided by passport's own global augmentation
- * (`@types/passport`); we only add the project-specific `rawBody` slot here.
+ * `req.user` is declared by passport's own global augmentation
+ * (`@types/passport`) as an empty `Express.User`; the project augments that
+ * interface with the hydrated Prisma row (see `src/middleware/requireAuth.ts`
+ * and `src/middleware/authMiddleware.ts`). This file also adds the
+ * project-specific `rawBody` slot.
  */
+import type { User as PrismaUser } from '@prisma/client';
+
 declare global {
   namespace Express {
+    // At runtime the auth middleware assigns the full Prisma `User` row to
+    // `req.user` (requireAuth.ts / authMiddleware.ts), not just a JWT payload.
+    interface User extends PrismaUser {}
+
     interface Request {
       /**
        * The exact, unparsed request body bytes.

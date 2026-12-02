@@ -275,7 +275,10 @@ export class SSOService {
           ssoEnabled: true,
           ssoProvider: provider,
           ssoProviderId: userInfo.providerId,
-        }
+        },
+        // Keep the newly created row shaped like the row loaded above (which
+        // includes this relation) so the two branches of `user` agree.
+        include: { OAuthConnection: true },
       });
       isNewUser = true;
     } else {

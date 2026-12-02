@@ -1,4 +1,4 @@
-import { PrismaClient, User, UserRole } from '@prisma/client';
+import { Prisma, PrismaClient, User, UserRole } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { verifyTOTP } from './mfaService';
@@ -6,6 +6,18 @@ import { generateToken, generateRefreshToken, verifyRefreshToken } from './token
 import { AppError } from '../middleware/errorMiddleware';
 
 const prisma = new PrismaClient();
+
+/**
+ * Every user lookup that feeds the login helpers loads the `SecuritySettings`
+ * relation (see `include: { SecuritySettings: true }` below). That relation is
+ * optional, so the payload member is nullable — `handleFailedLogin` falls back
+ * to the service defaults when no row exists. Typing the helpers with the bare
+ * `User` scalar model would erase the relation and make those fallbacks fail to
+ * compile, so propagate the actual payload type instead.
+ */
+type UserWithSecuritySettings = Prisma.UserGetPayload<{
+  include: { SecuritySettings: true };
+}>;
 
 export interface LoginAttempt {
   email: string;
@@ -337,7 +349,7 @@ export class EnhancedAuthService {
     return await this.completeLogin(user, attempt);
   }
 
-  private async completeLogin(user: User, attempt?: LoginAttempt): Promise<{
+  private async completeLogin(user: UserWithSecuritySettings, attempt?: LoginAttempt): Promise<{
     user: User;
     accessToken: string;
     refreshToken: string;
@@ -393,7 +405,7 @@ export class EnhancedAuthService {
     };
   }
 
-  private async handleFailedLogin(user: User, attempt: LoginAttempt): Promise<void> {
+  private async handleFailedLogin(user: UserWithSecuritySettings, attempt: LoginAttempt): Promise<void> {
     const newFailedAttempts = user.failedLoginAttempts + 1;
     const maxAttempts = user.SecuritySettings?.maxLoginAttempts || this.MAX_LOGIN_ATTEMPTS;
 
