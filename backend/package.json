@@ -89,7 +89,7 @@
     "jstoxml": "^6.0.1",
     "libsodium-wrappers": "^0.7.15",
     "long": "^5.2.3",
-    "mongoose": "^8.2.0",
+    "mongoose": "^8.24.12",
     "morgan": "^1.10.0",
     "multer": "^2.0.1",
     "multer-s3": "^3.0.1",
