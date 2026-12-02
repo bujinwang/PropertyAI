@@ -85,3 +85,4 @@ fresh database with no errors, and by `prisma migrate deploy` on a fresh DB.
 - Voice notes are stored as data URLs in the row. Swapping in object storage is
   a deployment decision, not a correctness blocker.
 - The existing WebSocket service is untouched; this work covers the REST API.
+# Emergency Response security review fixes — 2026-12-02
