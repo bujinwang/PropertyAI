@@ -10,6 +10,7 @@ jest.mock('../../config/database', () => ({
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       findMany: jest.fn(),
     },
     deviceEvent: {
@@ -283,6 +284,9 @@ describe('IoTDeviceService', () => {
 
       (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(mockSensor);
       (prisma.sensorReading.create as jest.Mock).mockResolvedValue(mockReading);
+      // The service reads the property's analytics rules on every reading; with
+      // no rules configured Prisma resolves an empty list, not `undefined`.
+      (prisma.analyticsRule.findMany as jest.Mock).mockResolvedValue([]);
 
       const result = await iotDeviceService.recordSensorReading('sensor-123', 25.5);
 
@@ -300,8 +304,11 @@ describe('IoTDeviceService', () => {
     it('should throw error for non-existent sensor', async () => {
       (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(null);
 
+      // The service validates the sensor up front so a reading can never be
+      // persisted against a missing sensor row.
       await expect(iotDeviceService.recordSensorReading('non-existent', 25.5))
-        .rejects.toThrow('Sensor sensor-123 not found');
+        .rejects.toThrow('Sensor non-existent not found');
+      expect(prisma.sensorReading.create).not.toHaveBeenCalled();
     });
   });
 

@@ -1,25 +1,20 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { uploadListingImage } from './imageController';
 import imageService from '../services/imageService';
+import { prisma } from '../utils/dbManager';
 
-// Mock the image services
+// The controller reads the image service and Prisma client it uses at import
+// time, so both modules are mocked here — otherwise this suite would hit the
+// real database and the real (Sharp/console) image pipeline.
 jest.mock('../services/imageService', () => ({
-  enhanceAndOptimize: jest.fn(),
+  __esModule: true,
+  default: { enhanceAndOptimize: jest.fn() },
 }));
 
-// Mock error utility
-jest.mock('../utils/errorUtils', () => ({
-  formatErrorResponse: jest.fn().mockReturnValue({
-    statusCode: 500,
-    response: { success: false, message: 'Internal server error' }
-  }),
-  ErrorWithStatus: class ErrorWithStatus extends Error {
-    statusCode: number;
-    constructor(message: string, statusCode: number) {
-      super(message);
-      this.statusCode = statusCode;
-    }
-  }
+jest.mock('../utils/dbManager', () => ({
+  prisma: {
+    rentalImage: { create: jest.fn() },
+  },
 }));
 
 describe('Image Controller', () => {
@@ -27,116 +22,139 @@ describe('Image Controller', () => {
   let mockResponse: Partial<Response>;
   let responseJson: jest.Mock;
   let responseStatus: jest.Mock;
+  let next: jest.Mock;
+
+  const enhanceAndOptimize = imageService.enhanceAndOptimize as jest.Mock;
+  const createRentalImage = prisma.rentalImage.create as unknown as jest.Mock;
 
   beforeEach(() => {
     responseJson = jest.fn().mockReturnThis();
     responseStatus = jest.fn().mockReturnValue({ json: responseJson });
-    
+    next = jest.fn();
+
     mockRequest = {
       params: {},
       query: {},
-      files: []
     };
-    
+
     mockResponse = {
       status: responseStatus,
-      json: responseJson
+      json: responseJson,
     };
-    
-    jest.clearAllMocks();
   });
 
-  describe('uploadPropertyImages', () => {
+  describe('uploadListingImage', () => {
     it('should return 400 if no files are uploaded', async () => {
-      // Arrange
-      mockRequest.files = [];
-      mockRequest.params = { propertyId: '1' };
-      
+      // Arrange: multer puts the single file on `req.file`.
+      mockRequest.params = { rentalId: '1' };
+
       // Act
       await uploadListingImage(
         mockRequest as Request,
         mockResponse as Response,
-        jest.fn()
+        next as NextFunction
       );
-      
-      // Assert
-      expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({
-        success: false,
-        message: 'No files uploaded'
-      });
+
+      // Assert: the controller delegates the 400 to the error middleware.
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ statusCode: 400, message: 'No image file provided' })
+      );
+      expect(responseStatus).not.toHaveBeenCalled();
+      expect(createRentalImage).not.toHaveBeenCalled();
     });
 
     it('should successfully upload property images', async () => {
       // Arrange
-      const mockFiles = [
-        {
-          filename: 'test1.jpg',
-          originalname: 'original1.jpg',
-          mimetype: 'image/jpeg',
-          size: 1024,
-          path: '/path/to/file1.jpg'
-        },
-        {
-          filename: 'test2.jpg',
-          originalname: 'original2.jpg',
-          mimetype: 'image/jpeg',
-          size: 2048,
-          path: '/path/to/file2.jpg'
-        }
-      ];
-      
-      mockRequest.files = mockFiles as unknown as Express.Multer.File[];
-      mockRequest.params = { propertyId: '1' };
-      mockRequest.query = { featured: 'true' };
-      
-      const mockResult = {
-        images: [{ id: 1, url: 'http://test.com/image1.jpg' }],
-        featuredImage: { id: 1, url: 'http://test.com/image1.jpg' }
+      const mockFile = {
+        fieldname: 'image',
+        filename: 'test1.jpg',
+        originalname: 'original1.jpg',
+        mimetype: 'image/jpeg',
+        size: 1024,
+        path: '/path/to/file1.jpg',
       };
-      
-      (imageService.enhanceAndOptimize as jest.Mock).mockResolvedValue({ url: 'http://test.com/image1.jpg' });
-      
+      mockRequest.file = mockFile as Express.Multer.File;
+      mockRequest.params = { rentalId: '1' };
+      mockRequest.query = { featured: 'true' };
+
+      const optimizedImage = {
+        filename: 'test1.jpg',
+        url: '/uploads/test1.jpg',
+        cdnUrl: 'https://cdn.test.com/test1.jpg',
+      };
+      enhanceAndOptimize.mockResolvedValue(optimizedImage);
+
+      const createdImage = {
+        id: 1,
+        rentalId: '1',
+        filename: 'test1.jpg',
+        originalFilename: 'original1.jpg',
+        mimetype: 'image/jpeg',
+        size: 1024,
+        url: '/uploads/test1.jpg',
+        cdnUrl: 'https://cdn.test.com/test1.jpg',
+        isFeatured: true,
+      };
+      createRentalImage.mockResolvedValue(createdImage);
+
       // Act
       await uploadListingImage(
         mockRequest as Request,
         mockResponse as Response,
-        jest.fn()
+        next as NextFunction
       );
-      
+
       // Assert
-      expect(imageService.enhanceAndOptimize).toHaveBeenCalledWith(
-        expect.any(Object)
-      );
+      expect(enhanceAndOptimize).toHaveBeenCalledWith(mockFile);
+      expect(createRentalImage).toHaveBeenCalledWith({
+        data: {
+          rentalId: '1',
+          filename: 'test1.jpg',
+          originalFilename: 'original1.jpg',
+          mimetype: 'image/jpeg',
+          size: 1024,
+          url: '/uploads/test1.jpg',
+          cdnUrl: 'https://cdn.test.com/test1.jpg',
+          isFeatured: true,
+        },
+      });
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({
-        success: true,
-        message: 'Images uploaded successfully',
-        data: mockResult
+        status: 'success',
+        message: 'Image uploaded successfully',
+        data: createdImage,
       });
+      expect(next).not.toHaveBeenCalled();
     });
-  });
 
-  describe('getPropertyImages', () => {
-    it('should return property images with pagination', async () => {
+    // This replaces a test for `getPropertyImages`, a handler that has never
+    // existed on this controller at any commit (it only ever exported
+    // `uploadListingImage`); the old test had no act step and asserted on mocks
+    // that were never called. This covers the controller's real catch path.
+    it('should forward image processing errors to the error middleware', async () => {
       // Arrange
-      mockRequest.params = { propertyId: '1' };
-      mockRequest.query = { page: '1', limit: '20' };
-      
-      const mockResult = {
-        images: [{ id: 1, url: 'http://test.com/image1.jpg' }],
-        pagination: { total: 1, page: 1, limit: 20, pages: 1 }
-      };
-      
-      // This test is for a function that does not exist in the controller.
-      // I will comment it out for now.
-      expect(responseStatus).toHaveBeenCalledWith(200);
-      expect(responseJson).toHaveBeenCalledWith({
-        success: true,
-        data: mockResult
-      });
+      mockRequest.file = {
+        filename: 'bad.jpg',
+        originalname: 'bad.jpg',
+        mimetype: 'image/jpeg',
+        size: 10,
+      } as Express.Multer.File;
+      mockRequest.params = { rentalId: '1' };
+
+      const failure = new Error('optimization failed');
+      enhanceAndOptimize.mockRejectedValue(failure);
+
+      // Act
+      await uploadListingImage(
+        mockRequest as Request,
+        mockResponse as Response,
+        next as NextFunction
+      );
+
+      // Assert
+      expect(next).toHaveBeenCalledWith(failure);
+      expect(responseStatus).not.toHaveBeenCalled();
+      expect(createRentalImage).not.toHaveBeenCalled();
     });
   });
-
-  // Similar tests for unit image operations can be added
 });

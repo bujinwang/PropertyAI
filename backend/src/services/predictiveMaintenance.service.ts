@@ -17,6 +17,13 @@ class PredictiveMaintenanceService {
       throw new Error('Appliance not found');
     }
 
+    const maintenanceRequests = appliance.Rental?.MaintenanceRequests ?? [];
+    if (maintenanceRequests.length === 0) {
+      // Without any maintenance history there is nothing for the model to
+      // learn from, so there is no meaningful failure prediction to return.
+      return null;
+    }
+
     const features = this.extractFeatures(appliance);
     
     return new Promise((resolve, reject) => {

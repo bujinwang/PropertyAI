@@ -18,6 +18,9 @@ describe('TenantRatingController', () => {
     req = {
       body: {},
       params: {},
+      // The controller refuses unauthenticated callers (401) and takes the
+      // rater id from the authenticated user rather than the request body.
+      user: { id: 'rater1' } as Express.User,
     };
     res = {
       status: jest.fn().mockReturnThis(),
@@ -34,12 +37,19 @@ describe('TenantRatingController', () => {
         rating: 5,
         comment: 'Great tenant!',
       };
-      req.body = ratingData;
+      // A client-supplied raterId must not win over the authenticated user.
+      req.body = { ...ratingData, raterId: 'spoofed-rater' };
       const newRating = { ...ratingData, id: '1' };
       (service.createTenantRating as jest.Mock).mockResolvedValue(newRating);
 
       await controller.createTenantRating(req as Request, res as Response);
 
+      // raterId is taken from the authenticated user, overriding anything the
+      // client put in the body.
+      expect(service.createTenantRating).toHaveBeenCalledWith({
+        ...ratingData,
+        raterId: 'rater1',
+      });
       expect(res.status).toHaveBeenCalledWith(201);
       expect(res.json).toHaveBeenCalledWith(newRating);
     });

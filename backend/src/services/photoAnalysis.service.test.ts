@@ -1,99 +1,135 @@
-import { PrismaClient } from '@prisma/client';
+import { Readable } from 'stream';
 import { analyzeImage, storeAnalysisResult } from './photoAnalysis.service';
 
-const prisma = new PrismaClient();
+jest.mock('@prisma/client', () => {
+  const create = jest.fn().mockResolvedValue({});
+  return {
+    PrismaClient: jest.fn().mockImplementation(() => ({
+      photoAnalysis: { create },
+    })),
+    __create: create,
+  };
+});
+
+jest.mock('@aws-sdk/client-s3', () => {
+  const send = jest.fn();
+  return {
+    S3Client: jest.fn().mockImplementation(() => ({ send })),
+    PutObjectCommand: jest.fn(),
+    GetObjectCommand: jest.fn(),
+    __send: send,
+  };
+});
+
+jest.mock('@aws-sdk/client-rekognition', () => {
+  const send = jest.fn();
+  return {
+    RekognitionClient: jest.fn().mockImplementation(() => ({ send })),
+    DetectLabelsCommand: jest.fn(),
+    DetectTextCommand: jest.fn(),
+    DetectFacesCommand: jest.fn(),
+    DetectModerationLabelsCommand: jest.fn(),
+    __send: send,
+  };
+});
+
+jest.mock('sharp', () => {
+  const chain = {
+    resize: jest.fn().mockReturnThis(),
+    jpeg: jest.fn().mockReturnThis(),
+    toBuffer: jest.fn().mockResolvedValue(Buffer.from('optimized')),
+    stats: jest.fn().mockResolvedValue({
+      channels: [{ mean: 128, standardDeviation: 32 }],
+    }),
+  };
+  return {
+    __esModule: true,
+    default: jest.fn().mockImplementation(() => chain),
+  };
+});
+
+const prismaMock = jest.requireMock('@prisma/client') as unknown as {
+  __create: jest.Mock;
+};
+const s3Mock = jest.requireMock('@aws-sdk/client-s3') as unknown as {
+  __send: jest.Mock;
+};
+const rekognitionMock = jest.requireMock(
+  '@aws-sdk/client-rekognition'
+) as unknown as { __send: jest.Mock };
 
 describe('Photo Analysis Service', () => {
-  beforeAll(async () => {
-    await prisma.$connect();
-  });
-
-  afterAll(async () => {
-    await prisma.$disconnect();
+  beforeEach(() => {
+    prismaMock.__create.mockReset();
+    prismaMock.__create.mockResolvedValue({});
+    s3Mock.__send.mockReset();
+    rekognitionMock.__send.mockReset();
   });
 
   it('should analyze an image and return a result', async () => {
-    const imageUrl = 'https://example.com/image.jpg';
-    const result = await analyzeImage(imageUrl);
-    expect(result).toHaveProperty('issuesDetected');
-    expect(result).toHaveProperty('severity');
+    const request = {
+      rentalId: 'rental-1',
+      file: {
+        originalname: 'kitchen.jpg',
+        buffer: Buffer.from('raw-image'),
+      } as unknown as Express.Multer.File,
+    };
+
+    // 1st S3 call: PutObject; 2nd: GetObject for the analysis bytes.
+    s3Mock.__send
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        Body: Readable.from([Buffer.from('image-bytes')]),
+      });
+
+    // Labels, text, faces, moderation, then the quality face pass.
+    rekognitionMock.__send
+      .mockResolvedValueOnce({
+        Labels: [{ Name: 'Sink', Confidence: 95 }],
+      })
+      .mockResolvedValueOnce({ TextDetections: [] })
+      .mockResolvedValueOnce({
+        FaceDetails: [
+          {
+            AgeRange: { Low: 20, High: 40 },
+            Gender: { Value: 'Male', Confidence: 99 },
+            Emotions: [],
+            Landmarks: [],
+            Quality: { Brightness: 0.5, Sharpness: 0.5 },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ ModerationLabels: [] })
+      .mockResolvedValueOnce({
+        FaceDetails: [{ Quality: { Brightness: 0.5, Sharpness: 0.5 } }],
+      });
+
+    const result = await analyzeImage(request);
+
+    expect(result).toHaveProperty('analysis');
+    expect(result.analysis.labels[0].name).toBe('Sink');
+    expect(result.analysis.labels[0].confidence).toBe(95);
     expect(result).toHaveProperty('recommendations');
+    expect(Array.isArray(result.recommendations)).toBe(true);
+    expect(result.rentalId).toBe('rental-1');
+    expect(result.imageUrl).toContain('rental-1');
+    expect(prismaMock.__create).toHaveBeenCalledTimes(1);
   });
 
   it('should store an analysis result', async () => {
-    const manager = await prisma.user.create({
-      data: {
-        email: 'manager-photo-test@test.com',
-        password: 'password',
-        firstName: 'Test',
-        lastName: 'Manager',
-        role: 'PROPERTY_MANAGER',
-      },
-    });
-
-    const owner = await prisma.user.create({
-      data: {
-        email: 'owner-photo-test@test.com',
-        password: 'password',
-        firstName: 'Test',
-        lastName: 'Owner',
-        role: 'PROPERTY_MANAGER',
-      },
-    });
-
-    const rental = await prisma.rental.create({
-      data: {
-        title: 'Test Property Unit 101',
-        address: '123 Test St',
-        city: 'Test City',
-        state: 'TS',
-        zipCode: '12345',
-        country: 'TC',
-        propertyType: 'APARTMENT',
-        unitNumber: '101',
-        bedrooms: 1,
-        bathrooms: 1,
-        rent: 1000,
-        deposit: 1000,
-        managerId: manager.id,
-        ownerId: owner.id,
-        createdById: manager.id,
-        status: 'ACTIVE',
-        isAvailable: true,
-      },
-    });
-
-    const requester = await prisma.user.create({
-      data: {
-        email: 'requester-photo-test@test.com',
-        password: 'password',
-        firstName: 'Test',
-        lastName: 'Requester',
-      },
-    });
-
-    const maintenanceRequest = await prisma.maintenanceRequest.create({
-      data: {
-        title: 'Test Request',
-        description: 'Test Description',
-        rentalId: rental.id, // Use rentalId instead of propertyId and unitId
-        requestedById: requester.id,
-      },
-    });
-
     const analysisResult = {
       issuesDetected: ['Plumbing'],
       severity: 'High',
       recommendations: 'Detected a significant water leak under the sink.',
     };
 
-    await storeAnalysisResult(maintenanceRequest.id, analysisResult);
+    await storeAnalysisResult('maintenance-request-1', analysisResult);
 
-    const storedResult = await prisma.photoAnalysis.findUnique({
-      where: { maintenanceRequestId: maintenanceRequest.id },
+    expect(prismaMock.__create).toHaveBeenCalledWith({
+      data: {
+        maintenanceRequestId: 'maintenance-request-1',
+        analysisResult,
+      },
     });
-
-    expect(storedResult).not.toBeNull();
-    expect(storedResult?.issuesDetected).toEqual(['Plumbing']);
   });
 });

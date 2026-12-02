@@ -1,100 +1,39 @@
-import { PrismaClient } from '@prisma/client';
 import { paymentService } from './payment.service';
-import Stripe from 'stripe';
 
-jest.mock('stripe');
-
-const prisma = new PrismaClient();
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2025-05-28.basil',
+// `payment.service` constructs its own Stripe client at import time, so mocking
+// the module as a singleton is what makes assertions against that client's
+// methods meaningful (a second `new Stripe(...)` in the test would be a different
+// mock instance). `processPayment` no longer exists on the service; the current
+// payment-processing entry point is `createPaymentIntent`.
+jest.mock('stripe', () => {
+  const instance = {
+    paymentIntents: { create: jest.fn() },
+    customers: { create: jest.fn() },
+  };
+  return { __esModule: true, default: jest.fn(() => instance), instance };
 });
 
+const stripeMock = jest.requireMock('stripe').instance as {
+  paymentIntents: { create: jest.Mock };
+};
+
 describe('Payment Service', () => {
-  beforeAll(async () => {
-    await prisma.$connect();
-  });
-
-  afterAll(async () => {
-    await prisma.$disconnect();
-  });
-
   it('should process a payment', async () => {
-    const manager = await prisma.user.create({
-      data: {
-        email: 'manager-payment-test@test.com',
-        password: 'password',
-        firstName: 'Test',
-        lastName: 'Manager',
-        role: 'PROPERTY_MANAGER',
-      },
+    stripeMock.paymentIntents.create.mockResolvedValue({
+      id: 'pi_123456789',
+      status: 'requires_payment_method',
     });
 
-    const owner = await prisma.user.create({
-      data: {
-        email: 'owner-payment-test@test.com',
-        password: 'password',
-        firstName: 'Test',
-        lastName: 'Owner',
-        role: 'PROPERTY_MANAGER',
-      },
+    const paymentIntent = await paymentService.createPaymentIntent(1000, 'usd', 'cus_123');
+
+    expect(stripeMock.paymentIntents.create).toHaveBeenCalledWith({
+      amount: 1000,
+      currency: 'usd',
+      customer: 'cus_123',
     });
-
-    const rental = await prisma.rental.create({
-      data: {
-        title: 'Test Property Unit 101',
-        address: '123 Test St',
-        city: 'Test City',
-        state: 'TS',
-        zipCode: '12345',
-        country: 'TC',
-        propertyType: 'APARTMENT',
-        unitNumber: '101',
-        bedrooms: 2,
-        bathrooms: 1,
-        rent: 1000,
-        deposit: 500,
-        managerId: manager.id,
-        ownerId: owner.id,
-        createdById: owner.id,
-        status: 'ACTIVE',
-        isAvailable: false,
-        slug: 'test-payment-slug',
-      },
+    expect(paymentIntent).toEqual({
+      id: 'pi_123456789',
+      status: 'requires_payment_method',
     });
-
-    const tenant = await prisma.user.create({
-      data: {
-        email: 'tenant-payment-test@test.com',
-        password: 'password',
-        firstName: 'Test',
-        lastName: 'Tenant',
-      },
-    });
-
-    const lease = await prisma.lease.create({
-      data: {
-        startDate: new Date(),
-        endDate: new Date(),
-        rentAmount: 1000,
-        securityDeposit: 500,
-        rentalId: rental.id, // Use rentalId instead of unitId
-        tenantId: tenant.id,
-      },
-    });
-
-    await paymentService.processPayment(
-      'pm_123456789',
-      lease.rentAmount,
-      'usd'
-    );
-
-    const transaction = await prisma.transaction.findFirst({
-      where: {
-        leaseId: lease.id,
-      },
-    });
-
-    expect(transaction).not.toBeNull();
-    expect(transaction?.status).toBe('COMPLETED');
   });
 });

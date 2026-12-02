@@ -1,5 +1,8 @@
 import { jest } from '@jest/globals';
 import { sensorAnalyticsService } from '../sensorAnalytics.service';
+// Alert/analytics-rule CRUD lives on IoTDeviceService; this suite only owns the
+// analytics side, so the alert lifecycle tests below target that service.
+import { iotDeviceService } from '../iotDevice.service';
 import { prisma } from '../../config/database';
 import { SensorType, AlertSeverity, AlertType } from '@prisma/client';
 
@@ -17,6 +20,7 @@ jest.mock('../../config/database', () => ({
     sensorAlert: {
       create: jest.fn(),
       findMany: jest.fn(),
+      update: jest.fn(),
     },
     analyticsRule: {
       create: jest.fn(),
@@ -76,15 +80,18 @@ describe('SensorAnalyticsService', () => {
 
     it('should calculate trend analysis', async () => {
       (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(mockSensor);
-      (prisma.sensorReading.findMany as jest.Mock).mockResolvedValue([
-        { value: 20, timestamp: new Date(Date.now() - 10000) },
-        { value: 21, timestamp: new Date(Date.now() - 5000) },
-        { value: 22, timestamp: new Date() }
-      ]);
+      // Trend fitting needs at least 10 readings inside the 24h window, and the
+      // service emits the metric as `trend_slope`.
+      (prisma.sensorReading.findMany as jest.Mock).mockResolvedValue(
+        Array.from({ length: 12 }, (_, i) => ({
+          value: 20 + i,
+          timestamp: new Date(Date.now() - (12 - i) * 60000)
+        }))
+      );
 
-      const results = await sensorAnalyticsService.processSensorReading('sensor-123', 23);
+      const results = await sensorAnalyticsService.processSensorReading('sensor-123', 32);
 
-      const trendResult = results.find(r => r.metric === 'realtime_trend_slope');
+      const trendResult = results.find(r => r.metric === 'trend_slope');
       expect(trendResult).toBeDefined();
       expect(trendResult?.trend).toBe('increasing');
     });
@@ -115,9 +122,11 @@ describe('SensorAnalyticsService', () => {
         id: 'sensor-123',
         sensorType: SensorType.VIBRATION,
         device: { propertyId: 'property-123' },
+        // The service queries readings newest-first, so the newest readings
+        // (index 0) carry the higher, increasing vibration values.
         readings: Array.from({ length: 100 }, (_, i) => ({
-          value: 0.5 + i * 0.01, // Increasing vibration
-          timestamp: new Date(Date.now() - (100 - i) * 60000)
+          value: 1.5 - i * 0.01,
+          timestamp: new Date(Date.now() - i * 60000)
         })),
         alerts: []
       };
@@ -163,13 +172,16 @@ describe('SensorAnalyticsService', () => {
       const mockAlerts = [
         {
           id: 'alert-1',
-          sensorName: 'Temperature Sensor',
-          deviceName: 'Thermostat',
-          type: 'THRESHOLD_EXCEEDED',
-          severity: 'HIGH',
+          alertType: AlertType.THRESHOLD_EXCEEDED,
+          severity: AlertSeverity.HIGH,
           message: 'Temperature too high',
-          timestamp: new Date().toISOString(),
-          acknowledged: false
+          timestamp: new Date(),
+          acknowledged: false,
+          // Shape of the Prisma `include` the service relies on.
+          sensor: {
+            name: 'Temperature Sensor',
+            device: { name: 'Thermostat', property: { title: 'Test Property' } }
+          }
         }
       ];
 
@@ -181,6 +193,14 @@ describe('SensorAnalyticsService', () => {
       expect(dashboard.summary.totalSensors).toBe(1);
       expect(dashboard.summary.activeSensors).toBe(1);
       expect(dashboard.recentAlerts).toHaveLength(1);
+      expect(dashboard.recentAlerts[0]).toEqual(
+        expect.objectContaining({
+          sensorName: 'Temperature Sensor',
+          deviceName: 'Thermostat',
+          type: AlertType.THRESHOLD_EXCEEDED,
+          severity: AlertSeverity.HIGH
+        })
+      );
     });
   });
 
@@ -283,6 +303,8 @@ describe('SensorAnalyticsService', () => {
     });
   });
 
+  // Alert/rule persistence is owned by IoTDeviceService (SensorAnalyticsService
+  // only consumes alerts), so these lifecycle tests exercise that service.
   describe('createSensorAlert', () => {
     it('should create sensor alert with notification', async () => {
       const mockSensor = {
@@ -308,7 +330,7 @@ describe('SensorAnalyticsService', () => {
       (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(mockSensor);
       (prisma.sensorAlert.create as jest.Mock).mockResolvedValue(mockAlert);
 
-      const result = await sensorAnalyticsService.createSensorAlert(
+      const result = await iotDeviceService.createSensorAlert(
         'sensor-123',
         AlertType.THRESHOLD_EXCEEDED,
         AlertSeverity.HIGH,
@@ -342,9 +364,17 @@ describe('SensorAnalyticsService', () => {
 
       (prisma.sensorAlert.update as jest.Mock).mockResolvedValue(mockAlert);
 
-      const result = await sensorAnalyticsService.acknowledgeAlert('alert-123', 'user-123');
+      const result = await iotDeviceService.acknowledgeAlert('alert-123', 'user-123');
 
       expect(result).toEqual(mockAlert);
+      expect(prisma.sensorAlert.update).toHaveBeenCalledWith({
+        where: { id: 'alert-123' },
+        data: expect.objectContaining({
+          acknowledged: true,
+          acknowledgedBy: 'user-123',
+          acknowledgedAt: expect.any(Date)
+        })
+      });
     });
   });
 
@@ -358,9 +388,16 @@ describe('SensorAnalyticsService', () => {
 
       (prisma.sensorAlert.update as jest.Mock).mockResolvedValue(mockAlert);
 
-      const result = await sensorAnalyticsService.resolveAlert('alert-123');
+      const result = await iotDeviceService.resolveAlert('alert-123');
 
       expect(result).toEqual(mockAlert);
+      expect(prisma.sensorAlert.update).toHaveBeenCalledWith({
+        where: { id: 'alert-123' },
+        data: expect.objectContaining({
+          resolved: true,
+          resolvedAt: expect.any(Date)
+        })
+      });
     });
   });
 
@@ -383,9 +420,12 @@ describe('SensorAnalyticsService', () => {
 
       (prisma.analyticsRule.create as jest.Mock).mockResolvedValue(mockRule);
 
-      const result = await sensorAnalyticsService.createAnalyticsRule('property-123', ruleData);
+      const result = await iotDeviceService.createAnalyticsRule('property-123', ruleData);
 
       expect(result).toEqual(mockRule);
+      expect(prisma.analyticsRule.create).toHaveBeenCalledWith({
+        data: { ...ruleData, propertyId: 'property-123' }
+      });
     });
   });
 

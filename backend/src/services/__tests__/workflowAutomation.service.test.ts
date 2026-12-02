@@ -13,6 +13,7 @@ jest.mock('../../config/database', () => ({
     workflowInstance: {
       create: jest.fn(),
       findUnique: jest.fn(),
+      findMany: jest.fn(),
       update: jest.fn(),
     },
     workflowExecution: {
@@ -49,6 +50,12 @@ jest.mock('../pubSub.service', () => ({
 describe('WorkflowAutomationService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  // Several tests replace private helpers with spies; without restoring them the
+  // next test inherits the stubbed implementation and sees e.g. "Step failed".
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('createWorkflowDefinition', () => {
@@ -212,17 +219,32 @@ describe('WorkflowAutomationService', () => {
     it('should handle workflow execution errors', async () => {
       const mockInstance = {
         id: 'inst_123',
-        definition: { steps: [] },
+        variables: {},
+        definition: {
+          // A step must exist for executeWorkflow to reach executeStep.
+          steps: [
+            {
+              stepId: 'step_1',
+              type: 'TASK',
+              config: { taskType: 'HTTP_REQUEST', parameters: { url: 'https://api.example.com' } },
+            },
+          ],
+        },
       };
 
-      const executeStepSpy = jest.spyOn(workflowAutomationService as any, 'executeStep');
-      executeStepSpy.mockRejectedValue(new Error('Step failed'));
+      const executeStepSpy = jest
+        .spyOn(workflowAutomationService as any, 'executeStep')
+        .mockRejectedValue(new Error('Step failed'));
 
-      const failWorkflowSpy = jest.spyOn(workflowAutomationService as any, 'failWorkflow');
-      failWorkflowSpy.mockResolvedValue({});
+      const failWorkflowSpy = jest
+        .spyOn(workflowAutomationService as any, 'failWorkflow')
+        .mockResolvedValue({});
 
-      await (workflowAutomationService as any).executeWorkflow(mockInstance);
+      await expect(
+        (workflowAutomationService as any).executeWorkflow(mockInstance)
+      ).rejects.toThrow('Step failed');
 
+      expect(executeStepSpy).toHaveBeenCalled();
       expect(failWorkflowSpy).toHaveBeenCalledWith('inst_123', expect.any(Error));
     });
   });
@@ -231,8 +253,13 @@ describe('WorkflowAutomationService', () => {
     it('should execute task step', async () => {
       const step = {
         stepId: 'step_1',
-        type: 'task',
-        config: { taskType: 'HTTP_REQUEST', url: 'https://api.example.com' },
+        // executeStep dispatches on the uppercase step types persisted by the API.
+        type: 'TASK',
+        // Task handlers receive config.parameters, not the step config itself.
+        config: {
+          taskType: 'HTTP_REQUEST',
+          parameters: { url: 'https://api.example.com' },
+        },
       };
       const context = {
         instanceId: 'inst_123',
@@ -251,9 +278,24 @@ describe('WorkflowAutomationService', () => {
         json: () => Promise.resolve({ success: true }),
       });
 
-      const result = await (workflowAutomationService as any).executeStep(step, context);
+      await (workflowAutomationService as any).executeStep(step, context);
 
-      expect(prisma.workflowExecution.create).toHaveBeenCalled();
+      expect(prisma.workflowExecution.create).toHaveBeenCalledWith({
+        data: {
+          instanceId: 'inst_123',
+          stepId: 'step_1',
+          status: 'RUNNING',
+          input: {
+            stepConfig: {
+              taskType: 'HTTP_REQUEST',
+              parameters: { url: 'https://api.example.com' },
+            },
+            // executeStep records the live context object, which is mutated with
+            // the step output right after the execution row is created.
+            variables: context.variables,
+          },
+        },
+      });
       expect(prisma.workflowExecution.update).toHaveBeenCalledWith({
         where: { id: 'exec_123' },
         data: {
@@ -262,16 +304,20 @@ describe('WorkflowAutomationService', () => {
           completedAt: expect.any(Date),
         },
       });
+      // executeStep merges the step output back into the shared run context.
+      expect(context.variables).toEqual({ success: true });
     });
 
     it('should execute decision step', async () => {
       const step = {
         stepId: 'step_2',
-        type: 'decision',
+        type: 'DECISION',
         config: {
           conditions: [
             {
-              expression: 'variables.amount > 1000',
+              // evaluateCondition substitutes variables into the expression, so it
+              // must be written against the bare variable names.
+              expression: 'amount > 1000',
               path: 'high_value',
               description: 'High value approval needed',
             },
@@ -288,18 +334,29 @@ describe('WorkflowAutomationService', () => {
       (prisma.workflowExecution.create as jest.Mock).mockResolvedValue({ id: 'exec_123' });
       (prisma.workflowExecution.update as jest.Mock).mockResolvedValue({});
 
-      const result = await (workflowAutomationService as any).executeStep(step, context);
+      await (workflowAutomationService as any).executeStep(step, context);
 
-      expect(result).toEqual({
-        decision: 'high_value',
-        reason: 'High value approval needed',
+      // executeStep persists the decision as the step output and folds it into
+      // the context rather than returning it.
+      expect(prisma.workflowExecution.update).toHaveBeenCalledWith({
+        where: { id: 'exec_123' },
+        data: {
+          status: 'COMPLETED',
+          output: {
+            decision: 'high_value',
+            reason: 'High value approval needed',
+          },
+          completedAt: expect.any(Date),
+        },
       });
+      expect(context.variables.decision).toBe('high_value');
+      expect(context.variables.reason).toBe('High value approval needed');
     });
 
     it('should handle step execution errors', async () => {
       const step = {
         stepId: 'step_1',
-        type: 'task',
+        type: 'TASK',
         config: { taskType: 'INVALID_TYPE' },
       };
       const context = {
@@ -345,6 +402,11 @@ describe('WorkflowAutomationService', () => {
       expect(prisma.workflowInstance.update).toHaveBeenCalledWith({
         where: { id: 'inst_123' },
         data: { status: 'PAUSED' },
+        include: {
+          definition: {
+            include: { steps: true },
+          },
+        },
       });
     });
   });
@@ -354,18 +416,32 @@ describe('WorkflowAutomationService', () => {
       const mockInstance = {
         id: 'inst_123',
         status: 'PAUSED',
+        variables: {},
         definition: { steps: [] },
       };
 
-      (prisma.workflowInstance.findUnique as jest.Mock).mockResolvedValue(mockInstance);
-      (prisma.workflowInstance.update as jest.Mock).mockResolvedValue({
+      const resumedInstance = {
         ...mockInstance,
         status: 'RUNNING',
-      });
+      };
+
+      (prisma.workflowInstance.findUnique as jest.Mock).mockResolvedValue(mockInstance);
+      (prisma.workflowInstance.update as jest.Mock).mockResolvedValue(resumedInstance);
 
       const result = await workflowAutomationService.resumeWorkflow('inst_123');
 
+      // The returned snapshot must reflect the persisted status, not the state
+      // that was read before the update.
       expect(result.status).toBe('RUNNING');
+      expect(prisma.workflowInstance.update).toHaveBeenCalledWith({
+        where: { id: 'inst_123' },
+        data: { status: 'RUNNING' },
+        include: {
+          definition: {
+            include: { steps: true },
+          },
+        },
+      });
     });
 
     it('should throw error for non-paused workflow', async () => {
@@ -430,6 +506,13 @@ describe('WorkflowAutomationService', () => {
       expect(result.failedInstances).toBe(1);
       expect(result.runningInstances).toBe(1);
       expect(result.completionRate).toBeCloseTo(33.33, 1);
+      expect(prisma.workflowInstance.findMany).toHaveBeenCalledWith({
+        where: {},
+        include: {
+          executions: true,
+          events: true,
+        },
+      });
     });
   });
 

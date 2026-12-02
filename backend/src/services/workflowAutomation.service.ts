@@ -392,25 +392,30 @@ class WorkflowAutomationService {
       throw new Error('Workflow is not paused');
     }
 
-    await prisma.workflowInstance.update({
+    const resumed = await prisma.workflowInstance.update({
       where: { id: instanceId },
-      data: { status: InstanceStatus.RUNNING }
+      data: { status: InstanceStatus.RUNNING },
+      include: {
+        definition: {
+          include: { steps: true }
+        }
+      }
     });
 
     await auditService.logEvent('WORKFLOW_RESUMED', instanceId);
 
     // Resume execution asynchronously
-    this.executeWorkflow(instance).catch(error => {
+    this.executeWorkflow(resumed).catch(error => {
       console.error('Workflow resume failed:', error);
       this.handleWorkflowError(instanceId, error);
     });
 
     pubSubService.publish('workflow-updates', JSON.stringify({
       type: 'WORKFLOW_RESUMED',
-      payload: instance
+      payload: resumed
     }));
 
-    return instance;
+    return resumed;
   }
 
   /**

@@ -1,12 +1,17 @@
 import axios from 'axios';
 import { predictiveAnalyticsService } from '../../services/predictiveAnalytics.service';
 
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3000';
 const ML_API_URL = process.env.ML_API_URL || 'http://localhost:5001';
 
 describe('Backend to ML API Integration Tests', () => {
   beforeAll(() => {
     jest.setTimeout(15000);
+  });
+
+  // Error-path tests stub the HTTP boundary (axios) so they are deterministic:
+  // they must not depend on a dead port, a real outage, or network timing.
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('Predictive Analytics Service', () => {
@@ -32,6 +37,15 @@ describe('Backend to ML API Integration Tests', () => {
       expect(result).toHaveProperty('riskLevel');
       expect(result).toHaveProperty('factors');
       expect(result).toHaveProperty('recommendations');
+      // Proves the result came from the live Flask API, not the local fallback.
+      expect(result.modelUsed).toBe('rule_based');
+      expect(result.propertyId).toBe(propertyId);
+      expect(result.tenantId).toBe(tenantId);
+      expect(result.churnProbability).toBeGreaterThanOrEqual(0);
+      expect(result.churnProbability).toBeLessThanOrEqual(1);
+      expect(['low', 'medium', 'high']).toContain(result.riskLevel);
+      expect(result.factors.length).toBeGreaterThan(0);
+      expect(result.recommendations.length).toBeGreaterThan(0);
     });
 
     it('should fetch maintenance predictions from ML API', async () => {
@@ -57,50 +71,91 @@ describe('Backend to ML API Integration Tests', () => {
       expect(result).toHaveProperty('confidence');
       expect(result).toHaveProperty('breakdown');
       expect(result).toHaveProperty('insights');
+      // Proves the result came from the live Flask API, not the local fallback.
+      expect(result.modelUsed).toBe('rule_based');
+      expect(result.propertyId).toBe(propertyId);
+      expect(result.predictedCost).toBeGreaterThan(0);
+      expect(result.confidence).toBeGreaterThan(0);
+      expect(result.confidence).toBeLessThanOrEqual(1);
+      expect(result.breakdown).toHaveProperty('HVAC');
+      expect(result.breakdown).toHaveProperty('Plumbing');
+      expect(result.breakdown).toHaveProperty('Electrical');
+      expect(result.insights.length).toBeGreaterThan(0);
     });
 
     it('should handle ML API unavailability gracefully', async () => {
-      // Temporarily override ML_API_URL to force fallback
-      const originalEnv = process.env.ML_API_URL;
-      process.env.ML_API_URL = 'http://localhost:9999';
+      // Simulate the ML API being unreachable at the HTTP boundary instead of
+      // pointing at a dead port (deterministic, no network timing dependency).
+      const connectionError = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5001'), {
+        code: 'ECONNREFUSED',
+      });
+      const postSpy = jest.spyOn(axios, 'post').mockRejectedValue(connectionError);
 
-      try {
-        const result = await predictiveAnalyticsService.predictChurnRisk(
-          'prop-test',
-          'tenant-test',
-          { paymentHistory: [1200], maintenanceRequests: 2, monthsInProperty: 12 }
-        );
+      const result = await predictiveAnalyticsService.predictChurnRisk(
+        'prop-test',
+        'tenant-test',
+        { paymentHistory: [1200], maintenanceRequests: 2, monthsInProperty: 12 }
+      );
 
-        // Should fallback to mock data
-        expect(result).toBeDefined();
-        expect(result).toHaveProperty('churnProbability');
-      } finally {
-        process.env.ML_API_URL = originalEnv;
-      }
+      expect(postSpy).toHaveBeenCalledTimes(1);
+      const [calledUrl, calledBody, calledConfig] = postSpy.mock.calls[0];
+      expect(calledUrl).toContain('/predict/churn');
+      expect(calledBody).toEqual({
+        propertyId: 'prop-test',
+        tenantId: 'tenant-test',
+        features: { paymentHistory: [1200], maintenanceRequests: 2, monthsInProperty: 12 },
+      });
+      expect(calledConfig?.headers).toMatchObject({ 'Content-Type': 'application/json' });
+      expect(calledConfig?.timeout).toBeGreaterThan(0);
+
+      // Falls back to the local rule-based prediction.
+      expect(result).toBeDefined();
+      expect(result).toHaveProperty('churnProbability');
+      expect(result.propertyId).toBe('prop-test');
+      expect(result.tenantId).toBe('tenant-test');
+      expect(result.modelUsed).toBe('rule_based_fallback');
+      expect(result.churnProbability).toBeGreaterThanOrEqual(0);
+      expect(result.churnProbability).toBeLessThanOrEqual(1);
+      expect(['low', 'medium', 'high']).toContain(result.riskLevel);
+      expect(result.factors.length).toBeGreaterThan(0);
+      expect(result.recommendations.length).toBeGreaterThan(0);
     });
 
     it('should return mock data when ML API returns error', async () => {
-      // Test with invalid data that should trigger error handling
+      // Simulate a 5xx response from the ML API.
+      const apiError = Object.assign(new Error('Request failed with status code 500'), {
+        response: { status: 500, data: { error: 'inference failed' } },
+      });
+      const postSpy = jest.spyOn(axios, 'post').mockRejectedValue(apiError);
+
       const result = await predictiveAnalyticsService.predictChurnRisk(
-        'invalid',
-        'invalid',
-        {} as any
+        'error-prop',
+        'error-tenant',
+        { paymentHistory: [1200, 900], maintenanceRequests: 8, monthsInProperty: 3 }
       );
 
-      // Should still return data (either from API or fallback)
+      expect(postSpy).toHaveBeenCalledTimes(1);
+
+      // Should still return a complete, valid prediction from the fallback.
       expect(result).toBeDefined();
+      expect(result.propertyId).toBe('error-prop');
+      expect(result.tenantId).toBe('error-tenant');
+      expect(result.modelUsed).toBe('rule_based_fallback');
+      expect(result.churnProbability).toBeGreaterThan(0);
+      expect(result.churnProbability).toBeLessThanOrEqual(1);
+      expect(['low', 'medium', 'high']).toContain(result.riskLevel);
+      expect(result.factors.length).toBeGreaterThan(0);
+      expect(result.recommendations.length).toBeGreaterThan(0);
     });
   });
 
   describe('ML Health Check Integration', () => {
     it('should verify ML API is reachable from backend', async () => {
-      try {
-        const response = await axios.get(`${ML_API_URL}/health`);
-        expect(response.status).toBe(200);
-        expect(response.data.status).toBe('healthy');
-      } catch (error) {
-        console.warn('ML API not reachable - tests will use fallback data');
-      }
+      const response = await axios.get(`${ML_API_URL}/health`);
+
+      expect(response.status).toBe(200);
+      expect(response.data.status).toBe('healthy');
+      expect(response.data.mode).toBe('rule_based_only');
     });
   });
 
@@ -136,7 +191,9 @@ describe('Backend to ML API Integration Tests', () => {
       // Step 3: Verify consistency
       expect(serviceResult.propertyId).toBe(mlData.propertyId);
       expect(serviceResult.tenantId).toBe(mlData.tenantId);
-      expect(serviceResult.riskLevel).toBeDefined();
+      expect(serviceResult.modelUsed).toBe(mlData.modelUsed);
+      expect(serviceResult.churnProbability).toBe(mlData.churnProbability);
+      expect(serviceResult.riskLevel).toBe(mlData.riskLevel);
       expect(serviceResult.churnProbability).toBeGreaterThanOrEqual(0);
       expect(serviceResult.churnProbability).toBeLessThanOrEqual(1);
     });
@@ -173,6 +230,8 @@ describe('Backend to ML API Integration Tests', () => {
 
       // Step 3: Verify consistency
       expect(serviceResult.propertyId).toBe(mlData.propertyId);
+      expect(serviceResult.modelUsed).toBe(mlData.modelUsed);
+      expect(serviceResult.predictedCost).toBe(mlData.predictedCost);
       expect(serviceResult.predictedCost).toBeGreaterThan(0);
       expect(serviceResult.breakdown).toBeDefined();
       expect(serviceResult.breakdown.HVAC).toBeGreaterThan(0);
@@ -182,26 +241,55 @@ describe('Backend to ML API Integration Tests', () => {
 
   describe('Error Handling', () => {
     it('should handle network timeouts gracefully', async () => {
+      // Simulate axios aborting the request at its configured timeout.
+      const timeoutError = Object.assign(new Error('timeout of 5000ms exceeded'), {
+        code: 'ECONNABORTED',
+      });
+      jest.spyOn(axios, 'post').mockRejectedValue(timeoutError);
+
       const result = await predictiveAnalyticsService.predictChurnRisk(
         'timeout-test',
         'timeout-tenant',
         { paymentHistory: [1200], maintenanceRequests: 1, monthsInProperty: 12 }
       );
 
-      // Should return data (from cache, fallback, or successful request)
+      // Should return a complete fallback prediction rather than rejecting.
       expect(result).toBeDefined();
       expect(result).toHaveProperty('churnProbability');
+      expect(result.propertyId).toBe('timeout-test');
+      expect(result.tenantId).toBe('timeout-tenant');
+      expect(result.modelUsed).toBe('rule_based_fallback');
+      expect(result.churnProbability).toBeGreaterThanOrEqual(0);
+      expect(result.churnProbability).toBeLessThanOrEqual(1);
+      expect(result.factors.length).toBeGreaterThan(0);
+      expect(result.recommendations.length).toBeGreaterThan(0);
     });
 
     it('should handle malformed responses', async () => {
+      // A 200 response whose body does not match the prediction contract.
+      jest.spyOn(axios, 'post').mockResolvedValue({
+        data: { propertyId: 'malformed-test', predictedCost: 'not-a-number', confidence: null },
+      });
+
       const result = await predictiveAnalyticsService.predictMaintenanceCost(
         'malformed-test',
         { propertyAge: 10, lastMaintenanceCost: 2000, systemAges: {} }
       );
 
-      // Should still return valid data structure
+      // Should still return valid data structure (fallback), not the bad payload.
       expect(result).toBeDefined();
       expect(result).toHaveProperty('predictedCost');
+      expect(result.propertyId).toBe('malformed-test');
+      expect(result.modelUsed).toBe('rule_based_fallback');
+      expect(typeof result.predictedCost).toBe('number');
+      expect(result.predictedCost).toBeGreaterThan(0);
+      expect(typeof result.confidence).toBe('number');
+      expect(result.confidence).toBeGreaterThan(0);
+      expect(result.confidence).toBeLessThanOrEqual(1);
+      expect(result.breakdown).toHaveProperty('HVAC');
+      expect(result.breakdown).toHaveProperty('Plumbing');
+      expect(result.breakdown).toHaveProperty('Electrical');
+      expect(result.insights.length).toBeGreaterThan(0);
     });
   });
 
@@ -209,7 +297,7 @@ describe('Backend to ML API Integration Tests', () => {
     it('should complete churn prediction within reasonable time', async () => {
       const startTime = Date.now();
 
-      await predictiveAnalyticsService.predictChurnRisk(
+      const result = await predictiveAnalyticsService.predictChurnRisk(
         'perf-test-1',
         'perf-tenant-1',
         {
@@ -221,12 +309,16 @@ describe('Backend to ML API Integration Tests', () => {
 
       const duration = Date.now() - startTime;
       expect(duration).toBeLessThan(5000); // Should complete within 5 seconds
+      expect(result.propertyId).toBe('perf-test-1');
+      expect(result.tenantId).toBe('perf-tenant-1');
+      expect(result.churnProbability).toBeGreaterThanOrEqual(0);
+      expect(result.churnProbability).toBeLessThanOrEqual(1);
     });
 
     it('should complete maintenance prediction within reasonable time', async () => {
       const startTime = Date.now();
 
-      await predictiveAnalyticsService.predictMaintenanceCost(
+      const result = await predictiveAnalyticsService.predictMaintenanceCost(
         'perf-test-2',
         {
           propertyAge: 10,
@@ -237,6 +329,9 @@ describe('Backend to ML API Integration Tests', () => {
 
       const duration = Date.now() - startTime;
       expect(duration).toBeLessThan(5000); // Should complete within 5 seconds
+      expect(result.propertyId).toBe('perf-test-2');
+      expect(result.predictedCost).toBeGreaterThan(0);
+      expect(result.insights.length).toBeGreaterThan(0);
     });
   });
 });

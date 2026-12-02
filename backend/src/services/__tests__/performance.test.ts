@@ -3,7 +3,7 @@ import { iotDeviceService } from '../iotDevice.service';
 import { sensorAnalyticsService } from '../sensorAnalytics.service';
 import { iotProtocolAdaptersService } from '../iotProtocolAdapters.service';
 import { prisma } from '../../config/database';
-import { DeviceType, ProtocolType, SensorType } from '@prisma/client';
+import { AlertSeverity, AlertType, DeviceType, ProtocolType, SensorType } from '@prisma/client';
 
 // Mock all dependencies
 jest.mock('../../config/database', () => ({
@@ -26,6 +26,13 @@ jest.mock('../../config/database', () => ({
     sensorAlert: {
       create: jest.fn(),
       findMany: jest.fn(),
+    },
+    analyticsRule: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+    },
+    deviceEvent: {
+      create: jest.fn(),
     },
   },
 }));
@@ -62,9 +69,9 @@ describe('IoT Performance Benchmarks', () => {
         lastSeen: new Date()
       });
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotDeviceService.registerDevice('property-123', deviceData);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const responseTime = endTime - startTime;
       expect(responseTime).toBeLessThan(500);
@@ -82,9 +89,9 @@ describe('IoT Performance Benchmarks', () => {
 
       (prisma.ioTDevice.findUnique as jest.Mock).mockResolvedValue(mockDevice);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotDeviceService.getDeviceById('device-123');
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const responseTime = endTime - startTime;
       expect(responseTime).toBeLessThan(500);
@@ -102,9 +109,9 @@ describe('IoT Performance Benchmarks', () => {
 
       (prisma.ioTDevice.findMany as jest.Mock).mockResolvedValue(mockDevices);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotDeviceService.getDevicesByProperty('property-123');
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const responseTime = endTime - startTime;
       expect(responseTime).toBeLessThan(500);
@@ -115,7 +122,9 @@ describe('IoT Performance Benchmarks', () => {
       const mockSensor = {
         id: 'sensor-123',
         sensorType: SensorType.TEMPERATURE,
-        device: { propertyId: 'property-123' }
+        device: { propertyId: 'property-123' },
+        minValue: null,
+        maxValue: null
       };
 
       const mockReading = {
@@ -128,10 +137,11 @@ describe('IoT Performance Benchmarks', () => {
 
       (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(mockSensor);
       (prisma.sensorReading.create as jest.Mock).mockResolvedValue(mockReading);
+      (prisma.analyticsRule.findMany as jest.Mock).mockResolvedValue([]);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotDeviceService.recordSensorReading('sensor-123', 25.5);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const responseTime = endTime - startTime;
       expect(responseTime).toBeLessThan(500);
@@ -150,21 +160,23 @@ describe('IoT Performance Benchmarks', () => {
 
       const mockAlerts = Array.from({ length: 10 }, (_, i) => ({
         id: `alert-${i}`,
-        sensorName: `Sensor ${i}`,
-        deviceName: `Device ${i}`,
-        type: 'THRESHOLD_EXCEEDED',
-        severity: 'MEDIUM',
+        alertType: AlertType.THRESHOLD_EXCEEDED,
+        severity: AlertSeverity.MEDIUM,
         message: `Alert ${i}`,
-        timestamp: new Date().toISOString(),
-        acknowledged: false
+        timestamp: new Date(),
+        acknowledged: false,
+        sensor: {
+          name: `Sensor ${i}`,
+          device: { name: `Device ${i}`, property: { title: 'Test Property' } }
+        }
       }));
 
       (prisma.ioTSensor.findMany as jest.Mock).mockResolvedValue(mockSensors);
       (prisma.sensorAlert.findMany as jest.Mock).mockResolvedValue(mockAlerts);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await sensorAnalyticsService.getAnalyticsDashboard('property-123');
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const responseTime = endTime - startTime;
       expect(responseTime).toBeLessThan(500);
@@ -187,9 +199,9 @@ describe('IoT Performance Benchmarks', () => {
         { value: 25, timestamp: new Date() }
       ]);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await sensorAnalyticsService.processSensorReading('sensor-123', 25);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const processingTime = endTime - startTime;
       expect(processingTime).toBeLessThan(1000);
@@ -210,9 +222,9 @@ describe('IoT Performance Benchmarks', () => {
 
       (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(mockSensor);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await sensorAnalyticsService.performPredictiveMaintenance('sensor-123');
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const processingTime = endTime - startTime;
       expect(processingTime).toBeLessThan(1000);
@@ -223,32 +235,42 @@ describe('IoT Performance Benchmarks', () => {
       const mockSensor = {
         id: 'sensor-123',
         sensorType: SensorType.TEMPERATURE,
-        device: { propertyId: 'property-123' }
+        device: { propertyId: 'property-123' },
+        minValue: null,
+        maxValue: null
       };
 
-      const batchData = {
-        deviceId: 'device-123',
-        sensorReadings: Array.from({ length: 50 }, (_, i) => ({
-          sensorId: 'sensor-123',
-          value: 20 + i * 0.5,
-          timestamp: new Date(),
-          quality: 100
-        }))
-      };
+      const batchReadings = Array.from({ length: 50 }, (_, i) => ({
+        sensorId: 'sensor-123',
+        value: 20 + i * 0.5,
+        timestamp: new Date(),
+        quality: 100
+      }));
 
-      (prisma.ioTDevice.findUnique as jest.Mock).mockResolvedValue({
-        id: 'device-123',
-        sensors: [mockSensor]
+      // Ingestion is owned by IoTDeviceService.recordSensorReading; the
+      // analytics service has no batch endpoint to benchmark.
+      (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(mockSensor);
+      (prisma.sensorReading.create as jest.Mock).mockResolvedValue({
+        id: 'reading-123',
+        sensorId: 'sensor-123',
+        value: 25,
+        timestamp: new Date(),
+        quality: 100
       });
+      (prisma.analyticsRule.findMany as jest.Mock).mockResolvedValue([]);
 
-      // Mock transaction
-      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
-        return await callback(prisma);
-      });
-
-      const startTime = Date.now();
-      await sensorAnalyticsService.ingestBatchData(batchData);
-      const endTime = Date.now();
+      const startTime = performance.now();
+      await Promise.all(
+        batchReadings.map(reading =>
+          iotDeviceService.recordSensorReading(
+            reading.sensorId,
+            reading.value,
+            reading.timestamp,
+            reading.quality
+          )
+        )
+      );
+      const endTime = performance.now();
 
       const processingTime = endTime - startTime;
       expect(processingTime).toBeLessThan(1000);
@@ -277,9 +299,9 @@ describe('IoT Performance Benchmarks', () => {
         return iotDeviceService.registerDevice('property-123', deviceData);
       });
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await Promise.all(devicePromises);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const totalTime = endTime - startTime;
       expect(totalTime).toBeLessThan(5000);
@@ -301,14 +323,15 @@ describe('IoT Performance Benchmarks', () => {
         timestamp: new Date(),
         quality: 100
       });
+      (prisma.analyticsRule.findMany as jest.Mock).mockResolvedValue([]);
 
       const readingPromises = Array.from({ length: 1000 }, async (_, i) => {
         return iotDeviceService.recordSensorReading('sensor-123', 20 + Math.random() * 10);
       });
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await Promise.all(readingPromises);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const totalTime = endTime - startTime;
       expect(totalTime).toBeLessThan(10000);
@@ -339,9 +362,9 @@ describe('IoT Performance Benchmarks', () => {
 
   describe('Protocol Adapter Benchmarks', () => {
     it('should discover devices within 1 second', async () => {
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotProtocolAdaptersService.discoverAllDevices();
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const discoveryTime = endTime - startTime;
       expect(discoveryTime).toBeLessThan(1000);
@@ -349,9 +372,9 @@ describe('IoT Performance Benchmarks', () => {
     });
 
     it('should connect to device within 500ms', async () => {
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotProtocolAdaptersService.connectDevice('device-123', ProtocolType.WIFI);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const connectionTime = endTime - startTime;
       expect(connectionTime).toBeLessThan(500);
@@ -359,9 +382,9 @@ describe('IoT Performance Benchmarks', () => {
     });
 
     it('should send command within 500ms', async () => {
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotProtocolAdaptersService.sendCommand('device-123', ProtocolType.WIFI, 'get_status');
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const commandTime = endTime - startTime;
       expect(commandTime).toBeLessThan(500);
@@ -381,9 +404,9 @@ describe('IoT Performance Benchmarks', () => {
 
       (prisma.sensorReading.findMany as jest.Mock).mockResolvedValue(mockReadings);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await iotDeviceService.getSensorReadings('sensor-123', 1000);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const queryTime = endTime - startTime;
       expect(queryTime).toBeLessThan(500);
@@ -402,9 +425,9 @@ describe('IoT Performance Benchmarks', () => {
       const startDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const endDate = new Date();
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       await sensorAnalyticsService.getHistoricalAnalysis('sensor-123', startDate, endDate);
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const analysisTime = endTime - startTime;
       expect(analysisTime).toBeLessThan(1000);
@@ -416,9 +439,9 @@ describe('IoT Performance Benchmarks', () => {
     it('should handle device not found errors gracefully within 100ms', async () => {
       (prisma.ioTDevice.findUnique as jest.Mock).mockResolvedValue(null);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       const result = await iotDeviceService.getDeviceById('non-existent');
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const errorTime = endTime - startTime;
       expect(errorTime).toBeLessThan(100);
@@ -430,18 +453,21 @@ describe('IoT Performance Benchmarks', () => {
       const mockSensor = {
         id: 'sensor-123',
         sensorType: SensorType.TEMPERATURE,
-        device: { propertyId: 'property-123' }
+        device: { propertyId: 'property-123' },
+        minValue: null,
+        maxValue: null
       };
 
       (prisma.ioTSensor.findUnique as jest.Mock).mockResolvedValue(mockSensor);
+      (prisma.analyticsRule.findMany as jest.Mock).mockResolvedValue([]);
 
-      const startTime = Date.now();
+      const startTime = performance.now();
       try {
         await iotDeviceService.recordSensorReading('sensor-123', 999); // Invalid temperature
       } catch (error) {
         // Expected error
       }
-      const endTime = Date.now();
+      const endTime = performance.now();
 
       const errorTime = endTime - startTime;
       expect(errorTime).toBeLessThan(100);

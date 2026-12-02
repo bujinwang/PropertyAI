@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { approvalWorkflowService } from '../approvalWorkflow.service';
 
@@ -11,7 +12,16 @@ jest.mock('../../config/database', () => ({
     approvalInstance: {
       create: jest.fn(),
       findUnique: jest.fn(),
+      findMany: jest.fn(),
       update: jest.fn(),
+    },
+    approvalStep: {
+      update: jest.fn(),
+      // Column reference compared inside getPendingApprovals:
+      // `stepNumber: { equals: prisma.approvalStep.fields.stepNumber }`.
+      fields: {
+        stepNumber: { modelName: 'ApprovalStep', name: 'stepNumber' },
+      },
     },
     approvalAction: {
       create: jest.fn(),
@@ -33,14 +43,18 @@ jest.mock('../notificationService', () => ({
   sendNotification: jest.fn(),
 }));
 
-// Mock audit service
+// Mock audit service (the service imports the `auditService` export, not `logEvent`)
 jest.mock('../audit.service', () => ({
-  logEvent: jest.fn(),
+  auditService: {
+    logEvent: jest.fn(),
+  },
 }));
 
-// Mock pubSub service
+// Mock pubSub service (the service imports the `pubSubService` export, not `publish`)
 jest.mock('../pubSub.service', () => ({
-  publish: jest.fn(),
+  pubSubService: {
+    publish: jest.fn(),
+  },
 }));
 
 describe('ApprovalWorkflowService', () => {
@@ -95,6 +109,8 @@ describe('ApprovalWorkflowService', () => {
                 stepType: 'APPROVAL',
                 approverRole: 'PROPERTY_MANAGER',
                 timeoutHours: 24,
+                // createWorkflow maps a missing JSON column to Prisma.JsonNull.
+                conditions: Prisma.JsonNull,
               },
             ],
           },
@@ -170,6 +186,9 @@ describe('ApprovalWorkflowService', () => {
         currentStep: 1,
         initiatedBy: 'user_123',
         metadata: { amount: 500 },
+        // initiateApproval loads the instance with its workflow + steps because
+        // notifyNextApprover reads instance.workflow.steps.
+        workflow: mockWorkflow,
       };
 
       (prisma.approvalWorkflow.findFirst as jest.Mock).mockResolvedValue(mockWorkflow);
@@ -185,7 +204,21 @@ describe('ApprovalWorkflowService', () => {
       });
 
       expect(result).toEqual(mockInstance);
-      expect(prisma.approvalInstance.create).toHaveBeenCalled();
+      expect(prisma.approvalInstance.create).toHaveBeenCalledWith({
+        data: {
+          workflowId: 'wf_123',
+          requestId: 'req_123',
+          requestType: 'MAINTENANCE_REQUEST',
+          initiatedBy: 'user_123',
+          metadata: { amount: 500 },
+          currentStep: 1,
+        },
+        include: {
+          workflow: {
+            include: { steps: true },
+          },
+        },
+      });
     });
 
     it('should throw error if no workflow found', async () => {
@@ -219,7 +252,7 @@ describe('ApprovalWorkflowService', () => {
         status: 'APPROVED',
         initiatedBy: 'user_123',
         metadata: { amount: 500 },
-        completedAt: expect.any(Date),
+        completedAt: new Date(),
       };
 
       (prisma.approvalWorkflow.findFirst as jest.Mock).mockResolvedValue(mockWorkflow);
@@ -235,6 +268,17 @@ describe('ApprovalWorkflowService', () => {
 
       expect(result.status).toBe('APPROVED');
       expect(result.completedAt).toBeDefined();
+      expect(prisma.approvalInstance.create).toHaveBeenCalledWith({
+        data: {
+          workflowId: 'wf_123',
+          requestId: 'req_123',
+          requestType: 'MAINTENANCE_REQUEST',
+          status: 'APPROVED',
+          initiatedBy: 'user_123',
+          metadata: { amount: 500 },
+          completedAt: expect.any(Date),
+        },
+      });
     });
   });
 
@@ -247,20 +291,23 @@ describe('ApprovalWorkflowService', () => {
         currentStep: 1,
         workflow: {
           steps: [
-            { stepNumber: 1, stepType: 'APPROVAL' },
-            { stepNumber: 2, stepType: 'APPROVAL' },
+            // canApproveStep authorizes either a matching approverUserId or a role.
+            { stepNumber: 1, stepType: 'APPROVAL', approverUserId: 'user_123' },
+            { stepNumber: 2, stepType: 'APPROVAL', approverUserId: 'user_456' },
           ],
         },
         approvals: [],
       };
 
-      (prisma.approvalInstance.findUnique as jest.Mock).mockResolvedValue(mockInstance);
+      const advancedInstance = { ...mockInstance, currentStep: 2 };
+
+      // processDecision loads the instance before the transaction and again
+      // after recording the decision, so the second read must show the new step.
+      (prisma.approvalInstance.findUnique as jest.Mock)
+        .mockResolvedValueOnce(mockInstance)
+        .mockResolvedValueOnce(advancedInstance);
       (prisma.approvalAction.create as jest.Mock).mockResolvedValue({});
-      (prisma.approvalInstance.update as jest.Mock).mockResolvedValue({
-        ...mockInstance,
-        currentStep: 2,
-      });
-      (prisma.user.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.approvalInstance.update as jest.Mock).mockResolvedValue(advancedInstance);
 
       const result = await approvalWorkflowService.processDecision({
         instanceId: 'inst_123',
@@ -290,20 +337,24 @@ describe('ApprovalWorkflowService', () => {
         currentStep: 2,
         workflow: {
           steps: [
-            { stepNumber: 1, stepType: 'APPROVAL' },
-            { stepNumber: 2, stepType: 'APPROVAL' },
+            { stepNumber: 1, stepType: 'APPROVAL', approverUserId: 'user_456' },
+            { stepNumber: 2, stepType: 'APPROVAL', approverUserId: 'user_123' },
           ],
         },
         approvals: [],
       };
 
-      (prisma.approvalInstance.findUnique as jest.Mock).mockResolvedValue(mockInstance);
-      (prisma.approvalAction.create as jest.Mock).mockResolvedValue({});
-      (prisma.approvalInstance.update as jest.Mock).mockResolvedValue({
+      const completedInstance = {
         ...mockInstance,
         status: 'APPROVED',
         completedAt: new Date(),
-      });
+      };
+
+      (prisma.approvalInstance.findUnique as jest.Mock)
+        .mockResolvedValueOnce(mockInstance)
+        .mockResolvedValueOnce(completedInstance);
+      (prisma.approvalAction.create as jest.Mock).mockResolvedValue({});
+      (prisma.approvalInstance.update as jest.Mock).mockResolvedValue(completedInstance);
 
       const result = await approvalWorkflowService.processDecision({
         instanceId: 'inst_123',
@@ -313,6 +364,13 @@ describe('ApprovalWorkflowService', () => {
 
       expect(result.status).toBe('APPROVED');
       expect(result.completedAt).toBeDefined();
+      expect(prisma.approvalInstance.update).toHaveBeenCalledWith({
+        where: { id: 'inst_123' },
+        data: {
+          status: 'APPROVED',
+          completedAt: expect.any(Date),
+        },
+      });
     });
 
     it('should reject workflow', async () => {
@@ -320,17 +378,23 @@ describe('ApprovalWorkflowService', () => {
         id: 'inst_123',
         status: 'PENDING',
         currentStep: 1,
-        workflow: { steps: [] },
+        workflow: {
+          steps: [{ stepNumber: 1, stepType: 'APPROVAL', approverUserId: 'user_123' }],
+        },
         approvals: [],
       };
 
-      (prisma.approvalInstance.findUnique as jest.Mock).mockResolvedValue(mockInstance);
-      (prisma.approvalAction.create as jest.Mock).mockResolvedValue({});
-      (prisma.approvalInstance.update as jest.Mock).mockResolvedValue({
+      const rejectedInstance = {
         ...mockInstance,
         status: 'REJECTED',
         completedAt: new Date(),
-      });
+      };
+
+      (prisma.approvalInstance.findUnique as jest.Mock)
+        .mockResolvedValueOnce(mockInstance)
+        .mockResolvedValueOnce(rejectedInstance);
+      (prisma.approvalAction.create as jest.Mock).mockResolvedValue({});
+      (prisma.approvalInstance.update as jest.Mock).mockResolvedValue(rejectedInstance);
 
       const result = await approvalWorkflowService.processDecision({
         instanceId: 'inst_123',
@@ -340,6 +404,13 @@ describe('ApprovalWorkflowService', () => {
       });
 
       expect(result.status).toBe('REJECTED');
+      expect(prisma.approvalInstance.update).toHaveBeenCalledWith({
+        where: { id: 'inst_123' },
+        data: {
+          status: 'REJECTED',
+          completedAt: expect.any(Date),
+        },
+      });
     });
 
     it('should throw error for invalid instance', async () => {
@@ -386,11 +457,49 @@ describe('ApprovalWorkflowService', () => {
       ];
 
       (prisma.approvalInstance.findMany as jest.Mock).mockResolvedValue(mockApprovals);
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        id: 'user_123',
+        Role: [{ name: 'PROPERTY_MANAGER' }],
+      });
 
       const result = await approvalWorkflowService.getPendingApprovals('user_123');
 
-      expect(prisma.approvalInstance.findMany).toHaveBeenCalled();
       expect(result).toEqual(mockApprovals);
+      // The step filter matches the instance's current step via a column-to-column
+      // comparison, so it must reference approvalStep.fields.stepNumber (not the
+      // approvalInstance field set).
+      expect(prisma.approvalInstance.findMany).toHaveBeenCalledWith({
+        where: {
+          status: 'PENDING',
+          workflow: {
+            steps: {
+              some: {
+                stepNumber: {
+                  equals: prisma.approvalStep.fields.stepNumber,
+                },
+                OR: [
+                  { approverUserId: 'user_123' },
+                  {
+                    approverRole: {
+                      in: ['PROPERTY_MANAGER'],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        include: {
+          workflow: {
+            include: { steps: true },
+          },
+          approvals: {
+            include: {
+              instance: false,
+            },
+          },
+        },
+      });
     });
   });
 
@@ -408,7 +517,13 @@ describe('ApprovalWorkflowService', () => {
       (prisma.approvalInstance.findUnique as jest.Mock).mockResolvedValue(mockInstance);
       (prisma.approvalStep.update as jest.Mock).mockResolvedValue({});
       (prisma.approvalAction.create as jest.Mock).mockResolvedValue({});
-      (prisma.approvalInstance.findUnique as jest.Mock).mockResolvedValue(mockInstance);
+      // canApproveStep resolves the delegator's roles; notifyNextApprover then
+      // looks up the widened approver set for the step's role.
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        id: 'user_123',
+        Role: [{ name: 'MANAGER' }],
+      });
+      (prisma.user.findMany as jest.Mock).mockResolvedValue([]);
 
       await approvalWorkflowService.delegateApproval(
         'inst_123',

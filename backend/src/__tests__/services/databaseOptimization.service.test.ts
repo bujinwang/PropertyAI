@@ -2,10 +2,15 @@ import { identifySlowQueries, analyzeQuery } from '../../services/databaseOptimi
 import { PrismaClient } from '@prisma/client';
 
 jest.mock('@prisma/client', () => {
+  // One shared pair of spies: the service constructs its client at import time,
+  // while the test constructs another one in beforeEach. Separate jest.fn()
+  // instances per construction made the assertions look at the wrong client.
+  const queryRaw = jest.fn().mockResolvedValue([]);
+  const queryRawUnsafe = jest.fn().mockResolvedValue([]);
   return {
     PrismaClient: jest.fn().mockImplementation(() => ({
-      $queryRaw: jest.fn().mockResolvedValue([]),
-      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+      $queryRaw: queryRaw,
+      $queryRawUnsafe: queryRawUnsafe,
     })),
   };
 });

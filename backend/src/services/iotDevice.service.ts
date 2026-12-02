@@ -258,6 +258,19 @@ class IoTDeviceService {
   }
 
   public async recordSensorReading(sensorId: string, value: number, timestamp?: Date, quality: number = 100): Promise<SensorReading> {
+    // Resolve the sensor first: a reading must never be persisted for an unknown
+    // sensor, and the alert checks below need the sensor row anyway. Doing the
+    // lookup here keeps this at one query instead of two and surfaces a clear
+    // domain error instead of a database foreign-key violation.
+    const sensor = await prisma.ioTSensor.findUnique({
+      where: { id: sensorId },
+      include: { device: true }
+    });
+
+    if (!sensor) {
+      throw new Error(`Sensor ${sensorId} not found`);
+    }
+
     const reading = await prisma.sensorReading.create({
       data: {
         sensorId,
@@ -268,7 +281,7 @@ class IoTDeviceService {
     });
 
     // Check for alerts based on analytics rules
-    await this.checkSensorAlerts(sensorId, value);
+    await this.checkSensorAlerts(sensor, value);
 
     // Publish reading
     pubSubService.publish('sensor-data', JSON.stringify({
@@ -294,22 +307,15 @@ class IoTDeviceService {
   }
 
   // Alert Management
-  private async checkSensorAlerts(sensorId: string, value: number): Promise<void> {
-    const sensor = await prisma.ioTSensor.findUnique({
-      where: { id: sensorId },
-      include: { device: true }
-    });
-
-    if (!sensor) return;
-
+  private async checkSensorAlerts(sensor: IoTSensor & { device: IoTDevice }, value: number): Promise<void> {
     // Check threshold alerts
     if (sensor.minValue !== null && value < sensor.minValue) {
-      await this.createSensorAlert(sensorId, AlertType.THRESHOLD_EXCEEDED, AlertSeverity.HIGH,
+      await this.createSensorAlert(sensor.id, AlertType.THRESHOLD_EXCEEDED, AlertSeverity.HIGH,
         `Sensor value ${value} below minimum threshold ${sensor.minValue}`, value, sensor.minValue);
     }
 
     if (sensor.maxValue !== null && value > sensor.maxValue) {
-      await this.createSensorAlert(sensorId, AlertType.THRESHOLD_EXCEEDED, AlertSeverity.HIGH,
+      await this.createSensorAlert(sensor.id, AlertType.THRESHOLD_EXCEEDED, AlertSeverity.HIGH,
         `Sensor value ${value} above maximum threshold ${sensor.maxValue}`, value, sensor.maxValue);
     }
 
@@ -323,8 +329,8 @@ class IoTDeviceService {
     });
 
     for (const rule of rules) {
-      if (await this.evaluateAnalyticsRule(rule, sensorId, value)) {
-        await this.createSensorAlert(sensorId, AlertType.PREDICTIVE_FAILURE, rule.severity,
+      if (await this.evaluateAnalyticsRule(rule, sensor.id, value)) {
+        await this.createSensorAlert(sensor.id, AlertType.PREDICTIVE_FAILURE, rule.severity,
           `Analytics rule "${rule.name}" triggered: ${rule.description}`, value);
       }
     }
