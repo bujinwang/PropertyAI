@@ -60,6 +60,7 @@ import marketingRoutes from './marketing.routes';
 import marketIntelligenceRoutes from './marketIntelligence.routes';
 import alertGroupsRoutes from './alertGroups.routes';
 import templatesRoutes from './templates.routes';
+import smsRoutes from './sms.routes';
 // import approvalWorkflowRoutes from './approvalWorkflow.routes';
 // import workflowAutomationRoutes from './workflowAutomation.routes';
 
@@ -156,6 +157,10 @@ router.use(`${API_PREFIX}/market-intelligence`, marketIntelligenceRoutes);
 // Epic 23: Alert Groups and User Templates API routes
 router.use(`${API_PREFIX}/alert-groups`, alertGroupsRoutes);
 router.use(`${API_PREFIX}/templates`, templatesRoutes);
+
+// TCPA bulk SMS (Phase 1 T2.10). MUST stay above the terminal 404 below; the
+// /webhooks/twilio/* endpoints are public by path but signature-authenticated.
+router.use(`${API_PREFIX}/sms`, smsRoutes);
 
 // router.use(`${API_PREFIX}/workflows/automation`, workflowAutomationRoutes);
 

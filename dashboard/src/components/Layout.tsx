@@ -20,6 +20,7 @@ import {
   PersonAdd as PersonAddIcon,
   Security as SecurityIcon,
   Gavel as GavelIcon,
+  Sms as SmsIcon,
 } from '@mui/icons-material';
 import Header from './Header';
 import { 
@@ -188,6 +189,14 @@ const navigationItems: NavigationItem[] = [
     icon: GavelIcon,
     href: '/compliance',
     description: 'Fair-housing criteria, listing scans, and AI disclosures',
+    role: 'manager',
+  }),
+  createNavigationItem({
+    id: 'bulk-sms',
+    label: 'Bulk SMS',
+    icon: SmsIcon,
+    href: '/messaging/bulk-sms',
+    description: 'TCPA-compliant SMS contacts and campaigns',
     role: 'manager',
   }),
   createNavigationItem({

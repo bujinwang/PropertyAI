@@ -126,6 +126,15 @@ export const PUBLIC_API_PATHS: readonly string[] = [
   // signature does not verify. Neither trusts the parsed `req.body`.
   '/payments/webhooks',
   '/vendor-payments/stripe-webhooks',
+
+  // --- Twilio SMS webhooks (authenticated by X-Twilio-Signature, not JWT) ---
+  // Twilio posts application/x-www-form-urlencoded (parsed by express.urlencoded in
+  // src/app.ts) and cannot present a user JWT. src/routes/sms.routes.ts verifies
+  // HMAC-SHA1 over the request URL plus the sorted POST params keyed by
+  // TWILIO_AUTH_TOKEN, fails closed with 503 when that token is unconfigured, and
+  // 403 when the signature is missing or wrong. Nothing is trusted before that
+  // check: an unsigned request cannot opt a number out, opt it in, or read data.
+  '/sms/webhooks/*',
 ];
 
 /** True when `path` matches an allowlist entry (exact, or `prefix/*`). */

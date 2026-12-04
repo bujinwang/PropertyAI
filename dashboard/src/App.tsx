@@ -30,6 +30,7 @@ const TenantScreening = lazy(() => import('./pages/TenantScreening'));
 const ApplicationDetail = lazy(() => import('./pages/ApplicationDetail'));
 const ApplicationForm = lazy(() => import('./pages/ApplicationForm'));
 const CompliancePage = lazy(() => import('./pages/Compliance/CompliancePage'));
+const BulkSmsPage = lazy(() => import('./pages/Messaging/BulkSmsPage'));
 // Rental components
 const PropertyList = lazy(() => import('./pages/PropertyList'));
 const TenantList = lazy(() => import('./pages/TenantList'));
@@ -193,6 +194,13 @@ function App() {
                         <Route path="compliance" element={
                           <LazyRoute>
                             <CompliancePage />
+                          </LazyRoute>
+                        } />
+
+                        {/* TCPA-compliant bulk SMS */}
+                        <Route path="messaging/bulk-sms" element={
+                          <LazyRoute>
+                            <BulkSmsPage />
                           </LazyRoute>
                         } />
                         

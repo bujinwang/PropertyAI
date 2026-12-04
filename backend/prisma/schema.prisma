@@ -933,6 +933,8 @@ model Rental {
   PredictiveMaintenances   PredictiveMaintenance[]
   RentalImages             RentalImage[]
   Visitors                 Visitor[]
+  SmsContacts              SmsContact[]
+  SmsCampaigns             SmsCampaign[]
   WhiteLabelConfigs        WhiteLabelConfig[]        @relation("RentalWhiteLabelConfigs")
   ScreeningCriteria         ScreeningCriteria[] @relation("ScreeningCriteriaRental")
   FairHousingAudits        FairHousingAudit[] @relation("FairHousingAuditRental")
@@ -1340,6 +1342,12 @@ model User {
   EmergencyVoiceNotes              EmergencyVoiceNote[]         @relation("EmergencyVoiceSender")
   EmergencyNotificationConfig      EmergencyNotificationConfig? @relation("EmergencyNotificationUser")
 
+  // Bulk SMS
+  SmsContacts      SmsContact[]      @relation("SmsContactUser")
+  SmsCampaigns     SmsCampaign[]     @relation("SmsCampaignCreator")
+  SmsMessagesSent  SmsMessage[]      @relation("SmsMessageSentBy")
+  SmsConsentEvents SmsConsentEvent[] @relation("SmsConsentEventActor")
+
   @@index([email])
   @@index([isActive])
   @@index([role])
@@ -1671,6 +1679,7 @@ enum ComplianceType {
   FCRA
   ADA
   AI_DISCLOSURE
+  TCPA
 }
 
 enum AuditSeverity {
@@ -2829,3 +2838,142 @@ model AIInteractionLog {
   @@index([toolName])
   @@index([createdAt])
 }
+
+// ---------------------------------------------------------------------------
+// Bulk SMS (Phase 1 T2.10)
+//
+// TCPA surface: a message may only be sent to a contact whose documented
+// consent is OPTED_IN, inside 08:00-21:00 in the recipient's own time zone,
+// and never after they replied STOP. Quiet hours are computed from
+// SmsContact.timeZone because the platform has no other trustworthy source of
+// the recipient's local clock; a contact without a time zone cannot be texted.
+// ---------------------------------------------------------------------------
+
+enum SmsConsentStatus {
+  UNKNOWN
+  OPTED_IN
+  OPTED_OUT
+}
+
+enum SmsConsentAction {
+  OPT_IN
+  OPT_OUT
+  HELP
+}
+
+enum SmsMessageDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum SmsMessageStatus {
+  BLOCKED
+  SENT
+  DELIVERED
+  FAILED
+  RECEIVED
+}
+
+enum SmsCampaignStatus {
+  SENDING
+  COMPLETED
+  FAILED
+}
+
+model SmsContact {
+  id                 String           @id @default(cuid())
+  /// E.164, e.g. +14165550123. Unique because consent is per phone number.
+  phone              String           @unique
+  name               String?
+  /// IANA time zone used for quiet hours. Required: guessing is how a 3am text happens.
+  timeZone           String
+  consentStatus      SmsConsentStatus @default(UNKNOWN)
+  /// How consent was captured, e.g. WEB_FORM, PAPER, VERBAL, ADMIN_IMPORT.
+  consentSource      String?
+  /// The exact disclosure the person agreed to, retained as evidence.
+  consentText        String?
+  consentCapturedAt  DateTime?
+  optedOutAt         DateTime?
+  lastInboundAt      DateTime?
+  lastOutboundAt     DateTime?
+  userId             String?
+  rentalId           String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  User               User?            @relation("SmsContactUser", fields: [userId], references: [id], onDelete: SetNull)
+  Rental             Rental?          @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  ConsentEvents      SmsConsentEvent[]
+  Messages           SmsMessage[]
+
+  @@index([rentalId])
+  @@index([consentStatus])
+}
+
+/// Append-only consent ledger. A contact's current status is a cache of the
+/// latest event; this table is the record a carrier or regulator would read.
+model SmsConsentEvent {
+  id         String           @id @default(cuid())
+  contactId  String
+  action     SmsConsentAction
+  source     String
+  body       String?
+  ipAddress  String?
+  userAgent  String?
+  actorId    String?
+  occurredAt DateTime         @default(now())
+  Contact    SmsContact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  Actor      User?            @relation("SmsConsentEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([contactId, occurredAt])
+  @@index([action])
+}
+
+model SmsMessage {
+  id             String              @id @default(cuid())
+  contactId      String
+  direction      SmsMessageDirection
+  body           String
+  status         SmsMessageStatus
+  segments       Int?
+  provider       String?
+  providerSid    String?
+  providerStatus String?
+  errorCode      String?
+  errorMessage   String?
+  /// Set when status is BLOCKED: NO_CONSENT, OPTED_OUT, QUIET_HOURS, RATE_LIMITED, NO_TIME_ZONE, PROVIDER_NOT_CONFIGURED.
+  blockedReason  String?
+  campaignId     String?
+  sentById       String?
+  sentAt         DateTime?
+  createdAt      DateTime            @default(now())
+  Contact        SmsContact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  Campaign       SmsCampaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  SentBy         User?               @relation("SmsMessageSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([contactId, createdAt])
+  @@index([campaignId])
+  @@index([status])
+  @@index([providerSid])
+}
+
+model SmsCampaign {
+  id             String            @id @default(cuid())
+  name           String?
+  rentalId       String?
+  body           String
+  status         SmsCampaignStatus @default(SENDING)
+  recipientCount Int               @default(0)
+  sentCount      Int               @default(0)
+  blockedCount   Int               @default(0)
+  failedCount    Int               @default(0)
+  createdById    String
+  createdAt      DateTime          @default(now())
+  completedAt    DateTime?
+  CreatedBy      User              @relation("SmsCampaignCreator", fields: [createdById], references: [id])
+  Rental         Rental?           @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  Messages       SmsMessage[]
+
+  @@index([rentalId])
+  @@index([createdAt])
+}
+

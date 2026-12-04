@@ -7,9 +7,18 @@ export const sendNotification = async (channel: 'email' | 'sms' | 'push', to: st
     case 'email':
       await sendEmail(to, subject, message);
       break;
-    case 'sms':
-      await sendSms(to, message);
+    case 'sms': {
+      const outcome = await sendSms(to, message);
+      if (outcome.status === 'BLOCKED') {
+        // A compliance block is an expected outcome, not a delivery outage:
+        // e.g. the recipient never opted in or is outside quiet hours. Log the
+        // reason code only (never the number or body) and move on.
+        console.warn(`SMS notification blocked by compliance policy: ${outcome.reason}`);
+      } else if (outcome.status === 'FAILED') {
+        console.warn(`SMS notification could not be sent: ${outcome.reason}`);
+      }
       break;
+    }
     case 'push':
       await sendPushNotification(to, subject, message);
       break;

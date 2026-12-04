@@ -55,4 +55,12 @@ export const config = {
     apiKey: process.env.SENDGRID_API_KEY,
     fromEmail: process.env.SENDGRID_FROM_EMAIL,
   },
+  sms: {
+    // Brand name and support contact are carrier-vetting requirements for the
+    // HELP reply (10DLC), not cosmetic copy. No defaults are invented: when the
+    // support contact is unset the HELP reply omits that sentence rather than
+    // publishing an address nobody reads.
+    brandName: process.env.SMS_BRAND_NAME?.trim() || 'PropertyFlow AI',
+    supportContact: process.env.SMS_SUPPORT_CONTACT?.trim() || '',
+  },
 };
