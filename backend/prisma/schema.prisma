@@ -932,6 +932,7 @@ model Rental {
   OnCallSchedules          OnCallSchedule[]
   PredictiveMaintenances   PredictiveMaintenance[]
   RentalImages             RentalImage[]
+  VirtualStagedImages      VirtualStagedImage[]
   Visitors                 Visitor[]
   SmsContacts              SmsContact[]
   SmsCampaigns             SmsCampaign[]
@@ -980,7 +981,8 @@ model RentalImage {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  Rental Rental @relation(fields: [rentalId], references: [id])
+  Rental              Rental              @relation(fields: [rentalId], references: [id])
+  VirtualStagedImages VirtualStagedImage[]
 
   @@index([rentalId])
   @@index([isFeatured])
@@ -1345,6 +1347,7 @@ model User {
   // Bulk SMS
   SmsContacts      SmsContact[]      @relation("SmsContactUser")
   SmsCampaigns     SmsCampaign[]     @relation("SmsCampaignCreator")
+  VirtualStagedImages VirtualStagedImage[] @relation("VirtualStagingRequester")
   SmsMessagesSent  SmsMessage[]      @relation("SmsMessageSentBy")
   SmsConsentEvents SmsConsentEvent[] @relation("SmsConsentEventActor")
 
@@ -2977,3 +2980,66 @@ model SmsCampaign {
   @@index([createdAt])
 }
 
+
+enum VirtualStagingStatus {
+  PENDING
+  COMPLETED
+  BLOCKED
+  FAILED
+}
+
+enum VirtualStagingRoom {
+  LIVING_ROOM
+  BEDROOM
+  KITCHEN
+  DINING_ROOM
+  BATHROOM
+  HOME_OFFICE
+  OUTDOOR
+}
+
+enum VirtualStagingStyle {
+  MODERN
+  SCANDINAVIAN
+  TRADITIONAL
+  INDUSTRIAL
+  MINIMAL
+}
+
+/// A decorative rendering of an existing room photo. The record is the
+/// disclosure: an image without a row here is not a PropertyFlow staging output,
+/// and every row carries the label the UI must display.
+model VirtualStagedImage {
+  id                 String               @id @default(cuid())
+  rentalId           String
+  sourceImageId      Int?
+  sourceImageUrl     String
+  roomType           VirtualStagingRoom
+  style              VirtualStagingStyle
+  requestNotes       String?
+  promptText         String
+  promptHash         String
+  provider           String
+  model              String
+  status             VirtualStagingStatus @default(PENDING)
+  /// Set when status is BLOCKED: FAIR_HOUSING_VIOLATION, STRUCTURAL_CLAIM, NO_SOURCE_IMAGE, PROVIDER_NOT_CONFIGURED.
+  blockReason        String?
+  violations         Json?
+  disclosureLabel    String               @default("Virtually staged")
+  disclosureRequired Boolean              @default(true)
+  outputUrl          String?
+  outputMimeType     String?
+  outputWidth        Int?
+  outputHeight       Int?
+  errorMessage       String?
+  requestedById      String
+  createdAt          DateTime             @default(now())
+  completedAt        DateTime?
+  Rental             Rental               @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  SourceImage        RentalImage?         @relation(fields: [sourceImageId], references: [id], onDelete: SetNull)
+  RequestedBy        User                 @relation("VirtualStagingRequester", fields: [requestedById], references: [id])
+
+  @@index([rentalId, createdAt])
+  @@index([status])
+  @@index([sourceImageId])
+}

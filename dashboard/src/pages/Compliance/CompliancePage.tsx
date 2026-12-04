@@ -19,6 +19,7 @@ import ScansAndFlagsPanel from './ScansAndFlagsPanel';
 import AIDisclosuresPanel from './AIDisclosuresPanel';
 import GroundedListingPanel from './GroundedListingPanel';
 import MarketAnalysisPanel from './MarketAnalysisPanel';
+import StagingPanel from './StagingPanel';
 import { getErrorMessage, type ToastSeverity } from './utils';
 
 interface ToastState {
@@ -93,7 +94,8 @@ const CompliancePage: React.FC = () => {
       </Typography>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
         Fair-housing screening criteria, listing-copy scans, AI disclosure acknowledgments, grounded listing
-        copy, and the market analysis computed from your own listings and signed leases.
+        copy, the market analysis computed from your own listings and signed leases, and virtual staging that
+        keeps its disclosure label attached to every rendered image.
       </Typography>
 
       {rentalsError && (
@@ -136,6 +138,7 @@ const CompliancePage: React.FC = () => {
               <Tab label="AI disclosures" />
               <Tab label="Listing copy" />
               <Tab label="Market analysis" />
+              <Tab label="Virtual staging" />
             </Tabs>
           </Box>
 
@@ -156,6 +159,9 @@ const CompliancePage: React.FC = () => {
           )}
           {tab === 4 && (
             <MarketAnalysisPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
+          )}
+          {tab === 5 && (
+            <StagingPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
           )}
         </>
       )}

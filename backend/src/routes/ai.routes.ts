@@ -25,6 +25,7 @@ import {
   marketAnalysisService,
   writeMarketAnalysisAudit,
 } from '../services/marketAnalysis.service';
+import { virtualStagingController } from '../controllers/virtualStaging.controller';
 
 
 const router = Router();
@@ -1119,6 +1120,37 @@ router.post(
   }
 );
 
+// ---------------------------------------------------------------------------
+// Virtual staging (roadmap T1.6)
+//
+// Declared before the default export so the router is complete when it is
+// mounted; everything after the export below is legacy duplicate surface.
+//
+// Every endpoint is hard-scoped to the rental in the path, and the service
+// re-checks the source image's rentalId, so a manager can never stage another
+// manager's listing even with a guessed id.
+// ---------------------------------------------------------------------------
+router.get(
+  '/listings/:rentalId/staging/sources',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  virtualStagingController.listSources.bind(virtualStagingController)
+);
+
+router.get(
+  '/listings/:rentalId/staging',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  virtualStagingController.list.bind(virtualStagingController)
+);
+
+router.post(
+  '/listings/:rentalId/staging',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  virtualStagingController.create.bind(virtualStagingController)
+);
+
 export default router;
 
 // Add these endpoints for full frontend compatibility:
@@ -1546,3 +1578,4 @@ router.post('/communication/generate', authenticateToken, async (req: Request, r
 router.post('/recommendations', authenticateToken, async (req: Request, res: Response) => {
   // Implementation needed
 });
+
