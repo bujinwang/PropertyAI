@@ -46,7 +46,6 @@ import paymentRoutes from './routes/payment.routes';
 // import storageRoutes from './routes/storage.routes';
 import aiRoutes from './routes/ai.routes';
 import marketDataRoutes from './routes/marketData.routes';
-import complianceRoutes from './routes/compliance.routes';
 import visitorRoutes from './routes/visitor.routes';
 import deliveryRoutes from './routes/delivery.routes';
 import path from 'path';
@@ -188,7 +187,6 @@ app.use('/api/payments', paymentRoutes);
 // import aiRoutes from './routes/ai.routes';
 // app.use('/api/ai', aiRoutes);
 app.use('/api/market-data', marketDataRoutes);
-app.use('/api/compliance', complianceRoutes);
 app.use('/api/visitors', visitorRoutes);
 app.use('/api/deliveries', deliveryRoutes);
 

@@ -8,6 +8,7 @@
  * project-specific `rawBody` slot.
  */
 import type { User as PrismaUser } from '@prisma/client';
+import type { AIOutputType, AIProvider } from '@prisma/client';
 
 declare global {
   namespace Express {
@@ -26,6 +27,25 @@ declare global {
        * re-serialized byte-for-byte, so it can never be used for verification.
        */
       rawBody?: Buffer;
+    }
+
+    interface Response {
+      /**
+       * AI-disclosure metadata attached by `setAIDisclosureMetadata` and read by
+       * `aiDisclosureMiddleware` when the response body is serialized. When set,
+       * the middleware persists an AIDisclosure row and stamps the X-AI-* headers.
+       */
+      aiDisclosureMetadata?: {
+        outputType: AIOutputType;
+        provider: AIProvider;
+        modelName: string;
+        modelVersion?: string;
+        promptHash?: string;
+        inputSummary?: string;
+        outputId?: string;
+        outputEntityType: string;
+        acknowledgmentRequired?: boolean;
+      };
     }
   }
 }

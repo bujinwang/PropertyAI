@@ -20,6 +20,11 @@ import folderRoutes from './folder.routes';
 import transactionRoutes from './transactionRoutes';
 import passwordResetRoutes from './passwordResetRoutes';
 import aiRoutes from './ai.routes'; // ✅ Changed from './aiRoutes'
+// Phase 1 compliance guardrails. `aiDisclosureRoutes` is mounted on /ai below,
+// *before* `aiRoutes`, so its more specific /disclosures and /interactions paths
+// resolve instead of falling through to the older router.
+import aiDisclosureRoutes from './aiDisclosure.routes';
+import complianceRoutes from './compliance.routes';
 import knowledgeBaseRoutes from './knowledgeBaseRoutes';
 import suggestionRoutes from './suggestionRoutes';
 import transcriptionRoutes from './transcriptionRoutes';
@@ -109,7 +114,9 @@ router.use(`${API_PREFIX}/folders`, folderRoutes);
 router.use(`${API_PREFIX}/transactions`, transactionRoutes);
 router.use(`${API_PREFIX}/publish`, legacyPublishingRoutes);
 router.use(`${API_PREFIX}/password-reset`, passwordResetRoutes);
+router.use(`${API_PREFIX}/ai`, aiDisclosureRoutes);
 router.use(`${API_PREFIX}/ai`, aiRoutes);
+router.use(`${API_PREFIX}/compliance`, complianceRoutes);
 router.use(`${API_PREFIX}/knowledge-base`, knowledgeBaseRoutes);
 router.use(`${API_PREFIX}/suggestions`, suggestionRoutes);
 router.use(`${API_PREFIX}/transcriptions`, transcriptionRoutes);

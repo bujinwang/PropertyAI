@@ -71,6 +71,9 @@ model Application {
   BackgroundCheck BackgroundCheck?
   RiskAssessment  RiskAssessment?
   Screening       Screening?
+  ScreeningReport ScreeningReport? @relation("ScreeningReportApplication")
+  AdverseActionNotices AdverseActionNotice[] @relation("AdverseActionNoticeApplication")
+  FairHousingAudits FairHousingAudit[] @relation("FairHousingAuditApplication")
 
   @@unique([rentalId, applicantId])
   @@index([status])
@@ -89,6 +92,17 @@ model AuditEntry {
   sessionId      String?
   complianceType ComplianceType?
   severity       AuditSeverity   @default(INFO)
+  /// Links a multi-step compliance chain (e.g. screening -> decision -> adverse
+  /// action, or a trust-accounting ledger post) across AuditEntry and
+  /// FairHousingAudit rows. Nullable so every existing writer keeps working.
+  correlationId  String?
+  /// Structured action category complementing the free-text `action`
+  /// (SCREENING_DECISION, ADVERSE_ACTION, AI_DISCLOSURE, ADA_SCAN, ...).
+  actionType     String?
+  /// Structured, queryable reason (INCOME_VERIFICATION_FAILED, ...).
+  reasonCode     String?
+  /// Narrower entity discriminator when `entityType` is too coarse.
+  entitySubType  String?
   User           User?           @relation(fields: [userId], references: [id])
 
   @@index([entityId])
@@ -97,6 +111,7 @@ model AuditEntry {
   @@index([timestamp])
   @@index([complianceType])
   @@index([severity])
+  @@index([correlationId])
 }
 
 model BackgroundCheck {
@@ -132,7 +147,12 @@ model Consent {
   updatedAt DateTime @updatedAt
   agreedAt  DateTime @default(now())
   type      String
+  ipAddress String?
+  userAgent String?
+  documentId String?
   User      User     @relation(fields: [userId], references: [id])
+  Document  Document? @relation("ConsentDocument", fields: [documentId], references: [id])
+  ScreeningReports ScreeningReport[] @relation("ScreeningReportConsent")
 
   @@unique([userId, type])
   @@index([userId])
@@ -192,6 +212,7 @@ model Document {
   Folder               DocumentFolder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
   Shares               DocumentShare[]
   Versions             DocumentVersion[]
+  ConsentDocuments      Consent[]          @relation("ConsentDocument")
 
   @@index([folderId])
   @@index([rentalId])
@@ -907,6 +928,11 @@ model Rental {
   RentalImages             RentalImage[]
   Visitors                 Visitor[]
   WhiteLabelConfigs        WhiteLabelConfig[]        @relation("RentalWhiteLabelConfigs")
+  ScreeningCriteria         ScreeningCriteria[] @relation("ScreeningCriteriaRental")
+  FairHousingAudits        FairHousingAudit[] @relation("FairHousingAuditRental")
+  ComplianceScans          ComplianceScan[] @relation("ComplianceScanRental")
+  FairHousingFlags          FairHousingFlag[] @relation("FairHousingFlagRental")
+  AdverseActionNotices      AdverseActionNotice[] @relation("AdverseActionNoticeRental")
 
   // Relations to User
   Manager          User              @relation("RentalManager", fields: [managerId], references: [id])
@@ -1287,6 +1313,15 @@ model User {
 
   // User Templates for Epic 23
   UserTemplates UserTemplate[]
+  CriteriaWrittenBy      ScreeningCriteria[]   @relation("ScreeningCriteriaWrittenBy")
+  CriteriaApprovedBy      ScreeningCriteria[]   @relation("ScreeningCriteriaApprovedBy")
+  ScreeningDecisions      ScreeningDecisionRecord[] @relation("ScreeningDecisionDecidedBy")
+  FairHousingAuditActors  FairHousingAudit[]    @relation("FairHousingAuditActor")
+  ComplianceScans         ComplianceScan[]    @relation("ComplianceScanScannedBy")
+  FairHousingFlagResolutions FairHousingFlag[] @relation("FairHousingFlagResolvedBy")
+  AIDisclosuresShownTo    AIDisclosure[] @relation("AIDisclosureShownToUser")
+  AIDisclosuresAcknowledgedBy AIDisclosure[] @relation("AIDisclosureAcknowledgedBy")
+  AIInteractionLogs      AIInteractionLog[] @relation("AIInteractionLogUser")
 
   // Emergency response (relations named explicitly; multiple FKs to User)
   EmergencyAlertReported           EmergencyAlert[]             @relation("EmergencyAlertReportedBy")
@@ -1626,6 +1661,9 @@ enum ComplianceType {
   HIPAA
   PCI_DSS
   GENERAL
+  FAIR_HOUSING
+  FCRA
+  ADA
 }
 
 enum AuditSeverity {
@@ -2532,4 +2570,243 @@ model LeadSource {
   updatedAt  DateTime @updatedAt
 
   @@index([source])
+}
+
+// Phase 1 compliance guardrail models: fair housing / ADA screening,
+// adverse action notices, immutable audit trail, compliance scans and flags.
+
+enum ScreeningDecision {
+  RECOMMENDED
+  REJECTED
+}
+
+enum AdverseActionStage {
+  PRE_ADVERSE
+  ADVERSE
+  RESCINDED
+}
+
+enum FairHousingFlagStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum ComplianceScanStatus {
+  PENDING
+  RUNNING
+  PASSED
+  FAILED
+}
+
+model ScreeningCriteria {
+  id                 String   @id @default(cuid())
+  rentalId           String
+  version            Int
+  isActive           Boolean  @default(false)
+  minCreditScore     Float?
+  maxRentToIncome    Float?
+  maxEvictions       Int?
+  criminalPolicy     String?
+  incomeVerifiedBy   String?
+  petPolicy          String?
+  occupancyStandard  String?
+  writtenById        String
+  approvedById       String?
+  effectiveFrom      DateTime?
+  Rental             Rental   @relation("ScreeningCriteriaRental", fields: [rentalId], references: [id])
+  WrittenBy          User     @relation("ScreeningCriteriaWrittenBy", fields: [writtenById], references: [id])
+  ApprovedBy         User?    @relation("ScreeningCriteriaApprovedBy", fields: [approvedById], references: [id])
+  ScreeningReports   ScreeningReport[] @relation("ScreeningReportCriteria")
+  DecisionRecords    ScreeningDecisionRecord[] @relation("ScreeningDecisionCriteria")
+  AuditLogs          FairHousingAudit[] @relation("FairHousingAuditCriteria")
+
+  @@unique([rentalId, version])
+  @@index([rentalId])
+  @@index([isActive])
+}
+
+model ScreeningReport {
+  id                 String    @id @default(cuid())
+  applicationId      String    @unique
+  criteriaId         String?
+  consentId          String?
+  provider           String
+  permissiblePurpose String
+  score              Float?
+  scoreFactors       Json?
+  creditSummary      Json?
+  criminalRecords    Json?
+  evictionRecords    Json?
+  rawReportUrl       String?
+  Application         Application @relation("ScreeningReportApplication", fields: [applicationId], references: [id])
+  Criteria            ScreeningCriteria? @relation("ScreeningReportCriteria", fields: [criteriaId], references: [id])
+  Consent            Consent? @relation("ScreeningReportConsent", fields: [consentId], references: [id])
+  AdverseActionNotices AdverseActionNotice[] @relation("AdverseActionNoticeReport")
+  DecisionRecord     ScreeningDecisionRecord? @relation("ScreeningDecisionReport")
+
+  @@index([criteriaId])
+}
+
+model ScreeningDecisionRecord {
+  id                 String                @id @default(cuid())
+  screeningReportId  String                @unique
+  decision           ScreeningDecision
+  criteriaId         String?
+  rationale    String?
+  aiAssisted   Boolean?
+  modelVersion String?
+  decidedById String?
+  decidedAt   DateTime              @default(now())
+  ScreeningReport ScreeningReport     @relation("ScreeningDecisionReport", fields: [screeningReportId], references: [id])
+  Criteria     ScreeningCriteria?   @relation("ScreeningDecisionCriteria", fields: [criteriaId], references: [id])
+  DecidedBy   User?                @relation("ScreeningDecisionDecidedBy", fields: [decidedById], references: [id])
+  AuditRecords FairHousingAudit[] @relation("FairHousingAuditDecision")
+
+  @@index([criteriaId])
+}
+
+model AdverseActionNotice {
+  id                 String               @id @default(cuid())
+  applicationId      String?
+  rentalId           String?
+  screeningReportId  String?
+  stage              AdverseActionStage @default(PRE_ADVERSE)
+  disputeDeadlineAt  DateTime?
+  craName            String?
+  craAddress         String?
+  craPhone           String?
+  freeCopyRightsUrl  String?
+  disputeRightsUrl   String?
+  reportCopyUrl      String?
+  summaryOfRightsUrl String?
+  occurredAt         DateTime             @default(now())
+  Application        Application? @relation("AdverseActionNoticeApplication", fields: [applicationId], references: [id])
+  ScreeningReport    ScreeningReport? @relation("AdverseActionNoticeReport", fields: [screeningReportId], references: [id])
+  Rental             Rental? @relation("AdverseActionNoticeRental", fields: [rentalId], references: [id])
+
+  @@index([applicationId])
+  @@index([stage])
+}
+
+model FairHousingAudit {
+  id           String   @id @default(cuid())
+  applicationId String?
+  rentalId     String
+  actorId      String?
+  action       String
+  criteriaId   String?
+  decisionId   String?
+  metadata     Json?
+  occurredAt   DateTime @default(now())
+  Application Application? @relation("FairHousingAuditApplication", fields: [applicationId], references: [id])
+  Rental     Rental @relation("FairHousingAuditRental", fields: [rentalId], references: [id])
+  Actor      User?  @relation("FairHousingAuditActor", fields: [actorId], references: [id])
+  Criteria    ScreeningCriteria? @relation("FairHousingAuditCriteria", fields: [criteriaId], references: [id])
+  Decision   ScreeningDecisionRecord? @relation("FairHousingAuditDecision", fields: [decisionId], references: [id])
+
+  @@index([rentalId, occurredAt])
+  @@index([action])
+  @@index([applicationId])
+}
+
+model ComplianceScan {
+  id          String                @id @default(cuid())
+  rentalId    String
+  scanType    String
+  status      ComplianceScanStatus @default(PENDING)
+  issues      Json?
+  scannedById String?
+  expiresAt   DateTime?
+  supersededById String?
+  Rental      Rental @relation("ComplianceScanRental", fields: [rentalId], references: [id])
+  ScannedBy   User?  @relation("ComplianceScanScannedBy", fields: [scannedById], references: [id])
+
+  @@index([rentalId])
+}
+
+model FairHousingFlag {
+  id          String                @id @default(cuid())
+  rentalId    String
+  flagType    String
+  severity    String
+  description String?
+  evidenceJson Json?
+  status      FairHousingFlagStatus @default(OPEN)
+  resolvedById String?
+  resolvedAt  DateTime?
+  Rental      Rental @relation("FairHousingFlagRental", fields: [rentalId], references: [id])
+  ResolvedBy User? @relation("FairHousingFlagResolvedBy", fields: [resolvedById], references: [id])
+
+  @@index([rentalId])
+}
+
+// Phase 1 AI disclosure models (AI_DISCLOSURE_DESIGN_BRIEF.md).
+
+enum AIOutputType {
+  TEXT_GENERATION
+  IMAGE_ANALYSIS
+  SENTIMENT_ANALYSIS
+  FEATURED_COMPARISON
+  FORECAST
+  OTHER
+}
+
+enum AIProvider {
+  OPENAI
+  ANTHROPIC
+  GOOGLE
+  HUGGINGFACE
+  OTHER
+}
+
+model AIDisclosure {
+  id                    String    @id @default(cuid())
+  outputType            AIOutputType
+  provider              AIProvider
+  modelName             String
+  modelVersion          String?
+  promptHash            String?
+  inputSummary          String?
+  outputId              String?
+  outputEntityType      String
+  shownToUserId         String?
+  disclosureShown       Boolean   @default(false)
+  disclosureShownAt     DateTime?
+  acknowledgmentRequired Boolean  @default(true)
+  acknowledgedAt        DateTime?
+  acknowledgedById      String?
+  createdAt             DateTime  @default(now())
+  ShownToUser          User?    @relation("AIDisclosureShownToUser", fields: [shownToUserId], references: [id])
+  AcknowledgedBy        User?    @relation("AIDisclosureAcknowledgedBy", fields: [acknowledgedById], references: [id])
+  InteractionLogs      AIInteractionLog[] @relation("AIInteractionLogDisclosure")
+
+  @@index([outputType])
+  @@index([provider])
+  @@index([shownToUserId])
+  @@index([acknowledgedById])
+  @@index([createdAt])
+  @@index([acknowledgmentRequired])
+}
+
+model AIInteractionLog {
+  id          String   @id @default(cuid())
+  disclosureId String?
+  userId      String?
+  toolName    String
+  provider    String?
+  modelName   String?
+  inputTokens Int?
+  outputTokens Int?
+  latencyMs  Int?
+  wasFallback Boolean  @default(false)
+  disclosureShown Boolean @default(false)
+  createdAt   DateTime @default(now())
+  Disclosure  AIDisclosure? @relation("AIInteractionLogDisclosure", fields: [disclosureId], references: [id])
+  User        User?     @relation("AIInteractionLogUser", fields: [userId], references: [id])
+
+  @@index([disclosureId])
+  @@index([userId])
+  @@index([toolName])
+  @@index([createdAt])
 }

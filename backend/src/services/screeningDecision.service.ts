@@ -1,0 +1,114 @@
+import { prisma } from '../config/database';
+import { ScreeningDecision } from '@prisma/client';
+
+export class ScreeningDecisionService {
+  async createDecision(data: {
+    screeningReportId: string;
+    decision: ScreeningDecision;
+    decidedById: string;
+    rationale?: string;
+    aiAssisted?: boolean;
+    modelVersion?: string;
+  }) {
+    if (data.decision === ScreeningDecision.REJECTED && (!data.rationale || data.rationale.trim() === '')) {
+      throw new Error('REJECTED decisions must have a non-empty rationale (fair-housing compliance)');
+    }
+
+    const decisionRecord = await prisma.screeningDecisionRecord.create({
+      data: {
+        screeningReportId: data.screeningReportId,
+        decision: data.decision,
+        rationale: data.rationale,
+        aiAssisted: data.aiAssisted ?? false,
+        modelVersion: data.modelVersion,
+        decidedById: data.decidedById,
+        decidedAt: new Date(),
+      },
+      include: {
+        DecidedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+        Criteria: { select: { id: true, version: true, minCreditScore: true, maxRentToIncome: true } },
+        AuditRecords: { select: { id: true, action: true, occurredAt: true } },
+      },
+    });
+
+    await prisma.auditEntry.create({
+      data: {
+        action: 'SCREENING_DECISION_' + data.decision,
+        entityType: 'ScreeningReport',
+        entityId: data.screeningReportId,
+        complianceType: 'FAIR_HOUSING',
+        severity: 'INFO',
+        ipAddress: '',
+        userAgent: '',
+        details: { decision: data.decision, rationale: data.rationale },
+      },
+    });
+
+    return decisionRecord;
+  }
+
+  async getDecision(screeningReportId: string) {
+    return prisma.screeningDecisionRecord.findFirst({
+      where: { screeningReportId },
+      orderBy: { decidedAt: 'desc' },
+      include: {
+        DecidedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+        Criteria: true,
+        AuditRecords: { orderBy: { occurredAt: 'desc' } },
+      },
+    });
+  }
+
+  async assessApplicant(screeningReportId: string) {
+    const report = await prisma.screeningReport.findUnique({
+      where: { id: screeningReportId },
+      include: { Criteria: true },
+    });
+
+    if (!report || !report.Criteria) {
+      return { status: 'UNDECIDED', recommendation: null, score: null, factors: [] };
+    }
+
+    const { minCreditScore, maxRentToIncome, maxEvictions, criminalPolicy } = report.Criteria;
+    const { score, creditSummary } = report;
+
+    const factors: string[] = [];
+    let overallScore = 0;
+
+    if (minCreditScore != null && score != null) {
+      if (score >= minCreditScore) {
+        overallScore += 1;
+        factors.push('credit score ' + score + ' meets min ' + minCreditScore);
+      } else {
+        factors.push('credit score ' + score + ' below min ' + minCreditScore);
+      }
+    }
+
+    if (maxRentToIncome != null && creditSummary) {
+      const income = (creditSummary as any)?.monthlyIncome;
+      if (income != null) {
+        if (income >= 1000 * maxRentToIncome) {
+          overallScore += 1;
+          factors.push('income meets rent ratio rule');
+        } else {
+          factors.push('income below rent ratio rule');
+        }
+      }
+    }
+
+    if (maxEvictions !== undefined) {
+      factors.push('eviction history reviewed against max ' + maxEvictions);
+    }
+
+    if (criminalPolicy) {
+      factors.push('criminal policy applied: ' + criminalPolicy);
+    }
+
+    const recommended = overallScore >= 2 ? ScreeningDecision.RECOMMENDED : ScreeningDecision.REJECTED;
+    const status = overallScore >= 2 ? 'APPROVED' : 'DENIED';
+
+    return { status, recommendation: recommended, score: overallScore, factors };
+  }
+}
+
+export const screeningDecisionService = new ScreeningDecisionService();
