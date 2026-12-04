@@ -189,7 +189,7 @@ const Header: React.FC = () => {
           <MenuItem onClick={handleProfile}>
             <Avatar /> Profile
           </MenuItem>
-          <MenuItem component={RouterLink} to="/settings" onClick={handleClose}>
+          <MenuItem component={RouterLink} to="/security-settings" onClick={handleClose}>
             Settings
           </MenuItem>
           <Divider />

@@ -47,14 +47,14 @@ async function seedPostgreSQL() {
     // Seed Permissions
     const permissions = await prisma.permission.createManyAndReturn({
       data: [
-        { name: "create:user" },
-        { name: "read:user" },
-        { name: "update:user" },
-        { name: "delete:user" },
-        { name: "create:property" },
-        { name: "read:property" },
-        { name: "update:property" },
-        { name: "delete:property" },
+        { name: "users:create" },
+        { name: "users:read" },
+        { name: "users:update" },
+        { name: "users:delete" },
+        { name: "properties:create" },
+        { name: "properties:read" },
+        { name: "properties:update" },
+        { name: "properties:delete" },
       ],
     });
     console.log(`Seeded ${permissions.length} permissions.`);
@@ -63,6 +63,8 @@ async function seedPostgreSQL() {
     const adminRole = await prisma.role.create({
       data: {
         name: "ADMIN",
+        description: "Full platform administration",
+        level: 1,
         Permission: {
           connect: permissions.map((p) => ({ id: p.id })),
         },
@@ -72,6 +74,8 @@ async function seedPostgreSQL() {
     const managerRole = await prisma.role.create({
       data: {
         name: "PROPERTY_MANAGER",
+        description: "Manages properties, leases and tenants",
+        level: 2,
         Permission: {
           connect: permissions
             .filter((p) => p.name.includes("property"))
@@ -83,9 +87,11 @@ async function seedPostgreSQL() {
     const tenantRole = await prisma.role.create({
       data: {
         name: "TENANT",
+        description: "Tenant portal access",
+        level: 4,
         Permission: {
           connect: [
-            { id: permissions.find((p) => p.name === "read:property")!.id },
+            { id: permissions.find((p) => p.name === "properties:read")!.id },
           ],
         },
       },
@@ -94,9 +100,11 @@ async function seedPostgreSQL() {
     const vendorRole = await prisma.role.create({
       data: {
         name: "VENDOR",
+        description: "Vendor work-order access",
+        level: 3,
         Permission: {
           connect: [
-            { id: permissions.find((p) => p.name === "read:property")!.id },
+            { id: permissions.find((p) => p.name === "properties:read")!.id },
           ],
         },
       },

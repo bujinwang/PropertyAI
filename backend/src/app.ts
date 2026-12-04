@@ -35,6 +35,7 @@ import onCallRoutes from './routes/onCall.routes';
 import whiteLabelRoutes from './routes/whiteLabel.routes';
 import apiKeyRoutes from './routes/apiKey.routes';
 import roleRoutes from './routes/role.routes';
+import invitationRoutes from './routes/invitationRoutes';
 import languageRoutes from './routes/language.routes';
 import translationRoutes from './routes/translation.routes';
 import sentimentRoutes from './routes/sentiment.routes';
@@ -136,6 +137,10 @@ app.use('/uploads', requireAuth, express.static(path.join(__dirname, '../uploads
 // without a valid JWT. This closes the ~188 handlers that had no auth at any
 // level. (Order matters: moving this below any /api mount would leave that mount
 // unguarded.)
+// Public invitation endpoints: the invitee has no JWT yet, so this mount must
+// stay above the fail-closed guard. Tokens are validated server-side.
+app.use('/api/invitations', invitationRoutes);
+
 app.use('/api', requireAuth);
 
 // Register API routes

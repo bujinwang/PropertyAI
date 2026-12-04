@@ -510,7 +510,11 @@ describe('Application / maintenance tenancy isolation', () => {
         .set('Authorization', `Bearer ${admin.token}`);
 
       expect(res.status).toBe(200);
-      const row = res.body[0];
+      // The list endpoint now uses the dashboard's {data,total} page envelope
+      // (dashboardService.getUsers types it that way); the old bare array made
+      // the Users screen crash.
+      expect(Array.isArray(res.body.data)).toBe(true);
+      const row = res.body.data[0];
       expect(row).toBeDefined();
 
       for (const secret of [

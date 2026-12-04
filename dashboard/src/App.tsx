@@ -79,6 +79,11 @@ const NotificationList = lazy(() => import('./pages/NotificationList'));
 const AnnouncementCompose = lazy(() => import('./components/AnnouncementCompose'));
 const NotificationTemplates = lazy(() => import('./components/NotificationTemplates'));
 const MobileAuditDashboard = lazy(() => import('./components/MobileAuditDashboard'));
+const Users = lazy(() => import('./pages/Users'));
+const Roles = lazy(() => import('./pages/Roles'));
+const Permissions = lazy(() => import('./pages/Permissions'));
+const Invitations = lazy(() => import('./pages/Invitations'));
+const Reports = lazy(() => import('./pages/Reports'));
 
 // Component to track page views
 function PageTracker() {
@@ -266,6 +271,31 @@ function App() {
                         <Route path="analytics-dashboard" element={
                           <LazyRoute>
                             <AnalyticsDashboard />
+                          </LazyRoute>
+                        } />
+                        <Route path="users" element={
+                          <LazyRoute>
+                            <Users />
+                          </LazyRoute>
+                        } />
+                        <Route path="roles" element={
+                          <LazyRoute>
+                            <Roles />
+                          </LazyRoute>
+                        } />
+                        <Route path="permissions" element={
+                          <LazyRoute>
+                            <Permissions />
+                          </LazyRoute>
+                        } />
+                        <Route path="user-invitations" element={
+                          <LazyRoute>
+                            <Invitations />
+                          </LazyRoute>
+                        } />
+                        <Route path="reports" element={
+                          <LazyRoute>
+                            <Reports />
                           </LazyRoute>
                         } />
                         <Route path="overdue-payments" element={

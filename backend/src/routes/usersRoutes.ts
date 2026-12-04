@@ -1,18 +1,28 @@
 import express from 'express';
 import { prisma } from '../config/database';
-import { handleDatabaseError } from '../utils/dbUtils';
 import { authMiddleware } from '../middleware/authMiddleware';
-import UserController from '../controllers/userController';
+import * as adminUserController from '../controllers/adminUser.controller';
 
 const router = express.Router();
 
-// Generic User CRUD routes
-router.post('/', authMiddleware.protect, authMiddleware.admin, UserController.createUser);
-router.get('/', authMiddleware.protect, authMiddleware.admin, UserController.getAllUsers);
-router.get('/:id', authMiddleware.protect, authMiddleware.admin, UserController.getUserById);
-router.put('/:id', authMiddleware.protect, authMiddleware.admin, UserController.updateUser);
-router.delete('/:id', authMiddleware.protect, authMiddleware.admin, UserController.deleteUser);
+// Invitation routes must be registered BEFORE `/:id`, otherwise "invite" and
+// "invitations" would be interpreted as user ids.
+router.post('/invite', authMiddleware.protect, authMiddleware.admin, adminUserController.createInvitation);
+router.get('/invitations', authMiddleware.protect, authMiddleware.admin, adminUserController.listInvitations);
+router.delete('/invitations/:id', authMiddleware.protect, authMiddleware.admin, adminUserController.cancelInvitation);
+router.post('/invitations/:id/resend', authMiddleware.protect, authMiddleware.admin, adminUserController.resendInvitation);
 
+// Bulk operations are ADMIN-only like every other mutation on this surface.
+router.post('/bulk', authMiddleware.protect, authMiddleware.admin, adminUserController.bulkUsers);
+
+// Generic User CRUD routes. Responses use the dashboard user projection
+// (name, roleId, roleName, status, preferences) and a {data,total} envelope;
+// see services/adminUser.service.ts.
+router.post('/', authMiddleware.protect, authMiddleware.admin, adminUserController.createUser);
+router.get('/', authMiddleware.protect, authMiddleware.admin, adminUserController.listUsers);
+router.get('/:id', authMiddleware.protect, authMiddleware.admin, adminUserController.getUser);
+router.put('/:id', authMiddleware.protect, authMiddleware.admin, adminUserController.updateUser);
+router.delete('/:id', authMiddleware.protect, authMiddleware.admin, adminUserController.deleteUser);
 
 /**
  * Internal-service routes.
@@ -69,11 +79,11 @@ router.get('/basic/:id', authMiddleware.protect, authMiddleware.admin, async (re
         role: true
       }
     });
-    
+
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
-    
+
     res.json(user);
   } catch (error) {
     next(error);

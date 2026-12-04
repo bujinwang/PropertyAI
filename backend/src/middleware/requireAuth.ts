@@ -87,6 +87,12 @@ export const PUBLIC_API_PATHS: readonly string[] = [
   // "@access Public". The caller has no token yet (login hasn't completed).
   '/mfa/verify',
 
+  // --- Invitation acceptance (the invitee has no JWT yet) ---
+  // routes/invitationRoutes.ts is mounted at /api/invitations BEFORE the global
+  // guard. The emailed token is the credential: it is 256 bits of server-side
+  // randomness, single-use, and only valid while the invitation is PENDING.
+  '/invitations/*',
+
   // --- Password reset service ---
   // src/routes/passwordResetRoutes.ts (mounted at /api/password-reset) has no
   // auth middleware at all; both handlers are anonymous by nature. The dashboard

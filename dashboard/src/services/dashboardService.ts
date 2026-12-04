@@ -648,6 +648,7 @@ export interface CreateUserData {
   name: string;
   email: string;
   roleId: string;
+  status?: User['status'];
   phone?: string;
   preferences?: Partial<User['preferences']>;
 }
@@ -1769,7 +1770,9 @@ export const dashboardService = {
 
   // Permission operations
   getPermissions: async (): Promise<Permission[]> => {
-    const response = await api.get<Permission[]>('/permissions');
+    // role.routes.ts is mounted at /api/roles, so permissions live at
+    // /roles/permissions — /permissions on its own was never a route.
+    const response = await api.get<Permission[]>('/roles/permissions');
     return response.data;
   },
 

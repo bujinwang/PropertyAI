@@ -965,12 +965,45 @@ model RiskAssessment {
 }
 
 model Role {
-  id         String       @id @default(cuid())
-  name       String       @unique
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
-  Permission Permission[]
-  User       User[]
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  level       Int              @default(3)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  Permission  Permission[]
+  User        User[]
+  Invitations UserInvitation[]
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
+/// An invitation to join the platform, created by an admin from the User
+/// Management surface. Records the role to grant and a single-use token; the
+/// acceptance flow is handled by the public invitation routes.
+model UserInvitation {
+  id          String           @id @default(cuid())
+  email       String
+  roleId      String?
+  invitedById String
+  status      InvitationStatus @default(PENDING)
+  message     String?
+  token       String           @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  Role        Role?            @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  InvitedBy   User             @relation("UserInvitationInvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([status])
+  @@index([invitedById])
 }
 
 model ScheduledEvent {
@@ -1242,6 +1275,7 @@ model User {
   visitorsRequested                        Visitor[]                 @relation("VisitorRequestedBy")
   WhiteLabelConfig                         WhiteLabelConfig[]
   Role                                     Role[]
+  InvitationsSent                          UserInvitation[]          @relation("UserInvitationInvitedBy")
   MaintenanceRequest                       MaintenanceRequest[]
   // Enhanced security relations for Epic 14
   SecuritySettings                         SecuritySettings?
