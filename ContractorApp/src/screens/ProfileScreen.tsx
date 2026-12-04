@@ -15,10 +15,14 @@ import {
   Chip,
 } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import type { StackNavigationProp } from '@react-navigation/stack';
+import type { RootStackParamList } from '../../App';
 import { useAuth } from '../contexts/AuthContext';
 
 const ProfileScreen: React.FC = () => {
   const { user, logout } = useAuth();
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
 
   const handleLogout = () => {
     Alert.alert(
@@ -209,7 +213,7 @@ const ProfileScreen: React.FC = () => {
         <Card.Content>
           <Button
             mode="outlined"
-            onPress={() => {/* TODO: Navigate to settings */}}
+            onPress={() => navigation.navigate('Settings')}
             style={styles.settingsButton}
             icon="settings"
           >
@@ -217,7 +221,7 @@ const ProfileScreen: React.FC = () => {
           </Button>
           <Button
             mode="outlined"
-            onPress={() => {/* TODO: Navigate to notifications settings */}}
+            onPress={() => navigation.navigate('NotificationsSettings')}
             style={styles.settingsButton}
             icon="notifications"
           >

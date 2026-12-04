@@ -1,6 +1,7 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
 import { PaperProvider } from 'react-native-paper';
+import { NavigationContainer } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
 import LoginScreen from '../screens/LoginScreen';
 import ProfileScreen from '../screens/ProfileScreen';
@@ -76,7 +77,9 @@ describe('ContractorApp smoke tests', () => {
 
     const { getByText } = render(
       <PaperProvider>
-        <ProfileScreen />
+        <NavigationContainer>
+          <ProfileScreen />
+        </NavigationContainer>
       </PaperProvider>
     );
 

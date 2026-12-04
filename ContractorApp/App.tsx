@@ -13,6 +13,8 @@ import WorkOrdersScreen from './src/screens/WorkOrdersScreen';
 import WorkOrderDetailScreen from './src/screens/WorkOrderDetailScreen';
 import MessagesScreen from './src/screens/MessagesScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
+import NotificationsSettingsScreen from './src/screens/NotificationsSettingsScreen';
 import { ActivityIndicator, View } from 'react-native';
 
 /**
@@ -26,6 +28,8 @@ export type RootStackParamList = {
   WorkOrderDetail: { id: string };
   Messages: { workOrderId: string };
   Login: undefined;
+  Settings: undefined;
+  NotificationsSettings: undefined;
 };
 
 export type MainTabParamList = {
@@ -110,6 +114,16 @@ function AppNavigator() {
               name="Messages" 
               component={MessagesScreen}
               options={{ title: 'Messages' }}
+            />
+            <Stack.Screen 
+              name="Settings" 
+              component={SettingsScreen}
+              options={{ title: 'Settings' }}
+            />
+            <Stack.Screen 
+              name="NotificationsSettings" 
+              component={NotificationsSettingsScreen}
+              options={{ title: 'Notification Settings' }}
             />
           </>
         ) : (
