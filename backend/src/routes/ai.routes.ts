@@ -8,6 +8,17 @@ import { validateRequest } from '../middleware/validation';
 import { MAX_BILLED_TEXT_CHARS } from '../middleware/billedEndpointGuards';
 import { prisma } from '../config/database';
 import { getInsights, getDashboardSummary, getInsightCategories, regenerateInsight } from '../controllers/aiController';
+import { requireRentalAccess, rentalIdFromParams } from '../middleware/complianceAccess';
+import {
+  LISTING_LENGTHS,
+  LISTING_TONES,
+  ListingGenerationNotFoundError,
+  ListingGenerationRejectedError,
+  ListingLength,
+  ListingTone,
+  listingGenerationService,
+  writeListingGenerationAudit,
+} from '../services/listingGeneration.service';
 
 
 const router = Router();
@@ -802,6 +813,153 @@ router.get('/market-intelligence/forecasts', authenticateToken, async (req: Requ
   }
 });
 
+
+// ---------------------------------------------------------------------------
+// Grounded listing generation (Phase 1 T1.2)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/ai/listings/:rentalId/generate
+ *
+ * The facts in the prompt come from the Rental row (and its Appliances), never
+ * from the request body: a caller-supplied bedrooms/rent/amenities is ignored,
+ * not merged. The generated copy is verified against those same facts (plus the
+ * fair-housing rule set) and, if it fails, repaired once and verified again. A
+ * draft that still fails is returned as a 422 WITHOUT the text, so ungrounded
+ * or discriminatory copy cannot be pasted into a live listing.
+ *
+ * The 422 body carries only violation metadata (code/severity/excerpt/rationale)
+ * and the attempt count; the draft itself is never serialised.
+ *
+ * Tenancy is resolved from the path ONLY: the handler loads the rental named in
+ * the path, so a body-supplied rentalId must never be allowed to satisfy the
+ * access check for a different row.
+ */
+router.post(
+  '/listings/:rentalId/generate',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  async (req: Request, res: Response) => {
+    const rentalId = req.params.rentalId;
+    const userId = (req.user as User)?.id;
+
+    const tone = req.body?.tone;
+    const length = req.body?.length;
+
+    if (tone !== undefined && !LISTING_TONES.includes(tone as ListingTone)) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'tone must be one of ' + LISTING_TONES.join(', '),
+        },
+      });
+      return;
+    }
+
+    if (length !== undefined && !LISTING_LENGTHS.includes(length as ListingLength)) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'length must be one of ' + LISTING_LENGTHS.join(', '),
+        },
+      });
+      return;
+    }
+
+    const ipAddress = req.ip || req.socket?.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+
+    try {
+      const result = await listingGenerationService.generate({
+        rentalId,
+        tone: tone as ListingTone | undefined,
+        length: length as ListingLength | undefined,
+      });
+
+      // Same ledger row the other generating handlers write. Only the accepted
+      // copy is stored; a rejected draft persists no text anywhere.
+      await prisma.aIUsageLog.create({
+        data: {
+          userId,
+          toolName: 'listing_generation',
+          input: JSON.stringify({ rentalId, tone, length }),
+          output: result.text,
+        },
+      });
+
+      await writeListingGenerationAudit({
+        rentalId,
+        userId,
+        ipAddress,
+        userAgent,
+        passed: true,
+        attempts: result.grounding.attempts,
+        violations: [],
+      });
+
+      stampAIDisclosure(req, res, {
+        outputType: AIOutputType.TEXT_GENERATION,
+        provider: AIProvider.GOOGLE,
+        modelName: 'gemini-pro',
+        outputEntityType: 'RentalListing',
+        outputId: rentalId,
+        toolName: 'listing-generation',
+      });
+
+      res.json({ success: true, data: result });
+    } catch (error) {
+      if (error instanceof ListingGenerationRejectedError) {
+        await writeListingGenerationAudit({
+          rentalId,
+          userId,
+          ipAddress,
+          userAgent,
+          passed: false,
+          attempts: error.attempts,
+          violations: error.violations,
+        });
+
+        res.status(422).json({
+          success: false,
+          error: {
+            code: error.code,
+            message: error.message,
+            violations: error.violations.map((violation) => ({
+              code: violation.code,
+              severity: violation.severity,
+              excerpt: violation.excerpt,
+              rationale: violation.rationale,
+            })),
+            attempts: error.attempts,
+          },
+        });
+        return;
+      }
+
+      if (error instanceof ListingGenerationNotFoundError) {
+        res.status(404).json({
+          success: false,
+          error: { code: 'RENTAL_NOT_FOUND', message: 'Rental not found' },
+        });
+        return;
+      }
+
+      // Provider outage (or any other generation failure): the raw message may
+      // contain prompt text or upstream detail, so it is logged server-side and
+      // never echoed to the caller.
+      console.error('Error generating grounded listing:', error);
+      res.status(502).json({
+        success: false,
+        error: {
+          code: 'PROVIDER_UNAVAILABLE',
+          message: 'Listing generation is unavailable right now.',
+        },
+      });
+    }
+  }
+);
 
 export default router;
 

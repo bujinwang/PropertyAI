@@ -132,6 +132,21 @@ export function requireRentalAccess(resolve: RentalIdResolver) {
 export const rentalIdFromBodyParamsOrQuery: RentalIdResolver = async (req) =>
   firstString(req.body?.rentalId, req.params?.rentalId, req.query?.rentalId);
 
+/**
+ * `rentalId` from the PATH ONLY.
+ *
+ * Use this for any route whose path names the rental being acted on. The
+ * body-then-params precedence above is convenient for writes whose body is the
+ * payload, but it is unsafe when the handler reads `req.params.rentalId`: a
+ * caller could send `{ rentalId: <a rental they own> }` on a path naming
+ * someone else's rental, pass the access check against their own row (which
+ * takes precedence), and then have the handler load the victim's row. Scoping
+ * the check and the work to the same identifier is the whole point of the
+ * middleware, so the two must never come from different places.
+ */
+export const rentalIdFromParams: RentalIdResolver = async (req) =>
+  firstString(req.params?.rentalId);
+
 /** `POST /screening-criteria/:id/activate` — the criteria row owns the rental. */
 export const rentalIdFromScreeningCriteria: RentalIdResolver = async (req) => {
   const id = firstString(req.params?.id);

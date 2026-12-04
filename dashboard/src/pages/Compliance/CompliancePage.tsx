@@ -17,6 +17,7 @@ import { getRentals, type Rental } from '../../services/rentalService';
 import ScreeningCriteriaPanel from './ScreeningCriteriaPanel';
 import ScansAndFlagsPanel from './ScansAndFlagsPanel';
 import AIDisclosuresPanel from './AIDisclosuresPanel';
+import GroundedListingPanel from './GroundedListingPanel';
 import { getErrorMessage, type ToastSeverity } from './utils';
 
 interface ToastState {
@@ -42,6 +43,8 @@ const CompliancePage: React.FC = () => {
     message: '',
     severity: 'info',
   });
+
+  const selectedRental = rentals.find((item) => item.id === rentalId);
 
   const showToast = useCallback((message: string, severity: ToastSeverity = 'info') => {
     setToast({ open: true, message, severity });
@@ -129,6 +132,7 @@ const CompliancePage: React.FC = () => {
               <Tab label="Screening criteria" />
               <Tab label="Scans & flags" />
               <Tab label="AI disclosures" />
+              <Tab label="Listing copy" />
             </Tabs>
           </Box>
 
@@ -139,6 +143,14 @@ const CompliancePage: React.FC = () => {
             <ScansAndFlagsPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
           )}
           {tab === 2 && <AIDisclosuresPanel showToast={showToast} />}
+          {tab === 3 && (
+            <GroundedListingPanel
+              key={rentalId}
+              rentalId={rentalId}
+              rental={selectedRental}
+              showToast={showToast}
+            />
+          )}
         </>
       )}
 
