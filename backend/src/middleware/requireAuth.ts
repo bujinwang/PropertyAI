@@ -135,6 +135,14 @@ export const PUBLIC_API_PATHS: readonly string[] = [
   // 403 when the signature is missing or wrong. Nothing is trusted before that
   // check: an unsigned request cannot opt a number out, opt it in, or read data.
   '/sms/webhooks/*',
+
+  // --- Listing-syndication partner webhooks (authenticated by X-PF-Signature) ---
+  // Partners cannot present a user JWT. src/routes/syndication.routes.ts mounts
+  // POST /syndication/webhooks/:platformId with no JWT middleware; the handler
+  // verifies HMAC-SHA256 over req.rawBody with the channel's apiSecret and
+  // returns the same 401 for an unknown channel, a missing secret, and a bad
+  // signature (no channel-id probing).
+  '/syndication/webhooks/*',
 ];
 
 /** True when `path` matches an allowlist entry (exact, or `prefix/*`). */

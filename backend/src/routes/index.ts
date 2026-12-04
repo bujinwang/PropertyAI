@@ -61,6 +61,7 @@ import marketIntelligenceRoutes from './marketIntelligence.routes';
 import alertGroupsRoutes from './alertGroups.routes';
 import templatesRoutes from './templates.routes';
 import smsRoutes from './sms.routes';
+import syndicationRoutes from './syndication.routes';
 // import approvalWorkflowRoutes from './approvalWorkflow.routes';
 // import workflowAutomationRoutes from './workflowAutomation.routes';
 
@@ -161,6 +162,11 @@ router.use(`${API_PREFIX}/templates`, templatesRoutes);
 // TCPA bulk SMS (Phase 1 T2.10). MUST stay above the terminal 404 below; the
 // /webhooks/twilio/* endpoints are public by path but signature-authenticated.
 router.use(`${API_PREFIX}/sms`, smsRoutes);
+
+// Listing syndication + partner-reported performance (Phase 1 T1.10). Like the
+// SMS mount above, this must stay above the terminal 404; its partner webhook
+// is path-allowlisted in requireAuth and signature-authenticated per channel.
+router.use(`${API_PREFIX}/syndication`, syndicationRoutes);
 
 // router.use(`${API_PREFIX}/workflows/automation`, workflowAutomationRoutes);
 

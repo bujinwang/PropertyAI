@@ -942,6 +942,8 @@ model Rental {
   ComplianceScans          ComplianceScan[] @relation("ComplianceScanRental")
   FairHousingFlags          FairHousingFlag[] @relation("FairHousingFlagRental")
   AdverseActionNotices      AdverseActionNotice[] @relation("AdverseActionNoticeRental")
+  ListingPublications       ListingPublication[] @relation("ListingPublicationRental")
+  ListingPerformanceEvents  ListingPerformanceEvent[] @relation("ListingPerformanceEventRental")
 
   // Relations to User
   Manager          User              @relation("RentalManager", fields: [managerId], references: [id])
@@ -1348,6 +1350,7 @@ model User {
   SmsContacts      SmsContact[]      @relation("SmsContactUser")
   SmsCampaigns     SmsCampaign[]     @relation("SmsCampaignCreator")
   VirtualStagedImages VirtualStagedImage[] @relation("VirtualStagingRequester")
+  ListingPublications ListingPublication[] @relation("ListingPublicationCreatedBy")
   SmsMessagesSent  SmsMessage[]      @relation("SmsMessageSentBy")
   SmsConsentEvents SmsConsentEvent[] @relation("SmsConsentEventActor")
 
@@ -2486,6 +2489,20 @@ enum SyndicationStatus {
   SYNCING
 }
 
+enum PublicationStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+  WITHDRAWN
+}
+
+enum ListingEventType {
+  VIEW
+  INQUIRY
+  SAVED
+  SHARE
+}
+
 model MarketingCampaign {
   id             String         @id @default(cuid())
   name           String
@@ -2549,6 +2566,7 @@ model SyndicationPlatform {
   updatedAt      DateTime          @updatedAt
 
   syncActivity SyncActivity[]
+  publications ListingPublication[]
 
   @@index([status])
   @@index([enabled])
@@ -2567,6 +2585,60 @@ model SyncActivity {
   @@index([platformId])
   @@index([timestamp])
   @@index([status])
+}
+
+// Listing syndication ledger (Phase 1 T1.10).
+//
+// `SyndicationPlatform` used to describe an integration that did not exist: the
+// old sync endpoints flipped a row to CONNECTED on a 5-second timer and logged
+// "Sync completed successfully" without contacting anything. These two models
+// record only what actually happened — one publication per (rental, platform)
+// with the partner's own external id/url, and events the partner reported back
+// over a signed webhook.
+model ListingPublication {
+  id             String            @id @default(cuid())
+  rentalId       String
+  platformId     String
+  status         PublicationStatus @default(PENDING)
+  externalId     String?
+  externalUrl    String?
+  publishedAt    DateTime?
+  lastAttemptAt  DateTime?
+  lastError      String?
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  Rental   Rental             @relation("ListingPublicationRental", fields: [rentalId], references: [id], onDelete: Cascade)
+  Platform SyndicationPlatform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  CreatedBy User?             @relation("ListingPublicationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  Events   ListingPerformanceEvent[]
+
+  @@unique([rentalId, platformId])
+  @@index([rentalId])
+  @@index([platformId])
+  @@index([status])
+}
+
+model ListingPerformanceEvent {
+  id              String           @id @default(cuid())
+  publicationId   String
+  rentalId        String
+  platformId      String
+  type            ListingEventType
+  quantity        Int              @default(1)
+  occurredAt      DateTime
+  externalEventId String
+  receivedAt      DateTime         @default(now())
+
+  Publication ListingPublication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  Rental      Rental             @relation("ListingPerformanceEventRental", fields: [rentalId], references: [id], onDelete: Cascade)
+
+  // A partner retrying a delivery must not double-count. The pair is the
+  // idempotency key the ingestion path checks before insert.
+  @@unique([platformId, externalEventId])
+  @@index([rentalId, occurredAt])
+  @@index([platformId, occurredAt])
 }
 
 model WebsiteTraffic {

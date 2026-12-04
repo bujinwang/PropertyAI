@@ -722,102 +722,30 @@ export const updateSyndicationPlatform = async (req: Request, res: Response) => 
   }
 };
 
+/**
+ * RETIRED: platform-level "sync" used to flip the row to CONNECTED after a
+ * 5-second setTimeout and write "Sync completed successfully", without
+ * contacting any channel. It is now a 410 that points at the publication
+ * ledger, where each push has a real attempt, a partner external id, or a
+ * failure the operator can see.
+ */
 export const syncPlatform = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    
-    await prisma.syndicationPlatform.update({
-      where: { id },
-      data: { 
-        status: 'SYNCING',
-        lastSync: new Date()
-      }
-    });
-    
-    await prisma.syncActivity.create({
-      data: {
-        platformId: id,
-        action: 'sync',
-        status: 'initiated',
-        details: 'Manual sync initiated'
-      }
-    });
-    
-    setTimeout(async () => {
-      try {
-        await prisma.syndicationPlatform.update({
-          where: { id },
-          data: { status: 'CONNECTED' }
-        });
-        
-        await prisma.syncActivity.create({
-          data: {
-            platformId: id,
-            action: 'sync',
-            status: 'success',
-            details: 'Sync completed successfully'
-          }
-        });
-      } catch (err) {
-        console.error('Error completing sync:', err);
-      }
-    }, 5000);
-    
-    res.json({
-      status: 'success',
-      message: 'Platform sync initiated successfully'
-    });
-  } catch (error) {
-    console.error('Error syncing platform:', error);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to sync platform'
-    });
-  }
+  res.status(410).json({
+    status: 'error',
+    code: 'SYNDICATION_SYNC_RETIRED',
+    message:
+      'Platform sync has moved to the listing publication ledger. Publish a specific rental instead.',
+  });
 };
 
+/** Retired with syncPlatform — a bulk status flip was never a sync. */
 export const syncAllPlatforms = async (req: Request, res: Response) => {
-  try {
-    const platforms = await prisma.syndicationPlatform.findMany({
-      where: { enabled: true }
-    });
-    
-    const syncPromises = platforms.map(platform => 
-      prisma.syndicationPlatform.update({
-        where: { id: platform.id },
-        data: { 
-          status: 'SYNCING',
-          lastSync: new Date()
-        }
-      })
-    );
-    
-    await Promise.all(syncPromises);
-    
-    const activityPromises = platforms.map(platform =>
-      prisma.syncActivity.create({
-        data: {
-          platformId: platform.id,
-          action: 'sync_all',
-          status: 'initiated',
-          details: 'Bulk sync initiated'
-        }
-      })
-    );
-    
-    await Promise.all(activityPromises);
-    
-    res.json({
-      status: 'success',
-      message: 'All platforms sync initiated successfully'
-    });
-  } catch (error) {
-    console.error('Error syncing all platforms:', error);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to sync all platforms'
-    });
-  }
+  res.status(410).json({
+    status: 'error',
+    code: 'SYNDICATION_SYNC_RETIRED',
+    message:
+      'Platform sync has moved to the listing publication ledger. Publish a specific rental instead.',
+  });
 };
 
 export const getSyncActivity = async (req: Request, res: Response) => {
