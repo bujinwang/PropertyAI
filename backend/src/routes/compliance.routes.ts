@@ -4,6 +4,7 @@ import { screeningCriteriaController } from '../controllers/screeningCriteria.co
 import { screeningDecisionController } from '../controllers/screeningDecision.controller';
 import { adverseActionController } from '../controllers/adverseAction.controller';
 import { fairHousingAuditController } from '../controllers/fairHousingAudit.controller';
+import { complianceScanController } from '../controllers/complianceScan.controller';
 import { authMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -21,6 +22,7 @@ router.delete('/data-erasure/:userId', complianceController.getDataErasureReques
 router.post('/screening-criteria', screeningCriteriaController.create.bind(screeningCriteriaController));
 router.get('/screening-criteria', screeningCriteriaController.list.bind(screeningCriteriaController));
 router.get('/screening-criteria/active', screeningCriteriaController.getActive.bind(screeningCriteriaController));
+router.post('/screening-criteria/:id/activate', screeningCriteriaController.activate.bind(screeningCriteriaController));
 
 // Screening decisions (immutable records; REJECTED requires rationale)
 router.post('/screening-decisions', screeningDecisionController.create.bind(screeningDecisionController));
@@ -35,5 +37,11 @@ router.get('/adverse-action/application/:applicationId', adverseActionController
 // Fair housing audit trail (append-only)
 router.get('/fair-housing-audit/:rentalId', fairHousingAuditController.getTrail.bind(fairHousingAuditController));
 router.get('/fair-housing-audit/application/:applicationId', fairHousingAuditController.getForApplication.bind(fairHousingAuditController));
+
+// Listing copy scans and the flags they raise (fair housing / ADA text rules)
+router.post('/scans', complianceScanController.runScan.bind(complianceScanController));
+router.get('/scans/:rentalId', complianceScanController.listScans.bind(complianceScanController));
+router.get('/flags/:rentalId', complianceScanController.listFlags.bind(complianceScanController));
+router.post('/flags/:id/resolve', complianceScanController.resolveFlag.bind(complianceScanController));
 
 export default router;

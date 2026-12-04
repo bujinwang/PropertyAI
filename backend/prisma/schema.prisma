@@ -74,9 +74,15 @@ model Application {
   ScreeningReport ScreeningReport? @relation("ScreeningReportApplication")
   AdverseActionNotices AdverseActionNotice[] @relation("AdverseActionNoticeApplication")
   FairHousingAudits FairHousingAudit[] @relation("FairHousingAuditApplication")
+  // The criteria version in force when this application was filed. Pinned at
+  // submission so a later version cannot retroactively change the standard the
+  // applicant was measured against.
+  screeningCriteriaId String?
+  ScreeningCriteria   ScreeningCriteria? @relation("ApplicationScreeningCriteria", fields: [screeningCriteriaId], references: [id], onDelete: SetNull)
 
   @@unique([rentalId, applicantId])
   @@index([status])
+  @@index([screeningCriteriaId])
 }
 
 model AuditEntry {
@@ -1664,6 +1670,7 @@ enum ComplianceType {
   FAIR_HOUSING
   FCRA
   ADA
+  AI_DISCLOSURE
 }
 
 enum AuditSeverity {
@@ -2601,6 +2608,8 @@ enum ComplianceScanStatus {
 
 model ScreeningCriteria {
   id                 String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   rentalId           String
   version            Int
   isActive           Boolean  @default(false)
@@ -2620,6 +2629,7 @@ model ScreeningCriteria {
   ScreeningReports   ScreeningReport[] @relation("ScreeningReportCriteria")
   DecisionRecords    ScreeningDecisionRecord[] @relation("ScreeningDecisionCriteria")
   AuditLogs          FairHousingAudit[] @relation("FairHousingAuditCriteria")
+  Applications       Application[] @relation("ApplicationScreeningCriteria")
 
   @@unique([rentalId, version])
   @@index([rentalId])
@@ -2628,6 +2638,8 @@ model ScreeningCriteria {
 
 model ScreeningReport {
   id                 String    @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   applicationId      String    @unique
   criteriaId         String?
   consentId          String?
@@ -2650,6 +2662,7 @@ model ScreeningReport {
 
 model ScreeningDecisionRecord {
   id                 String                @id @default(cuid())
+  createdAt DateTime @default(now())
   screeningReportId  String                @unique
   decision           ScreeningDecision
   criteriaId         String?
@@ -2668,6 +2681,8 @@ model ScreeningDecisionRecord {
 
 model AdverseActionNotice {
   id                 String               @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   applicationId      String?
   rentalId           String?
   screeningReportId  String?
@@ -2712,6 +2727,8 @@ model FairHousingAudit {
 
 model ComplianceScan {
   id          String                @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   rentalId    String
   scanType    String
   status      ComplianceScanStatus @default(PENDING)
@@ -2727,6 +2744,8 @@ model ComplianceScan {
 
 model FairHousingFlag {
   id          String                @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   rentalId    String
   flagType    String
   severity    String

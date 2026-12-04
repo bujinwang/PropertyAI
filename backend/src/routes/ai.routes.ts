@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { User, Prisma } from '@prisma/client';
+import { AIOutputType, AIProvider, User, Prisma } from '@prisma/client';
 import { aiService } from '../services/ai.service';
 import { authenticateToken } from '../middleware/auth';
+import { aiDisclosureMiddleware, setAIDisclosureMetadata } from '../middleware/aiDisclosure.middleware';
 import { body, query } from 'express-validator';
 import { validateRequest } from '../middleware/validation';
 import { MAX_BILLED_TEXT_CHARS } from '../middleware/billedEndpointGuards';
@@ -10,6 +11,31 @@ import { getInsights, getDashboardSummary, getInsightCategories, regenerateInsig
 
 
 const router = Router();
+
+// Every response from this router flows through the disclosure wrapper, which
+// appends `aiDisclosure` and the X-AI-* headers ONLY when a handler has stamped
+// metadata. The plain list/stats/mock endpoints below deliberately never do.
+router.use(aiDisclosureMiddleware);
+
+/**
+ * Stamp AI-disclosure metadata for a response that actually carries AI output.
+ *
+ * Deliberately called on the success path instead of being mounted per-route:
+ * route-level metadata would also mint a disclosure row (and X-AI-* headers)
+ * for 4xx/5xx bodies, which contain no model output at all. A failed generation
+ * is already recorded by the AIUsageLog write in the failure path, if any.
+ */
+const stampAIDisclosure = (
+  req: Request,
+  res: Response,
+  metadata: Parameters<typeof setAIDisclosureMetadata>[0]
+): void => {
+  // The surface is the only usage fact this helper can know for certain. Without
+  // it the ledger's interaction rows would carry a placeholder tool name and zero
+  // tokens, which reads as evidence while being unjoinable to AIUsageLog.
+  const toolName = metadata.toolName ?? req.path.replace(/^\/+/, '') ?? 'ai';
+  setAIDisclosureMetadata({ ...metadata, toolName })(req, res, () => undefined);
+};
 
 // Generate text
 router.post('/generate', authenticateToken, [
@@ -40,6 +66,12 @@ router.post('/generate', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.TEXT_GENERATION,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'GeneratedText',
+    });
     res.json({
       success: true,
       data: result,
@@ -73,6 +105,12 @@ router.post('/sentiment', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.SENTIMENT_ANALYSIS,
+      provider: AIProvider.HUGGINGFACE,
+      modelName: 'distilbert-base-uncased-finetuned-sst-2-english',
+      outputEntityType: 'SentimentAnalysis',
+    });
     res.json({
       success: true,
       data: result,
@@ -108,6 +146,12 @@ router.post('/entities', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.OTHER,
+      provider: AIProvider.HUGGINGFACE,
+      modelName: 'dbmdz/bert-large-cased-finetuned-conll03-english',
+      outputEntityType: 'EntityExtraction',
+    });
     res.json({
       success: true,
       data: result,
@@ -207,6 +251,12 @@ router.post('/classify', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.OTHER,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'TextClassification',
+    });
     res.json({
       success: true,
       data: result,
@@ -248,6 +298,13 @@ router.post('/chat', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.TEXT_GENERATION,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'ChatConversation',
+      outputId: result.conversationId,
+    });
     res.json({
       success: true,
       data: result,
@@ -288,6 +345,12 @@ router.post('/property-description', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.TEXT_GENERATION,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'PropertyDescription',
+    });
     res.json({
       success: true,
       data: result,
@@ -328,6 +391,12 @@ router.post('/maintenance-analysis', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.OTHER,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'MaintenanceAnalysis',
+    });
     res.json({
       success: true,
       data: result,
@@ -365,6 +434,12 @@ router.post('/lease-summary', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.TEXT_GENERATION,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'LeaseSummary',
+    });
     res.json({
       success: true,
       data: result,
@@ -400,6 +475,12 @@ router.post('/translate', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.TEXT_GENERATION,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'Translation',
+    });
     res.json({
       success: true,
       data: result,
@@ -434,6 +515,12 @@ router.post('/keywords', authenticateToken, [
       },
     });
 
+    stampAIDisclosure(req, res, {
+      outputType: AIOutputType.OTHER,
+      provider: AIProvider.GOOGLE,
+      modelName: 'gemini-pro',
+      outputEntityType: 'KeywordExtraction',
+    });
     res.json({
       success: true,
       data: { keywords },

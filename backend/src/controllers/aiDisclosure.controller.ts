@@ -9,18 +9,34 @@ export class AIDisclosureController {
       const userId = req.user?.id;
       if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
+      const existing = await prisma.aIDisclosure.findUnique({ where: { id } });
+      if (!existing) return res.status(404).json({ success: false, message: 'Disclosure not found' });
+
+      // An acknowledgment is a statement by the person who was shown the output.
+      // Letting any authenticated caller acknowledge any id would manufacture
+      // consent on someone else's behalf, so only the addressee (or an admin
+      // correcting a record) may do it.
+      const isAddressee = existing.shownToUserId === userId;
+      const isAdmin = req.user?.role === 'ADMIN';
+      if (!isAddressee && !isAdmin) {
+        return res.status(403).json({ success: false, message: 'This disclosure was not shown to you' });
+      }
+
       const disclosure = await acknowledgeDisclosure(id, userId);
 
       await prisma.auditEntry.create({
         data: {
           action: 'AI_DISCLOSURE_ACKNOWLEDGED',
+          actionType: 'ACKNOWLEDGMENT',
           entityType: 'AIDisclosure',
           entityId: id,
-          complianceType: 'ADA',
+          entitySubType: disclosure.outputEntityType,
+          correlationId: id,
+          complianceType: 'AI_DISCLOSURE',
           severity: 'INFO',
           ipAddress: req.ip,
           userAgent: req.headers['user-agent'],
-          details: { userId },
+          details: { userId, onBehalfOfAddressee: isAddressee },
         },
       });
 
@@ -37,7 +53,11 @@ export class AIDisclosureController {
       if (outputType) where.outputType = outputType;
       if (provider) where.provider = provider;
       if (shownToUserId) where.shownToUserId = shownToUserId;
-      if (acknowledged !== undefined) where.disclosureShown = acknowledged === 'true';
+      if (acknowledged !== undefined) {
+        // `acknowledged` is about the person's response, not about whether the
+        // output was rendered; those are separate columns and separate obligations.
+        where.acknowledgedAt = acknowledged === 'true' ? { not: null } : null;
+      }
 
       const [disclosures, total] = await Promise.all([
         prisma.aIDisclosure.findMany({
@@ -86,7 +106,10 @@ export class AIDisclosureController {
       if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
       const pending = await prisma.aIDisclosure.findMany({
-        where: { shownToUserId: userId, disclosureShown: true, acknowledgedAt: null },
+        // Anything required-but-unacknowledged is banner material. Filtering on
+        // `disclosureShown` would hide every row, because the disclosure row is
+        // written before the response is rendered and only flips on acknowledge.
+        where: { shownToUserId: userId, acknowledgmentRequired: true, acknowledgedAt: null },
         orderBy: { createdAt: 'desc' },
         take: 5,
       });

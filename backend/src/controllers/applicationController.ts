@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient, ApplicationStatus } from '@prisma/client';
 import { pushNotificationService } from '../services/pushNotification.service';
+import { screeningCriteriaService } from '../services/screeningCriteria.service';
 import {
   applicationScopeFilter,
   canAccessApplication,
@@ -127,11 +128,34 @@ class ApplicationController {
         }
       }
 
+      // Fair-housing guardrail: the standard the applicant will be measured
+      // against must be a published version, and it is pinned here so a later
+      // version cannot retroactively change what they were judged by.
+      //
+      // Only rentals that already participate in structured screening are gated.
+      // Rentals with no criteria at all keep the legacy flow (and stay
+      // unscreened) rather than making the product unusable until every
+      // landlord writes a policy; a rental that HAS criteria but none active is
+      // a misconfiguration, and filing against it would mean screening against
+      // nothing, so that is refused.
+      const activeCriteria = await screeningCriteriaService.getActiveCriteria(rentalId);
+
+      if (!activeCriteria) {
+        const criteriaCount = await prisma.screeningCriteria.count({ where: { rentalId } });
+        if (criteriaCount > 0) {
+          res.status(409).json({
+            error: 'This rental has screening criteria but none is active. Publish an active version before accepting applications.',
+          });
+          return;
+        }
+      }
+
       const application = await prisma.application.create({
         data: {
           ...pickWritable(body),
           rentalId,
           applicantId,
+          screeningCriteriaId: activeCriteria?.id ?? null,
         } as any,
       });
 

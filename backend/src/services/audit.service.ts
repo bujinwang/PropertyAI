@@ -1,7 +1,21 @@
-import { PrismaClient, AuditSeverity, ComplianceType } from '@prisma/client';
+import { AuditSeverity, ComplianceType } from '@prisma/client';
 import { Request } from 'express';
+import { prisma } from '../config/database';
 
-const prisma = new PrismaClient();
+/**
+ * Error carrying the HTTP status the API layer should surface. The audit trail
+ * is append-only, so correction failures are client errors (missing target,
+ * missing reason) rather than generic 500s.
+ */
+export class AuditServiceError extends Error {
+  statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = 'AuditServiceError';
+    this.statusCode = statusCode;
+  }
+}
 
 export interface AuditLogData {
   userId?: string;
@@ -288,6 +302,81 @@ export class AuditService {
       },
       orderBy: { timestamp: 'desc' },
       take: limit,
+    });
+  }
+
+  /**
+   * Get every audit entry that belongs to one correlation chain, oldest first.
+   *
+   * A correlationId links the steps of one multi-step operation (screening ->
+   * decision -> adverse action, ledger postings, ...). Ordering is ascending on
+   * the entry timestamp so the result reads as the chain happened.
+   */
+  async getCorrelationTrail(correlationId: string) {
+    return prisma.auditEntry.findMany({
+      where: { correlationId },
+      include: {
+        User: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+          },
+        },
+      },
+      orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  /**
+   * Record a correction to an existing audit entry.
+   *
+   * AuditEntry is append-only: the original row is NEVER updated or deleted.
+   * Instead this appends a new entry whose `details` point back at the row being
+   * corrected (`correctsEntryId`), copying `correlationId`, `entityType` and
+   * `entityId` so the correction stays on the same trail.
+   *
+   * @throws AuditServiceError 404 when the target entry does not exist
+   * @throws AuditServiceError 400 when the reason is blank
+   */
+  async recordCorrection(
+    entryId: string,
+    actorId: string | null,
+    reason: string,
+    correctedFields?: unknown
+  ) {
+    const original = await prisma.auditEntry.findUnique({
+      where: { id: entryId },
+    });
+
+    if (!original) {
+      throw new AuditServiceError(404, 'Audit entry not found');
+    }
+
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!trimmedReason) {
+      throw new AuditServiceError(400, 'Correction reason is required');
+    }
+
+    return prisma.auditEntry.create({
+      data: {
+        userId: actorId,
+        action: 'AUDIT_CORRECTION',
+        actionType: 'CORRECTION',
+        entityType: original.entityType,
+        entityId: original.entityId,
+        entitySubType: original.entitySubType,
+        correlationId: original.correlationId,
+        details: {
+          correctsEntryId: original.id,
+          reason: trimmedReason,
+          correctedFields: correctedFields === undefined ? null : correctedFields,
+        },
+        severity: 'WARNING',
+        timestamp: new Date(),
+      },
     });
   }
 

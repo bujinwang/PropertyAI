@@ -150,13 +150,28 @@ describe('Phase 1 compliance guardrails', () => {
   });
 
   describe('screening criteria', () => {
-    it('rejects a payload missing writtenById', async () => {
+    it('rejects a payload missing rentalId or version', async () => {
+      const missingVersion = await request(app)
+        .post('/api/compliance/screening-criteria')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(missingVersion.status).toBe(400);
+
+      const missingRental = await request(app)
+        .post('/api/compliance/screening-criteria')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ version: 99 });
+      expect(missingRental.status).toBe(400);
+    });
+
+    it('attributes authorship to the session, refusing a body-supplied writtenById for someone else', async () => {
       const res = await request(app)
         .post('/api/compliance/screening-criteria')
         .set('Authorization', 'Bearer ' + adminToken)
-        .send({ rentalId: rental.id, version: 99 });
+        .send({ rentalId: rental.id, version: 98, writtenById: tenantUser.id });
       expect(res.status).toBe(400);
-      expect(res.body.message).toContain('writtenById');
+      expect(res.body.message).toMatch(/another user/i);
+      expect(await prisma.screeningCriteria.count({ where: { rentalId: rental.id, version: 98 } })).toBe(0);
     });
 
     it('creates version 1 as active', async () => {
@@ -272,12 +287,18 @@ describe('Phase 1 compliance guardrails', () => {
       expect(res.status).toBe(201);
       expect(res.body.data.screeningReportId).toBe(report.id);
       expect(res.body.data.decision).toBe('RECOMMENDED');
+      // The decision carries the criteria version the report was pulled under, so
+      // the standard applied is readable from the decision alone.
+      expect(res.body.data.criteriaId).toBe(report.criteriaId);
+      expect(res.body.data.decidedById).toBe(adminUser.id);
 
       const audit = await prisma.auditEntry.findFirst({
         where: { entityType: 'ScreeningReport', entityId: report.id, action: 'SCREENING_DECISION_RECOMMENDED' },
       });
       expect(audit).not.toBeNull();
       expect(audit?.complianceType).toBe('FAIR_HOUSING');
+      // The report id is the correlation key for report -> decision -> notice.
+      expect(audit?.correlationId).toBe(report.id);
     });
 
     it('returns the decision for a screening report and 404s for an unknown one', async () => {
@@ -490,6 +511,34 @@ describe('Phase 1 compliance guardrails', () => {
       expect(res.body.data.map((d: any) => d.id)).toContain(disclosure.id);
     });
 
+    it('refuses an acknowledgment from someone the disclosure was not shown to', async () => {
+      const stranger = await prisma.user.create({
+        data: {
+          email: 'unrelated-reviewer@example.com',
+          password: await bcrypt.hash('Password123!', 10),
+          firstName: 'Unrelated',
+          lastName: 'Reviewer',
+          role: 'OWNER',
+        },
+      });
+      const strangerToken = jwt.sign(
+        { id: stranger.id, email: stranger.email, role: stranger.role },
+        process.env.JWT_SECRET as string,
+        { expiresIn: '1h' }
+      );
+
+      const res = await request(app)
+        .post('/api/ai/disclosures/' + disclosure.id + '/acknowledge')
+        .set('Authorization', 'Bearer ' + strangerToken);
+
+      expect(res.status).toBe(403);
+      expect(res.body.message).toMatch(/not shown to you/i);
+
+      const stored = await prisma.aIDisclosure.findUnique({ where: { id: disclosure.id } });
+      expect(stored?.acknowledgedAt).toBeNull();
+      expect(stored?.acknowledgedById).toBeNull();
+    });
+
     it('acknowledges a disclosure and records an immutable audit entry', async () => {
       const res = await request(app)
         .post('/api/ai/disclosures/' + disclosure.id + '/acknowledge')
@@ -503,6 +552,9 @@ describe('Phase 1 compliance guardrails', () => {
         where: { action: 'AI_DISCLOSURE_ACKNOWLEDGED', entityId: disclosure.id },
       });
       expect(audit).not.toBeNull();
+      // AI transparency is its own obligation; recording it as ADA would hide it
+      // inside accessibility reporting.
+      expect(audit?.complianceType).toBe('AI_DISCLOSURE');
 
       const after = await request(app)
         .get('/api/ai/disclosures/banner')
@@ -542,6 +594,7 @@ describe('Phase 1 compliance guardrails', () => {
         modelName: 'gpt-4o-mini',
         outputEntityType: 'LeaseSummary',
         outputId: 'lease-1',
+        toolName: 'lease-summary',
       }), (_req, res) => {
         res.json({ success: true, data: { summary: 'ok' } });
       });
@@ -567,6 +620,43 @@ describe('Phase 1 compliance guardrails', () => {
 
         const log = await prisma.aIInteractionLog.findFirst({ where: { disclosureId: stored?.id } });
         expect(log).not.toBeNull();
+        expect(log?.toolName).toBe('lease-summary');
+        // No usage facts were supplied, so the columns stay null rather than
+        // being filled with zeroes that look like measurements.
+        expect(log?.inputTokens).toBeNull();
+        expect(log?.latencyMs).toBeNull();
+      } finally {
+        await new Promise<void>((resolve) => miniServer.close(() => resolve()));
+      }
+    });
+
+    it('does not invent an interaction row when the caller supplies no tool name', async () => {
+      const mini = express();
+      mini.use(express.json());
+      mini.use((req, _res, next) => {
+        (req as any).user = { id: adminUser.id };
+        next();
+      });
+      mini.use(aiDisclosureMiddleware);
+      mini.post('/anonymous-surface', setAIDisclosureMetadata({
+        outputType: 'OTHER',
+        provider: 'OPENAI',
+        modelName: 'gpt-4o-mini',
+        outputEntityType: 'Unknown',
+      }), (_req, res) => {
+        res.json({ success: true });
+      });
+
+      const miniServer = await new Promise<http.Server>((resolve) => {
+        const s = mini.listen(0, () => resolve(s));
+      });
+
+      try {
+        const res = await request(miniServer).post('/anonymous-surface').send({});
+        expect(res.status).toBe(200);
+        const disclosureId = res.headers['x-ai-disclosure-id'];
+        expect(disclosureId).toBeTruthy();
+        expect(await prisma.aIInteractionLog.count({ where: { disclosureId } })).toBe(0);
       } finally {
         await new Promise<void>((resolve) => miniServer.close(() => resolve()));
       }

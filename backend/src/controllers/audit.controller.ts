@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { auditService } from '../services/audit.service';
+import { auditService, AuditServiceError } from '../services/audit.service';
 import { AuditSeverity, ComplianceType } from '@prisma/client';
 
 export class AuditController {
@@ -118,6 +118,76 @@ export class AuditController {
       res.status(500).json({
         success: false,
         message: 'Failed to fetch audit trail',
+      });
+    }
+  }
+
+  /**
+   * Get every audit entry sharing one correlationId, oldest first.
+   * GET /api/audit/correlation/:correlationId
+   */
+  async getCorrelationTrail(req: Request, res: Response) {
+    try {
+      const { correlationId } = req.params;
+
+      if (!correlationId || !correlationId.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'correlationId is required',
+        });
+      }
+
+      const trail = await auditService.getCorrelationTrail(correlationId);
+
+      return res.json({
+        success: true,
+        data: trail,
+      });
+    } catch (error) {
+      console.error('Error fetching correlation audit trail:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to fetch correlation audit trail',
+      });
+    }
+  }
+
+  /**
+   * Append a correction to an existing audit entry. The original row is never
+   * mutated; a new AUDIT_CORRECTION entry is created instead.
+   * POST /api/audit/entries/:id/correction
+   */
+  async recordCorrection(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { reason, correctedFields } = req.body ?? {};
+
+      const correction = await auditService.recordCorrection(
+        id,
+        req.user?.id ?? null,
+        reason,
+        correctedFields
+      );
+
+      return res.status(201).json({
+        success: true,
+        data: correction,
+      });
+    } catch (error: any) {
+      const statusCode =
+        error instanceof AuditServiceError ? error.statusCode : 500;
+      const message =
+        statusCode === 500
+          ? 'Failed to record audit correction'
+          : error.message;
+
+      if (statusCode === 500) {
+        console.error('Error recording audit correction:', error);
+      }
+
+      return res.status(statusCode).json({
+        success: false,
+        message,
       });
     }
   }

@@ -2,8 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/database';
 import { AIOutputType, AIProvider } from '@prisma/client';
 
-// Set metadata on response - synchronous
-export function setAIDisclosureMetadata(metadata: {
+export interface AIDisclosureMetadata {
   outputType: AIOutputType;
   provider: AIProvider;
   modelName: string;
@@ -13,7 +12,20 @@ export function setAIDisclosureMetadata(metadata: {
   outputId?: string;
   outputEntityType: string;
   acknowledgmentRequired?: boolean;
-}): (req: Request, res: Response, next: NextFunction) => void {
+  // Optional usage facts. The interaction row is only written when `toolName` is
+  // supplied: a row with a placeholder tool and zero tokens is worse than no row,
+  // because it looks like evidence and cannot be joined to AIUsageLog.
+  toolName?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  latencyMs?: number;
+  wasFallback?: boolean;
+}
+
+// Set metadata on response - synchronous
+export function setAIDisclosureMetadata(
+  metadata: AIDisclosureMetadata
+): (req: Request, res: Response, next: NextFunction) => void {
   return (req: Request, res: Response, next: NextFunction) => {
     res.aiDisclosureMetadata = metadata;
     next();
@@ -64,7 +76,7 @@ export async function aiDisclosureMiddleware(req: Request, res: Response, next: 
   next();
 }
 
-async function createAIDisclosure(metadata: any, userId?: string) {
+async function createAIDisclosure(metadata: AIDisclosureMetadata, userId?: string) {
   const disclosure = await prisma.aIDisclosure.create({
     data: {
       outputType: metadata.outputType,
@@ -81,20 +93,22 @@ async function createAIDisclosure(metadata: any, userId?: string) {
     },
   });
 
-  await prisma.aIInteractionLog.create({
-    data: {
-      disclosureId: disclosure.id,
-      userId: userId,
-      toolName: 'unknown',
-      provider: metadata.provider,
-      modelName: metadata.modelName,
-      inputTokens: 0,
-      outputTokens: 0,
-      latencyMs: 0,
-      wasFallback: false,
-      disclosureShown: false,
-    },
-  });
+  if (metadata.toolName) {
+    await prisma.aIInteractionLog.create({
+      data: {
+        disclosureId: disclosure.id,
+        userId: userId,
+        toolName: metadata.toolName,
+        provider: metadata.provider,
+        modelName: metadata.modelName,
+        inputTokens: metadata.inputTokens,
+        outputTokens: metadata.outputTokens,
+        latencyMs: metadata.latencyMs,
+        wasFallback: metadata.wasFallback ?? false,
+        disclosureShown: false,
+      },
+    });
+  }
 
   return disclosure;
 }
@@ -138,4 +152,3 @@ export async function logAIInteraction(data: {
     },
   });
 }
-

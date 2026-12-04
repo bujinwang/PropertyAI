@@ -49,7 +49,7 @@ export class ScreeningCriteriaService {
   async listCriteria(rentalId: string) {
     return prisma.screeningCriteria.findMany({
       where: { rentalId },
-      orderBy: [{ version: 'desc' }],
+      orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
       include: {
         WrittenBy: { select: { id: true, email: true } },
         ApprovedBy: { select: { id: true, email: true } },

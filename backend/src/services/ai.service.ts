@@ -287,26 +287,11 @@ class AIService {
       const response = await result.response;
       const message = response.text();
 
-      // Save conversation to database
+      // The assistant turn is NOT written to Message: that table requires two real
+      // user ids (senderId/receiverId are FKs to User) and an AI assistant is not a
+      // User row. Inventing system/user ids made every chat call fail its FK after
+      // the billed model call had already succeeded.
       const conversationId = request.conversationId || uuidv4();
-      // Save user message
-      await prisma.message.create({
-        data: {
-          conversationId,
-          senderId: 'system', // Assuming 'system' as sender for AI messages, adjust as needed
-          receiverId: 'user', // Assuming 'user' as recipient, adjust as needed
-          content: request.message,
-        },
-      });
-      // Save AI message
-      await prisma.message.create({
-        data: {
-          conversationId,
-          senderId: 'user', // Assuming 'user' as sender for user messages, adjust as needed
-          receiverId: 'system', // Assuming 'system' as recipient, adjust as needed
-          content: message,
-        },
-      });
 
       return {
         message,

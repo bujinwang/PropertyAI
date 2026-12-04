@@ -14,9 +14,21 @@ export class ScreeningDecisionService {
       throw new Error('REJECTED decisions must have a non-empty rationale (fair-housing compliance)');
     }
 
+    const report = await prisma.screeningReport.findUnique({
+      where: { id: data.screeningReportId },
+      select: { id: true, criteriaId: true },
+    });
+    if (!report) {
+      throw new Error('Screening report not found');
+    }
+
     const decisionRecord = await prisma.screeningDecisionRecord.create({
       data: {
         screeningReportId: data.screeningReportId,
+        // The decision inherits the criteria version the report was pulled under.
+        // Storing it here means the standard applied can be read from the decision
+        // alone, even if the report were ever unlinked.
+        criteriaId: report.criteriaId,
         decision: data.decision,
         rationale: data.rationale,
         aiAssisted: data.aiAssisted ?? false,
@@ -34,13 +46,24 @@ export class ScreeningDecisionService {
     await prisma.auditEntry.create({
       data: {
         action: 'SCREENING_DECISION_' + data.decision,
+        actionType: 'SCREENING_DECISION',
+        // The report id is the correlation key for the whole chain: report ->
+        // decision -> adverse-action notice. `GET /api/audit/correlation/:id`
+        // returns it in order.
+        correlationId: data.screeningReportId,
         entityType: 'ScreeningReport',
         entityId: data.screeningReportId,
+        entitySubType: 'ScreeningDecisionRecord',
         complianceType: 'FAIR_HOUSING',
         severity: 'INFO',
         ipAddress: '',
         userAgent: '',
-        details: { decision: data.decision, rationale: data.rationale },
+        details: {
+          decisionId: decisionRecord.id,
+          decision: data.decision,
+          rationale: data.rationale,
+          criteriaId: report.criteriaId,
+        },
       },
     });
 
