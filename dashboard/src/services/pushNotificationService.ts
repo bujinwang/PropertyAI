@@ -48,7 +48,9 @@ class PushNotificationService {
   private async initializeServiceWorker(): Promise<void> {
     if ('serviceWorker' in navigator) {
       try {
-        this.registration = await navigator.serviceWorker.register('/service-worker.js');
+        // Register the one shared worker; registering a second file at the
+        // same scope would replace the app shell cache with its own handler.
+        this.registration = await navigator.serviceWorker.register('/sw.js');
         console.log('Push Notification Service: Service Worker registered');
         
         // Listen for service worker messages

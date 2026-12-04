@@ -363,24 +363,36 @@ suites that call it on the shared singleton) is tearing down a connection pool
 another suite is still using. That cross-suite teardown is a known landmine
 already documented in `oauth-verify.test.ts`.
 
-## 6. Dashboard surfaces with no backend yet
+## 6. Dashboard surfaces still incomplete
 
 The dashboard's main navigation is fully backed — dashboard, properties,
 maintenance, payments, tenants, leases and documents all load with zero failed
-API calls. Two secondary surfaces are knowingly incomplete and are listed in
-[docs/DASHBOARD_API_CONTRACT.md](DASHBOARD_API_CONTRACT.md) under "Known gaps":
+API calls. The document library is complete: listing, upload, rename, delete,
+download, move, tags, sharing, versions, bulk operations and folders are
+implemented and covered by `backend/src/__tests__/document-crud.test.ts`; see
+[docs/DASHBOARD_API_CONTRACT.md](DASHBOARD_API_CONTRACT.md#document-library-apidocuments-apifolders).
 
-- **Document mutations.** The Documents page can list documents but
-  `POST /documents/upload`, `PUT`/`DELETE /documents/:id`, download, move, tags,
-  sharing, versions and the bulk operations have no backend route. Listing works;
-  clicking an upload/mutation button returns 404.
+One secondary surface remains knowingly incomplete:
+
 - **Admin navigation.** `/users`, `/roles`, `/permissions`, `/user-invitations`
   and `/reports` are linked in `Layout.tsx` but are not registered routes, and
   `role.routes.ts` defines `/roles` and `/permissions` while being mounted at
   `/api/roles`, so its real paths are `/api/roles/roles` and
   `/api/roles/permissions`.
 
-Neither is a correctness or security problem: the routes render the app's
-"Page Not Found" screen or surface an error toast. Turning them on is feature
-work, not cleanup.
+It is not a correctness or security problem: the routes render the app's "Page
+Not Found" screen. Turning them on is feature work, not cleanup.
+
+### Service-worker cache scope (fixed 2026-12-03)
+
+The previous `dashboard/public/sw.js` cached every GET response, including
+authenticated `/api/*` JSON, forever after the first load. The visible symptom
+was an uploaded document appearing in the database while the table stayed empty
+until a hard reload; it also meant one user's API responses could be served to
+the next user of the same browser. The worker now caches only same-origin static
+assets (`/assets/`, `/static/`, script/style/font/image), never intercepts
+`/api/`, `/uploads/` or `/socket.io/`, and navigations are network-first with the
+cached shell as an offline fallback. The duplicate legacy
+`dashboard/public/service-worker.js` was removed and
+`pushNotificationService.ts` now registers the single `/sw.js`.
 

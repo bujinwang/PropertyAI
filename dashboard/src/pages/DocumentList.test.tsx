@@ -124,15 +124,20 @@ describe('DocumentList', () => {
 
     renderWithProviders(<DocumentList />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Document Management')).toBeInTheDocument();
-      expect(screen.getByText('Lease Agreement.pdf')).toBeInTheDocument();
-      expect(screen.getByText('Maintenance Report.docx')).toBeInTheDocument();
-      expect(screen.getByText('John Doe')).toBeInTheDocument();
-      expect(screen.getByText('Jane Smith')).toBeInTheDocument();
-      expect(screen.getByText('Property: Main Property')).toBeInTheDocument();
-      expect(screen.getByText('Maintenance: Plumbing Repair')).toBeInTheDocument();
-    });
+    // Generous timeout: this MUI table renders slowly when the full 91-suite
+    // dashboard run saturates the CPU, and the default 1s waitFor is flaky.
+    await waitFor(
+      () => {
+        expect(screen.getByText('Document Management')).toBeInTheDocument();
+        expect(screen.getByText('Lease Agreement.pdf')).toBeInTheDocument();
+        expect(screen.getByText('Maintenance Report.docx')).toBeInTheDocument();
+        expect(screen.getByText('John Doe')).toBeInTheDocument();
+        expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+        expect(screen.getByText('Property: Main Property')).toBeInTheDocument();
+        expect(screen.getByText('Maintenance: Plumbing Repair')).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
   });
 
   it('handles search functionality', async () => {
