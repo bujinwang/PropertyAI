@@ -1,5 +1,6 @@
 import { prisma } from '../config/database';
 import { ScreeningDecision } from '@prisma/client';
+import { fairHousingAuditService } from './fairHousingAudit.service';
 
 export class ScreeningDecisionService {
   async createDecision(data: {
@@ -16,7 +17,12 @@ export class ScreeningDecisionService {
 
     const report = await prisma.screeningReport.findUnique({
       where: { id: data.screeningReportId },
-      select: { id: true, criteriaId: true },
+      select: {
+        id: true,
+        criteriaId: true,
+        applicationId: true,
+        Application: { select: { rentalId: true } },
+      },
     });
     if (!report) {
       throw new Error('Screening report not found');
@@ -66,6 +72,26 @@ export class ScreeningDecisionService {
         },
       },
     });
+
+    // The fair-housing evidence trail must cover the decision itself, not only
+    // its AuditEntry. A failure to append it must not lose the decision.
+    try {
+      await fairHousingAuditService.record({
+        applicationId: report.applicationId,
+        rentalId: report.Application.rentalId,
+        actorId: data.decidedById,
+        action: 'SCREENING_DECISION_RECORDED',
+        criteriaId: report.criteriaId ?? undefined,
+        decisionId: decisionRecord.id,
+        metadata: {
+          decision: data.decision,
+          aiAssisted: data.aiAssisted ?? false,
+          modelVersion: data.modelVersion ?? null,
+        },
+      });
+    } catch (error) {
+      console.error('Failed to record SCREENING_DECISION_RECORDED fair-housing audit for report ' + data.screeningReportId, error);
+    }
 
     return decisionRecord;
   }

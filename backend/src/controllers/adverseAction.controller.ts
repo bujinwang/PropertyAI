@@ -1,5 +1,10 @@
 import { Request, Response } from 'express';
-import { adverseActionService } from '../services/adverseAction.service';
+import { AdverseActionError, adverseActionService } from '../services/adverseAction.service';
+
+/** Map a service failure onto its HTTP status (unknown errors stay 400). */
+function errorStatus(error: unknown): number {
+  return error instanceof AdverseActionError ? error.statusCode : 400;
+}
 
 export class AdverseActionController {
   async createPreAdverse(req: Request, res: Response) {
@@ -19,20 +24,20 @@ export class AdverseActionController {
   async advanceToAdverse(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const notice = await adverseActionService.advanceToAdverseNotice(id);
+      const notice = await adverseActionService.advanceToAdverseNotice(id, req.user?.id);
       return res.json({ success: true, data: notice });
     } catch (error: any) {
-      return res.status(400).json({ success: false, message: error.message });
+      return res.status(errorStatus(error)).json({ success: false, message: error.message });
     }
   }
 
   async rescind(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const notice = await adverseActionService.rescindNotice(id);
+      const notice = await adverseActionService.rescindNotice(id, req.body?.reason, req.user?.id);
       return res.json({ success: true, data: notice });
     } catch (error: any) {
-      return res.status(400).json({ success: false, message: error.message });
+      return res.status(errorStatus(error)).json({ success: false, message: error.message });
     }
   }
 
@@ -40,7 +45,10 @@ export class AdverseActionController {
     try {
       const notices = await adverseActionService.getNoticesForApplication(req.params.applicationId);
       return res.json({ success: true, data: notices });
-    } catch (error: any) {
+    } catch (error) {
+      // Generic message on purpose: the failure may name a record the caller is
+      // not entitled to see. The trace goes to the server log, not the client.
+      console.error('Failed to list adverse-action notices:', error);
       return res.status(500).json({ success: false, message: 'Failed to list notices' });
     }
   }

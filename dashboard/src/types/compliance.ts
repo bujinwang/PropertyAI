@@ -47,6 +47,8 @@ export interface ScreeningCriteria {
   writtenById: string;
   approvedById: string | null;
   effectiveFrom: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /**
@@ -84,6 +86,7 @@ export interface ScreeningDecisionRecord {
   modelVersion: string | null;
   decidedById: string | null;
   decidedAt: string;
+  createdAt?: string;
 }
 
 export interface ScreeningDecisionAuditRef {
@@ -120,6 +123,8 @@ export interface AdverseActionNotice {
   reportCopyUrl: string | null;
   summaryOfRightsUrl: string | null;
   occurredAt: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /**
@@ -172,6 +177,9 @@ export interface ComplianceScan {
   scannedById: string | null;
   expiresAt: string | null;
   supersededById: string | null;
+  /** Added by the 20261204161000 migration; present on every API response. */
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /** Scans as returned by GET /api/compliance/scans/:rentalId (ScannedBy included). */
@@ -191,6 +199,8 @@ export interface FairHousingFlag {
   status: FairHousingFlagStatus;
   resolvedById: string | null;
   resolvedAt: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /** Flags as returned by the list and resolve endpoints (ResolvedBy included). */

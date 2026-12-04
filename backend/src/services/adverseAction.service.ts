@@ -1,5 +1,26 @@
 import { prisma } from '../config/database';
 import { AdverseActionStage } from '@prisma/client';
+import { fairHousingAuditService } from './fairHousingAudit.service';
+
+/**
+ * Error carrying the HTTP status the controller should surface. Adverse-action
+ * sequencing failures are client errors (404 missing notice, 400 wrong stage,
+ * 409 open dispute window), not generic 500s.
+ */
+export class AdverseActionError extends Error {
+  statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = 'AdverseActionError';
+    this.statusCode = statusCode;
+  }
+}
+
+/** Serialise an optional Date for a Json column (Prisma stores it as text). */
+function isoOrNull(value: Date | null | undefined): string | null {
+  return value ? value.toISOString() : null;
+}
 
 export class AdverseActionService {
   /**
@@ -62,24 +83,40 @@ export class AdverseActionService {
   }
 
   /**
-   * Advance to final adverse action notice after dispute window.
-   * FCRA §615(a) requires: CRA contact info, statement that CRA did not decide,
-   * right to free copy, right to dispute.
+   * Advance to final adverse action notice after the dispute window.
+   *
+   * FCRA §615(a) requires the applicant get a meaningful chance to dispute the
+   * report before the final action: the notice may only advance once
+   * `disputeDeadlineAt` has passed. It also requires: CRA contact info, a
+   * statement that the CRA did not decide, the right to a free copy, and the
+   * right to dispute.
+   *
+   * History is append-only: `occurredAt` is left untouched and the stage
+   * transition is recorded as an AuditEntry plus a FairHousingAudit row.
    */
-  async advanceToAdverseNotice(id: string) {
-    const notice = await prisma.adverseActionNotice.findUnique({ where: { id } });
+  async advanceToAdverseNotice(id: string, actorId?: string) {
+    const notice = await prisma.adverseActionNotice.findUnique({
+      where: { id },
+      include: {
+        Application: { select: { id: true, applicantId: true, rentalId: true } },
+        ScreeningReport: { select: { id: true, provider: true } },
+      },
+    });
     if (!notice) {
-      throw new Error('Notice not found');
+      throw new AdverseActionError(404, 'Notice not found');
     }
     if (notice.stage !== AdverseActionStage.PRE_ADVERSE) {
-      throw new Error('Can only advance from PRE_ADVERSE stage');
+      throw new AdverseActionError(400, 'Can only advance from PRE_ADVERSE stage');
+    }
+    if (notice.disputeDeadlineAt && notice.disputeDeadlineAt.getTime() > Date.now()) {
+      throw new AdverseActionError(409, 'The dispute window has not closed yet');
     }
     if (!notice.craName || !notice.craAddress || !notice.craPhone ||
         !notice.freeCopyRightsUrl || !notice.disputeRightsUrl) {
-      throw new Error('Missing required FCRA §615(a) fields for adverse notice');
+      throw new AdverseActionError(400, 'Missing required FCRA §615(a) fields for adverse notice');
     }
 
-    return prisma.adverseActionNotice.update({
+    const updated = await prisma.adverseActionNotice.update({
       where: { id },
       data: { stage: AdverseActionStage.ADVERSE },
       include: {
@@ -88,16 +125,131 @@ export class AdverseActionService {
         ScreeningReport: true,
       },
     });
+
+    const rentalId = notice.rentalId ?? notice.Application?.rentalId;
+
+    // Evidence trail: never let an audit write undo the state change that
+    // already happened. Missing evidence is logged, the transition stands.
+    try {
+      await prisma.auditEntry.create({
+        data: {
+          userId: actorId,
+          action: 'ADVERSE_ACTION_ISSUED',
+          actionType: 'ADVERSE_ACTION',
+          entityType: 'AdverseActionNotice',
+          entityId: notice.id,
+          correlationId: notice.screeningReportId ?? notice.id,
+          complianceType: 'FCRA',
+          severity: 'WARNING',
+          ipAddress: '',
+          userAgent: '',
+          details: {
+            stage: AdverseActionStage.ADVERSE,
+            disputeDeadlineAt: isoOrNull(notice.disputeDeadlineAt),
+          },
+        },
+      });
+    } catch (error) {
+      console.error('Failed to record ADVERSE_ACTION audit entry for notice ' + notice.id, error);
+    }
+
+    try {
+      if (rentalId) {
+        await fairHousingAuditService.record({
+          applicationId: notice.applicationId ?? notice.Application?.id ?? undefined,
+          rentalId,
+          actorId,
+          action: 'ADVERSE_ACTION_ISSUED',
+          metadata: {
+            noticeId: notice.id,
+            stage: AdverseActionStage.ADVERSE,
+            disputeDeadlineAt: isoOrNull(notice.disputeDeadlineAt),
+          },
+        });
+      }
+    } catch (error) {
+      console.error('Failed to record ADVERSE_ACTION_ISSUED fair-housing audit for notice ' + notice.id, error);
+    }
+
+    return updated;
   }
 
   /**
    * Rescind an adverse action notice (audit trail preserved).
+   *
+   * Allowed from PRE_ADVERSE (the applicant was never finally denied) and
+   * ADVERSE (the decision is reversed). A rescinded notice is terminal, so a
+   * second rescind is a client error rather than a silent no-op.
    */
-  async rescindNotice(id: string) {
-    return prisma.adverseActionNotice.update({
+  async rescindNotice(id: string, reason?: string, actorId?: string) {
+    const notice = await prisma.adverseActionNotice.findUnique({
+      where: { id },
+      include: {
+        Application: { select: { id: true, applicantId: true, rentalId: true } },
+      },
+    });
+    if (!notice) {
+      throw new AdverseActionError(404, 'Notice not found');
+    }
+    if (notice.stage === AdverseActionStage.RESCINDED) {
+      throw new AdverseActionError(400, 'Notice has already been rescinded');
+    }
+    if (notice.stage !== AdverseActionStage.PRE_ADVERSE && notice.stage !== AdverseActionStage.ADVERSE) {
+      throw new AdverseActionError(400, 'Only PRE_ADVERSE or ADVERSE notices can be rescinded');
+    }
+
+    const updated = await prisma.adverseActionNotice.update({
       where: { id },
       data: { stage: AdverseActionStage.RESCINDED },
     });
+
+    const rentalId = notice.rentalId ?? notice.Application?.rentalId;
+    const trimmedReason = typeof reason === 'string' && reason.trim() ? reason.trim() : undefined;
+
+    try {
+      await prisma.auditEntry.create({
+        data: {
+          userId: actorId,
+          action: 'ADVERSE_ACTION_RESCINDED',
+          actionType: 'ADVERSE_ACTION_RESCIND',
+          entityType: 'AdverseActionNotice',
+          entityId: notice.id,
+          correlationId: notice.screeningReportId ?? notice.id,
+          complianceType: 'FCRA',
+          severity: 'WARNING',
+          ipAddress: '',
+          userAgent: '',
+          details: {
+            stage: AdverseActionStage.RESCINDED,
+            disputeDeadlineAt: isoOrNull(notice.disputeDeadlineAt),
+            ...(trimmedReason ? { reason: trimmedReason } : {}),
+          },
+        },
+      });
+    } catch (error) {
+      console.error('Failed to record ADVERSE_ACTION_RESCIND audit entry for notice ' + notice.id, error);
+    }
+
+    try {
+      if (rentalId) {
+        await fairHousingAuditService.record({
+          applicationId: notice.applicationId ?? notice.Application?.id ?? undefined,
+          rentalId,
+          actorId,
+          action: 'ADVERSE_ACTION_RESCINDED',
+          metadata: {
+            noticeId: notice.id,
+            stage: AdverseActionStage.RESCINDED,
+            disputeDeadlineAt: isoOrNull(notice.disputeDeadlineAt),
+            ...(trimmedReason ? { reason: trimmedReason } : {}),
+          },
+        });
+      }
+    } catch (error) {
+      console.error('Failed to record ADVERSE_ACTION_RESCINDED fair-housing audit for notice ' + notice.id, error);
+    }
+
+    return updated;
   }
 
   /**

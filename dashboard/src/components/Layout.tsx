@@ -19,6 +19,7 @@ import {
   Group as GroupIcon,
   PersonAdd as PersonAddIcon,
   Security as SecurityIcon,
+  Gavel as GavelIcon,
 } from '@mui/icons-material';
 import Header from './Header';
 import { 
@@ -179,6 +180,14 @@ const navigationItems: NavigationItem[] = [
     icon: PeopleIcon,
     href: '/tenant-screening',
     description: 'Tenant screening and management',
+    role: 'manager',
+  }),
+  createNavigationItem({
+    id: 'compliance',
+    label: 'Compliance',
+    icon: GavelIcon,
+    href: '/compliance',
+    description: 'Fair-housing criteria, listing scans, and AI disclosures',
     role: 'manager',
   }),
   createNavigationItem({

@@ -389,6 +389,24 @@ describe('Phase 1 compliance guardrails', () => {
     });
 
     it('advances PRE_ADVERSE to ADVERSE exactly once', async () => {
+      // FCRA: the final adverse action may not issue before the dispute window
+      // closes. The notice just created has a five-day window, so this must be
+      // refused rather than treated as a formality.
+      const tooEarly = await request(app)
+        .post('/api/compliance/adverse-action/' + notice.id + '/advance')
+        .set('Authorization', 'Bearer ' + adminToken);
+      expect(tooEarly.status).toBe(409);
+      expect(tooEarly.body.message).toContain('dispute window');
+
+      const stillPre = await prisma.adverseActionNotice.findUnique({ where: { id: notice.id } });
+      expect(stillPre?.stage).toBe('PRE_ADVERSE');
+
+      // Backdate the deadline to simulate the window having elapsed.
+      await prisma.adverseActionNotice.update({
+        where: { id: notice.id },
+        data: { disputeDeadlineAt: new Date(Date.now() - 60_000) },
+      });
+
       const advance = await request(app)
         .post('/api/compliance/adverse-action/' + notice.id + '/advance')
         .set('Authorization', 'Bearer ' + adminToken);
@@ -660,6 +678,113 @@ describe('Phase 1 compliance guardrails', () => {
       } finally {
         await new Promise<void>((resolve) => miniServer.close(() => resolve()));
       }
+    });
+  });
+
+  describe('AI disclosure read scoping', () => {
+    let otherUser: any;
+    let ownDisclosure: any;
+    let otherDisclosure: any;
+
+    beforeAll(async () => {
+      otherUser = await prisma.user.create({
+        data: {
+          email: 'disclosure-other@example.com',
+          password: await bcrypt.hash('password123', 10),
+          role: 'TENANT',
+          firstName: 'Other',
+          lastName: 'Tenant',
+        },
+      });
+
+      const base = {
+        outputType: 'OTHER' as const,
+        provider: 'OPENAI' as const,
+        modelName: 'gpt-4o-mini',
+        outputEntityType: 'Unknown',
+        disclosureShown: true,
+        disclosureShownAt: new Date(),
+      };
+
+      ownDisclosure = await prisma.aIDisclosure.create({
+        data: { ...base, shownToUserId: tenantUser.id },
+      });
+      otherDisclosure = await prisma.aIDisclosure.create({
+        data: { ...base, shownToUserId: otherUser.id },
+      });
+
+      await prisma.aIInteractionLog.create({
+        data: {
+          disclosureId: ownDisclosure.id,
+          userId: tenantUser.id,
+          toolName: 'generate',
+          provider: 'OPENAI',
+          modelName: 'gpt-4o-mini',
+          disclosureShown: true,
+        },
+      });
+      await prisma.aIInteractionLog.create({
+        data: {
+          disclosureId: otherDisclosure.id,
+          userId: otherUser.id,
+          toolName: 'generate',
+          provider: 'OPENAI',
+          modelName: 'gpt-4o-mini',
+          disclosureShown: true,
+        },
+      });
+    });
+
+    it('confines a non-admin listing to their own rows, ignoring a foreign shownToUserId', async () => {
+      const res = await request(app)
+        .get('/api/ai/disclosures')
+        .query({ shownToUserId: otherUser.id })
+        .set('Authorization', 'Bearer ' + tenantToken);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.length).toBeGreaterThan(0);
+      for (const row of res.body.data) {
+        expect(row.shownToUserId).toBe(tenantUser.id);
+      }
+      expect(res.body.data.map((d: any) => d.id)).not.toContain(otherDisclosure.id);
+    });
+
+    it('refuses to serve another user’s disclosure by id', async () => {
+      const res = await request(app)
+        .get('/api/ai/disclosures/' + otherDisclosure.id)
+        .set('Authorization', 'Bearer ' + tenantToken);
+
+      expect(res.status).toBe(403);
+      expect(res.body.message).toMatch(/not shown to you/i);
+    });
+
+    it('confines the interaction list and the audit trail to the caller', async () => {
+      const interactions = await request(app)
+        .get('/api/ai/interactions')
+        .query({ userId: otherUser.id })
+        .set('Authorization', 'Bearer ' + tenantToken);
+      expect(interactions.status).toBe(200);
+      expect(interactions.body.data.length).toBeGreaterThan(0);
+      for (const row of interactions.body.data) {
+        expect(row.userId).toBe(tenantUser.id);
+      }
+
+      const trail = await request(app)
+        .get('/api/ai/disclosures/audit-trail')
+        .set('Authorization', 'Bearer ' + tenantToken);
+      expect(trail.status).toBe(200);
+      expect(trail.body.data.map((d: any) => d.id)).not.toContain(otherDisclosure.id);
+    });
+
+    it('lets an admin read across users', async () => {
+      const res = await request(app)
+        .get('/api/ai/disclosures')
+        .set('Authorization', 'Bearer ' + adminToken);
+
+      expect(res.status).toBe(200);
+      const ids = res.body.data.map((d: any) => d.id);
+      expect(ids).toContain(ownDisclosure.id);
+      expect(ids).toContain(otherDisclosure.id);
     });
   });
 });

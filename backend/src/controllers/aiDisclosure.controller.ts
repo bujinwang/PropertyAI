@@ -2,6 +2,16 @@ import { Request, Response } from 'express';
 import { prisma } from '../config/database';
 import { acknowledgeDisclosure } from '../middleware/aiDisclosure.middleware';
 
+/**
+ * Disclosure rows are personal: each one records that a specific model output
+ * was attached to a specific person's response. Admins may read across users
+ * for compliance review; everyone else is confined to their own rows, whatever
+ * the query string asks for.
+ */
+function isAdmin(req: Request): boolean {
+  return req.user?.role === 'ADMIN';
+}
+
 export class AIDisclosureController {
   async acknowledge(req: Request, res: Response) {
     try {
@@ -52,7 +62,9 @@ export class AIDisclosureController {
       const where: any = {};
       if (outputType) where.outputType = outputType;
       if (provider) where.provider = provider;
-      if (shownToUserId) where.shownToUserId = shownToUserId;
+      // A non-admin may filter within their own rows but cannot widen to
+      // someone else's by supplying shownToUserId.
+      where.shownToUserId = isAdmin(req) ? shownToUserId || undefined : req.user?.id;
       if (acknowledged !== undefined) {
         // `acknowledged` is about the person's response, not about whether the
         // output was rendered; those are separate columns and separate obligations.
@@ -94,6 +106,9 @@ export class AIDisclosureController {
         },
       });
       if (!disclosure) return res.status(404).json({ success: false, message: 'Disclosure not found' });
+      if (!isAdmin(req) && disclosure.shownToUserId !== req.user?.id) {
+        return res.status(403).json({ success: false, message: 'This disclosure was not shown to you' });
+      }
       return res.json({ success: true, data: disclosure });
     } catch (error: any) {
       return res.status(500).json({ success: false, message: 'Failed to get disclosure' });
@@ -124,7 +139,7 @@ export class AIDisclosureController {
     try {
       const { userId, toolName, limit = '50', offset = '0' } = req.query;
       const where: any = {};
-      if (userId) where.userId = userId;
+      where.userId = isAdmin(req) ? userId || undefined : req.user?.id;
       if (toolName) where.toolName = toolName;
 
       const [logs, total] = await Promise.all([
@@ -155,6 +170,9 @@ export class AIDisclosureController {
     try {
       const { from, to } = req.query;
       const where: any = {};
+      // The trail is evidence, not a public feed: scope it to the caller's own
+      // disclosures unless the caller is an admin reviewing the system.
+      if (!isAdmin(req)) where.shownToUserId = req.user?.id;
       if (from || to) {
         where.createdAt = {};
         if (from) where.createdAt.gte = new Date(from as string);

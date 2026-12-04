@@ -29,6 +29,7 @@ import RegisterScreen from './pages/RegisterScreen';
 const TenantScreening = lazy(() => import('./pages/TenantScreening'));
 const ApplicationDetail = lazy(() => import('./pages/ApplicationDetail'));
 const ApplicationForm = lazy(() => import('./pages/ApplicationForm'));
+const CompliancePage = lazy(() => import('./pages/Compliance/CompliancePage'));
 // Rental components
 const PropertyList = lazy(() => import('./pages/PropertyList'));
 const TenantList = lazy(() => import('./pages/TenantList'));
@@ -187,6 +188,13 @@ function App() {
                         <Route path="tenant-screening/applications/:id" element={<ApplicationDetail />} />
                         <Route path="tenant-screening/applications/new" element={<ApplicationForm />} />
                         <Route path="tenant-screening/applications/:id/edit" element={<ApplicationForm />} />
+
+                        {/* Compliance Routes */}
+                        <Route path="compliance" element={
+                          <LazyRoute>
+                            <CompliancePage />
+                          </LazyRoute>
+                        } />
                         
                         {/* Marketing Routes */}
                         <Route path="marketing" element={<Marketing />} />

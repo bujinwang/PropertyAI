@@ -25,6 +25,15 @@ export interface AuditLogData {
   details?: any;
   complianceType?: ComplianceType;
   severity?: AuditSeverity;
+  /**
+   * Structured taxonomy fields added for the Phase 1 compliance surface.
+   * They let a caller say what kind of event this is, which multi-step chain it
+   * belongs to, and which sub-record it concerns, instead of folding all three
+   * into free-text `details`.
+   */
+  actionType?: string;
+  correlationId?: string;
+  entitySubType?: string;
   ipAddress?: string;
   userAgent?: string;
   sessionId?: string;
@@ -85,6 +94,9 @@ export class AuditService {
           details: data.details || {},
           complianceType: data.complianceType,
           severity: data.severity || 'INFO',
+          actionType: data.actionType,
+          correlationId: data.correlationId,
+          entitySubType: data.entitySubType,
           ipAddress: data.ipAddress,
           userAgent: data.userAgent,
           sessionId: data.sessionId,
@@ -188,7 +200,13 @@ export class AuditService {
     entityType: string,
     entityId: string,
     complianceType: ComplianceType,
-    details?: any
+    details?: any,
+    options?: {
+      severity?: AuditSeverity;
+      actionType?: string;
+      correlationId?: string;
+      entitySubType?: string;
+    }
   ) {
     const userId = req.user?.id;
     const ipAddress = req.ip || req.socket.remoteAddress;
@@ -201,7 +219,13 @@ export class AuditService {
       entityId,
       details,
       complianceType,
-      severity: 'WARNING',
+      // Compliance actions default to WARNING because most of them record a
+      // refusal or an adverse outcome; a caller that is merely recording a
+      // routine sweep (retention, for example) can lower it explicitly.
+      severity: options?.severity ?? 'WARNING',
+      actionType: options?.actionType,
+      correlationId: options?.correlationId,
+      entitySubType: options?.entitySubType,
       ipAddress,
       userAgent,
     });
