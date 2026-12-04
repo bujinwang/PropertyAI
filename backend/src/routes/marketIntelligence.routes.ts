@@ -1,9 +1,48 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/authMiddleware';
-import { generativeAIService } from '../services/generativeAI.service';
 import { User } from '@prisma/client';
 
 const router = Router();
+
+/**
+ * PLACEHOLDER DATA — NOT MARKET DATA.
+ *
+ * Every figure this router returns is a literal, a Math.random() call, or a
+ * fabricated company name. Nothing here queries a database, calls a model, or
+ * contacts a market data provider. It exists so the market-intelligence UI had
+ * something to render. The dashboard screen actually reads the duplicate
+ * `/api/ai/*` block in ai.routes.ts, not this router; no in-repo caller of this
+ * router was found.
+ *
+ * The last one is the dangerous part: a landlord reading "averageRent: 2450"
+ * has no way to tell it apart from an observation, and pricing decisions made
+ * on it fail silently.
+ *
+ * The response therefore carries its provenance in two places a client can
+ * check: an X-Data-Provenance header on every route, and a dataProvenance
+ * field on the object-shaped bodies. Arrays keep the header only.
+ *
+ * The grounded replacement is POST /api/ai/listings/:rentalId/market-analysis,
+ * which computes from this operator's own listings and signed leases and
+ * refuses when the sample is too small. See docs/MARKET_ANALYSIS.md and
+ * docs/research/fabricated-data-audit.md.
+ */
+export const SYNTHETIC_PROVENANCE = {
+  dataProvenance: 'SYNTHETIC_DEMO',
+  dataProvenanceNote:
+    'Illustrative placeholder values, not market data. Do not use for pricing decisions.',
+} as const;
+
+router.use((_req, res, next) => {
+  res.setHeader('X-Data-Provenance', 'SYNTHETIC_DEMO');
+  res.setHeader(
+    'X-Data-Provenance-Note',
+    'Illustrative placeholder values, not market data.'
+  );
+  res.setHeader('Deprecation', 'true');
+  res.setHeader('Link', '</api/ai/listings/:rentalId/market-analysis>; rel="successor-version"');
+  next();
+});
 
 // Get market intelligence overview
 router.get('/', authMiddleware.protect, async (req, res) => {
@@ -17,7 +56,7 @@ router.get('/', authMiddleware.protect, async (req, res) => {
       lastUpdated: new Date()
     };
     
-    res.json(marketData);
+    res.json({ ...marketData, ...SYNTHETIC_PROVENANCE });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -37,7 +76,7 @@ router.get('/summary', authMiddleware.protect, async (req, res) => {
       generatedAt: new Date()
     };
     
-    res.json(summary);
+    res.json({ ...summary, ...SYNTHETIC_PROVENANCE });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -176,7 +215,11 @@ router.post('/feedback', authMiddleware.protect, async (req, res) => {
       userId: (req.user as User)?.id
     };
     
-    res.json({ success: true, feedback: feedbackRecord });
+    res.json({
+      success: true,
+      feedback: feedbackRecord,
+      ...SYNTHETIC_PROVENANCE,
+    });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -201,7 +244,7 @@ router.get('/valuation', authMiddleware.protect, async (req, res) => {
       ]
     };
     
-    res.json(valuation);
+    res.json({ ...valuation, ...SYNTHETIC_PROVENANCE });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -224,7 +267,7 @@ router.post('/investment-analysis', authMiddleware.protect, async (req, res) => 
       confidence: 0.81
     };
     
-    res.json(analysis);
+    res.json({ ...analysis, ...SYNTHETIC_PROVENANCE });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -251,7 +294,7 @@ router.get('/rental-analysis', authMiddleware.protect, async (req, res) => {
       ]
     };
     
-    res.json(analysis);
+    res.json({ ...analysis, ...SYNTHETIC_PROVENANCE });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { AIOutputType, AIProvider, User, Prisma } from '@prisma/client';
+import { AIOutputType, AIProvider, AuditSeverity, User, Prisma } from '@prisma/client';
 import { aiService } from '../services/ai.service';
 import { authenticateToken } from '../middleware/auth';
 import { aiDisclosureMiddleware, setAIDisclosureMetadata } from '../middleware/aiDisclosure.middleware';
@@ -19,6 +19,12 @@ import {
   listingGenerationService,
   writeListingGenerationAudit,
 } from '../services/listingGeneration.service';
+import {
+  InsufficientComparablesError,
+  MarketAnalysisNotFoundError,
+  marketAnalysisService,
+  writeMarketAnalysisAudit,
+} from '../services/marketAnalysis.service';
 
 
 const router = Router();
@@ -955,6 +961,158 @@ router.post(
         error: {
           code: 'PROVIDER_UNAVAILABLE',
           message: 'Listing generation is unavailable right now.',
+        },
+      });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Comparable Market Analysis (Phase 1 T1.4)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/ai/listings/:rentalId/market-analysis
+ *
+ * Prices the unit from platform-observed rows only: active comparable listings
+ * (asking) and leases signed in the last 24 months (achieved). There is no
+ * external comps call, because the repo has no licensed comps feed and the two
+ * "integrations" it used to advertise were not real APIs.
+ *
+ * Unlike the listing-generation route above, a failed summary does NOT fail the
+ * request: the computed table is the product, the prose is decoration. A model
+ * that invents a figure (or claims a trend / a fair-housing violation) yields
+ * 200 with source DETERMINISTIC and a summary built from the statistics, and
+ * the unverified text is discarded. Only the numbers are never withheld.
+ *
+ * Below three comparables in BOTH series there is no table worth standing
+ * behind, so the route refuses with 409 and invents nothing.
+ *
+ * Tenancy comes from the path only (same resolver as the listing route): a
+ * body-supplied rentalId is ignored and can never authorize a different path
+ * rental.
+ */
+router.post(
+  '/listings/:rentalId/market-analysis',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  async (req: Request, res: Response) => {
+    // The body is deliberately ignored in its entirety: every input is the path
+    // rental id plus the stored Rental row.
+    const rentalId = req.params.rentalId;
+    // authenticateToken guarantees a user; the id scopes the comps series to
+    // this operator's own listings and leases.
+    const userId = (req.user as User).id;
+    const ipAddress = req.ip || req.socket?.remoteAddress;
+    const rawUserAgent = req.headers['user-agent'];
+    const userAgent = Array.isArray(rawUserAgent) ? rawUserAgent[0] : rawUserAgent;
+
+    try {
+      const { analysis, modelCalled } = await marketAnalysisService.analyze(rentalId, userId);
+
+      // The ledger row and the AI-disclosure stamp are honest only when a model
+      // call actually happened; a deterministic summary is not AI output.
+      if (modelCalled) {
+        // Metering is not part of the answer: a failed ledger write must not turn
+        // a correct analysis into a 500.
+        try {
+          await prisma.aIUsageLog.create({
+            data: {
+              userId,
+              toolName: 'market_analysis',
+              input: JSON.stringify({
+                rentalId,
+                askingSampleSize: analysis.asking ? analysis.asking.sampleSize : 0,
+                achievedSampleSize: analysis.achieved ? analysis.achieved.sampleSize : 0,
+              }),
+              output: analysis.summary.text,
+            },
+          });
+        } catch (error) {
+          console.error('Failed to write market-analysis usage log:', error);
+        }
+      }
+
+      await writeMarketAnalysisAudit({
+        rentalId,
+        userId,
+        ipAddress,
+        userAgent,
+        action: 'MARKET_ANALYSIS_GENERATED',
+        severity: analysis.summary.source === 'MODEL' ? AuditSeverity.INFO : AuditSeverity.WARNING,
+        details: {
+          source: analysis.summary.source,
+          askingSampleSize: analysis.asking ? analysis.asking.sampleSize : 0,
+          achievedSampleSize: analysis.achieved ? analysis.achieved.sampleSize : 0,
+          attempts: analysis.summary.grounding.attempts,
+          violations: analysis.summary.grounding.violations.map((violation) => violation.code),
+          filters: analysis.filters,
+        },
+      });
+
+      if (analysis.summary.source === 'MODEL') {
+        stampAIDisclosure(req, res, {
+          outputType: AIOutputType.TEXT_GENERATION,
+          provider: AIProvider.GOOGLE,
+          modelName: 'gemini-pro',
+          outputEntityType: 'RentalMarketAnalysis',
+          outputId: rentalId,
+          toolName: 'market-analysis',
+        });
+      }
+
+      res.json({ success: true, data: analysis });
+    } catch (error) {
+      if (error instanceof InsufficientComparablesError) {
+        await writeMarketAnalysisAudit({
+          rentalId,
+          userId,
+          ipAddress,
+          userAgent,
+          action: 'MARKET_ANALYSIS_REFUSED',
+          severity: AuditSeverity.WARNING,
+          details: {
+            reason: error.code,
+            sampleSize: error.sampleSize,
+            askingSampleSize: error.askingSampleSize,
+            achievedSampleSize: error.achievedSampleSize,
+            minimum: error.minimum,
+            filters: error.filters,
+          },
+        });
+
+        // No model call happened and no figure is derived: the body carries the
+        // sample counts and the filters only, so a caller cannot mistake a
+        // refusal for a price.
+        res.status(409).json({
+          success: false,
+          error: {
+            code: error.code,
+            message: error.message,
+            minimum: error.minimum,
+            sampleSize: error.sampleSize,
+            filters: error.filters,
+          },
+        });
+        return;
+      }
+
+      if (error instanceof MarketAnalysisNotFoundError) {
+        res.status(404).json({
+          success: false,
+          error: { code: 'RENTAL_NOT_FOUND', message: 'Rental not found' },
+        });
+        return;
+      }
+
+      // A genuine outage (e.g. the database read failed) is the only 500 path;
+      // a provider failure is handled inside the service and still returns 200.
+      console.error('Error computing market analysis:', error);
+      res.status(500).json({
+        success: false,
+        error: {
+          code: 'MARKET_ANALYSIS_FAILED',
+          message: 'Market analysis is unavailable right now.',
         },
       });
     }
