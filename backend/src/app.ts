@@ -47,6 +47,8 @@ import paymentRoutes from './routes/payment.routes';
 import aiRoutes from './routes/ai.routes';
 import marketDataRoutes from './routes/marketData.routes';
 import complianceRoutes from './routes/compliance.routes';
+import visitorRoutes from './routes/visitor.routes';
+import deliveryRoutes from './routes/delivery.routes';
 import path from 'path';
 
 // Load environment variables
@@ -187,6 +189,8 @@ app.use('/api/payments', paymentRoutes);
 // app.use('/api/ai', aiRoutes);
 app.use('/api/market-data', marketDataRoutes);
 app.use('/api/compliance', complianceRoutes);
+app.use('/api/visitors', visitorRoutes);
+app.use('/api/deliveries', deliveryRoutes);
 
 // IMPORTANT: the centralized `routes` barrel MUST be mounted last, after every
 // other route mount. Its final handler is a catch-all 404
