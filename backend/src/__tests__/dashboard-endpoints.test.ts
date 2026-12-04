@@ -655,6 +655,7 @@ describe('Dashboard list endpoints', () => {
         [
           'id',
           'name',
+          'description',
           'fileUrl',
           'fileType',
           'fileSize',
@@ -663,13 +664,17 @@ describe('Dashboard list endpoints', () => {
           'tenantId',
           'leaseId',
           'maintenanceId',
+          'folderId',
+          'folderName',
           'tags',
           'sharedWith',
+          'sharedWithNames',
           'version',
           'permissions',
           'uploadedAt',
           'updatedAt',
           'uploadedByName',
+          'propertyName',
         ].sort()
       );
 

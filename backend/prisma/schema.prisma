@@ -182,10 +182,68 @@ model Document {
   key                  String?
   thumbnailCdnUrl      String?
   thumbnailUrl         String?
+  tags                 String[]            @default([])
+  folderId             String?
+  version              Int                 @default(1)
   Lease                Lease?              @relation(fields: [leaseId], references: [id])
   MaintenanceRequest   MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id])
   Rental               Rental?             @relation(fields: [rentalId], references: [id])
   User                 User                @relation(fields: [uploadedById], references: [id])
+  Folder               DocumentFolder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  Shares               DocumentShare[]
+  Versions             DocumentVersion[]
+
+  @@index([folderId])
+  @@index([rentalId])
+}
+
+/// Flat-or-nested folder tree for the dashboard document library.
+model DocumentFolder {
+  id          String           @id @default(cuid())
+  name        String
+  parentId    String?
+  createdById String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  CreatedBy   User             @relation("DocumentFolderCreator", fields: [createdById], references: [id])
+  Parent      DocumentFolder?  @relation("DocumentFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  Children    DocumentFolder[] @relation("DocumentFolderTree")
+  Documents   Document[]
+
+  @@index([parentId])
+}
+
+/// Per-user share grant for a document; presence flips the projected permissions
+/// to 'shared' and fills the dashboard's sharedWith list.
+model DocumentShare {
+  id         String   @id @default(cuid())
+  documentId String
+  userId     String
+  sharedById String
+  createdAt  DateTime @default(now())
+  Document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  User       User     @relation("DocumentShareTarget", fields: [userId], references: [id], onDelete: Cascade)
+  SharedBy   User     @relation("DocumentShareGrantor", fields: [sharedById], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, userId])
+  @@index([userId])
+}
+
+/// Immutable snapshot of a previously uploaded file. The current row lives on
+/// Document; this table keeps the history the versions drawer lists.
+model DocumentVersion {
+  id           String   @id @default(cuid())
+  documentId   String
+  version      Int
+  url          String
+  size         Int?
+  mimeType     String?
+  uploadedById String
+  createdAt    DateTime @default(now())
+  Document     Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  UploadedBy   User     @relation("DocumentVersionUploader", fields: [uploadedById], references: [id])
+
+  @@unique([documentId, version])
 }
 
 model EmergencyProtocol {
@@ -1155,6 +1213,10 @@ model User {
   deliveriesPickedUp                       Delivery[]                @relation("DeliveryPickedUpBy")
   Device                                   Device[]
   Document                                 Document[]
+  DocumentFolder                           DocumentFolder[]          @relation("DocumentFolderCreator")
+  DocumentSharesReceived                   DocumentShare[]           @relation("DocumentShareTarget")
+  DocumentSharesGranted                    DocumentShare[]           @relation("DocumentShareGrantor")
+  DocumentVersions                         DocumentVersion[]         @relation("DocumentVersionUploader")
   EscalationPolicyRule                     EscalationPolicyRule[]
   Lease                                    Lease[]
   Message_Message_receiverIdToUser         Message[]                 @relation("Message_receiverIdToUser")

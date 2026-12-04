@@ -118,6 +118,37 @@ empty page. `type` is validated case-insensitively against `DocumentType`.
 Alias of `/api/maintenance`: the same router is mounted at both prefixes. The
 dashboard uses the plural form; existing clients keep the singular one.
 
+### Document library (`/api/documents`, `/api/folders`)
+
+Listing (`GET /api/documents?page&limit&search&type&entityId&propertyId&tenantId&leaseId&maintenanceId&uploadedBy&folderId&tags&permissions&sharedWith&dateFrom&dateTo`)
+returns the wrapped page described above. `tags` is a comma-separated list
+matched with `hasSome`; `permissions` is `shared` or `private`; unknown
+`type`/contradictory `entityId`+`propertyId` return an empty page.
+`GET /api/documents/search?q=` is the same list keyed on `q`.
+
+All mutations are operator-only (`403` for tenants) and `404` for unknown ids:
+
+| Route | Body | Result |
+| --- | --- | --- |
+| `POST /api/documents/upload` (multipart, `file` + `name`, `description`, `propertyId`, `leaseId`, `tenantId`, `maintenanceId`, `folderId`, `tags`, `type`) | 25 MB max; `tenantId` without `leaseId` resolves the active lease, `400` if there is none | `201` document; bumps `version` to 1 and stores a `DocumentVersion` |
+| `PUT /api/documents/:id` | `name`, `description`, `type`, `tags` | updated document |
+| `DELETE /api/documents/:id` | — | `204`; deletes the row and the stored file |
+| `GET /api/documents/:id/download` | — | streams the file as an attachment (or redirects to external `fileUrl`) |
+| `PUT /api/documents/:id/move` | `{ folderId: string \| null }` | updated document |
+| `PUT /api/documents/:id/tags` | `{ tags: string[] \| "a,b" }` | updated document |
+| `POST /api/documents/:id/share` | `{ userIds: string[] }` | replaces the share set; unknown user is `400` |
+| `GET /api/documents/:id/versions` | — | version history |
+| `PUT /api/documents/bulk/move` \| `/bulk/tags` \| `DELETE /api/documents/bulk?ids=a,b` | `{ ids, folderId }` / `{ ids, tags }` | per-id result |
+
+Folders: `GET /api/folders`, `POST /api/folders` (`{ name, parentId? }`),
+`PUT /api/folders/:id`, `DELETE /api/folders/:id`; a folder cannot be its own
+parent. Uploads are stored on disk under `backend/uploads/documents`
+(`DOCUMENT_UPLOAD_DIR` overrides) and served from `/uploads/documents/`.
+
+Caching note: the dashboard service worker caches only static assets. `/api/*`
+and `/uploads/*` are deliberately never intercepted, so a mutation is visible on
+the next refetch without a hard reload.
+
 ## Dates
 
 Lease dates are calendar dates, not instants. The API serialises them as
@@ -130,16 +161,15 @@ remain full ISO strings.
 
 ## Known gaps
 
-These dashboard screens/buttons still call backend routes that do not exist
-(they were outside the scope of the contract repair):
+These dashboard surfaces are still incomplete:
 
 | Surface | Missing endpoints |
 | --- | --- |
-| Documents page | `POST /documents/upload`, `PUT` and `DELETE /documents/:id`, `GET /documents/:id/download`, `/documents/:id/{move,tags,share,versions}`, `/documents/bulk/*`, `GET /documents/search` |
 | Admin nav | `/users`, `/roles`, `/permissions`, `/user-invitations`, `/reports` are linked in `Layout.tsx` but not registered in `App.tsx`; `role.routes.ts` is mounted at `/api/roles` while defining `/roles` and `/permissions`, producing the accidental paths `/api/roles/roles` and `/api/roles/permissions` |
 | Vendors / Analytics / Settings | no route and no nav entry; those URLs correctly render the 404 page |
 
-Everything else the dashboard calls while navigating the main menu is
-implemented and covered by Jest suites
-(`backend/src/__tests__/dashboard-endpoints.test.ts`,
-`dashboard-tenant-lease-shape.test.ts`, `dashboard-payments-crud.test.ts`).
+Document mutations and the folders API are implemented as described above and
+covered by `backend/src/__tests__/document-crud.test.ts`. Everything else the
+dashboard calls while navigating the main menu is implemented and covered by
+Jest suites (`dashboard-endpoints.test.ts`, `dashboard-tenant-lease-shape.test.ts`,
+`dashboard-payments-crud.test.ts`).

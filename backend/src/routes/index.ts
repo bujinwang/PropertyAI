@@ -16,6 +16,7 @@ import tenantRoutes from './tenantRoutes';
 import tenantAnalyticsRoutes from './tenantAnalyticsRoutes';
 import leaseRoutes from './leaseRoutes';
 import maintenanceRoutes from './maintenanceRoutes';
+import folderRoutes from './folder.routes';
 import transactionRoutes from './transactionRoutes';
 import passwordResetRoutes from './passwordResetRoutes';
 import aiRoutes from './ai.routes'; // ✅ Changed from './aiRoutes'
@@ -104,6 +105,7 @@ router.use(`${API_PREFIX}/maintenance`, maintenanceRoutes);
 // (and app-facing) mount above is /api/maintenance. The same router is mounted
 // twice so both path sets resolve identically; there are no handler changes.
 router.use(`${API_PREFIX}/maintenance-requests`, maintenanceRoutes);
+router.use(`${API_PREFIX}/folders`, folderRoutes);
 router.use(`${API_PREFIX}/transactions`, transactionRoutes);
 router.use(`${API_PREFIX}/publish`, legacyPublishingRoutes);
 router.use(`${API_PREFIX}/password-reset`, passwordResetRoutes);

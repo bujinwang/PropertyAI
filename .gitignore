@@ -105,6 +105,9 @@ tasks/
 dist/
 build/
 
+# Locally uploaded documents (dev/test storage; DOCUMENT_UPLOAD_DIR overrides)
+backend/uploads/
+
 # iOS project
 propertyapp/ios/
 
