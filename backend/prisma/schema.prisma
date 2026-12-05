@@ -654,6 +654,7 @@ model Lease {
   TenantRating    TenantRating[]
   Transaction     Transaction[]
   SigningEnvelopes LeaseSigningEnvelope[]
+  RentCharges     RentCharge[]
 }
 
 model MaintenanceRequest {
@@ -946,6 +947,7 @@ model Rental {
   AdverseActionNotices      AdverseActionNotice[] @relation("AdverseActionNoticeRental")
   ListingPublications       ListingPublication[] @relation("ListingPublicationRental")
   ListingPerformanceEvents  ListingPerformanceEvent[] @relation("ListingPerformanceEventRental")
+  RentCharges               RentCharge[]
 
   // Relations to User
   Manager          User              @relation("RentalManager", fields: [managerId], references: [id])
@@ -1121,10 +1123,91 @@ model Transaction {
   updatedAt       DateTime          @updatedAt
   User            User?             @relation(fields: [approvedById], references: [id])
   Lease           Lease             @relation(fields: [leaseId], references: [id])
+  RentPayment     RentPayment?      @relation("RentPaymentTransaction")
 
   @@index([leaseId])
   @@index([status])
   @@index([type])
+}
+
+enum RentChargeStatus {
+  OPEN
+  PARTIAL
+  PAID
+  WAIVED
+  VOID
+}
+
+enum RentPaymentMethod {
+  CARD
+  BANK_TRANSFER
+  CASH
+  CHECK
+  OTHER
+}
+
+enum RentPaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// One monthly rent obligation for one lease. A charge is the durable record of
+/// what was billed; payments attach to it and never rewrite the amount due.
+model RentCharge {
+  id           String           @id @default(cuid())
+  leaseId      String
+  rentalId     String
+  tenantId     String
+  periodStart  DateTime
+  periodEnd    DateTime
+  dueDate      DateTime
+  amountDue    Float
+  amountPaid   Float            @default(0)
+  status       RentChargeStatus @default(OPEN)
+  description    String?
+  waivedReason   String?
+  lastReminderAt DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  Lease    Lease        @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  Rental   Rental       @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  Tenant   User         @relation("RentChargeTenant", fields: [tenantId], references: [id])
+  Payments RentPayment[]
+
+  @@unique([leaseId, periodStart])
+  @@index([rentalId, status, dueDate])
+  @@index([tenantId, status])
+  @@index([status, dueDate])
+}
+
+/// A payment attempt against a rent charge. The row is created before the
+/// provider call so an abandoned checkout is visible; only a verified provider
+/// event (or an explicit operator entry) may move it to SUCCEEDED.
+model RentPayment {
+  id                      String            @id @default(cuid())
+  chargeId                String
+  amount                  Float
+  method                  RentPaymentMethod
+  status                  RentPaymentStatus @default(PENDING)
+  note                    String?
+  recordedById            String?
+  stripeCheckoutSessionId String?           @unique
+  stripePaymentIntentId   String?           @unique
+  checkoutUrl             String?
+  checkoutExpiresAt       DateTime?
+  paidAt                  DateTime?
+  transactionId           String?           @unique
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+
+  Charge      RentCharge   @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  RecordedBy  User?        @relation("RentPaymentRecordedBy", fields: [recordedById], references: [id])
+  Transaction Transaction? @relation("RentPaymentTransaction", fields: [transactionId], references: [id])
+
+  @@index([chargeId, status])
+  @@index([status])
 }
 
 model UXReview {
@@ -1357,6 +1440,8 @@ model User {
   SmsConsentEvents SmsConsentEvent[] @relation("SmsConsentEventActor")
   LeaseSigningEnvelopesCreated LeaseSigningEnvelope[] @relation("LeaseSigningEnvelopeCreatedBy")
   LeaseSignatures LeaseSignature[] @relation("LeaseSignatureSigner")
+  RentCharges RentCharge[] @relation("RentChargeTenant")
+  RentPaymentsRecorded RentPayment[] @relation("RentPaymentRecordedBy")
 
   @@index([email])
   @@index([isActive])

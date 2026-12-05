@@ -24,6 +24,24 @@ export class AuthError extends Error {
   }
 }
 
+/**
+ * Error that preserves the HTTP status and the backend's machine-readable
+ * error code. The rent checkout endpoint needs the code (503
+ * PAYMENTS_NOT_CONFIGURED) to tell "not set up yet" apart from a transient
+ * provider failure, and a bare `Error` would erase both.
+ */
+export class ApiError extends Error {
+  status?: number;
+  code?: string;
+
+  constructor(message: string, status?: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 // Create API service class
 class ApiService {
   private instance: AxiosInstance;
@@ -191,28 +209,43 @@ class ApiService {
       // The request was made and the server responded with a status code
       // outside of the 2xx range
       const status = error.response.status;
-      const data = error.response.data as { message?: string };
+      // Failures come in two shapes:
+      //   { message, code }                              (legacy controllers)
+      //   { success: false, error: { code, message } }   (rent ledger, others)
+      const data = error.response.data as
+        | {
+            message?: string;
+            code?: string;
+            error?: { message?: string; code?: string };
+          }
+        | undefined;
+      const message = data?.error?.message || data?.message;
+      const code = data?.error?.code || data?.code;
       
       // Handle different status codes
       switch (status) {
         case 400:
-          return new Error(data?.message || 'Invalid request');
+          return new ApiError(message || 'Invalid request', status, code);
         case 401:
           return new AuthError(
-            data?.message || 'Unauthorized',
+            message || 'Unauthorized',
             AuthErrorType.INVALID_TOKEN
           );
         case 403:
-          return new Error(data?.message || 'Forbidden');
+          return new ApiError(message || 'Forbidden', status, code);
         case 404:
-          return new Error(data?.message || 'Resource not found');
+          return new ApiError(message || 'Resource not found', status, code);
         case 500:
           return new AuthError(
             'A server error occurred. Please try again later.',
             AuthErrorType.SERVER_ERROR
           );
         default:
-          return new Error(data?.message || `An error occurred (status: ${status})`);
+          return new ApiError(
+            message || `An error occurred (status: ${status})`,
+            status,
+            code
+          );
       }
     } else if (error.request) {
       // The request was made but no response was received

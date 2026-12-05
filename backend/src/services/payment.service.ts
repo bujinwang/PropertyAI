@@ -192,6 +192,61 @@ export const paymentService = {
     });
   },
 
+  /**
+   * Whether a usable Stripe secret is present.
+   *
+   * Presence alone is not enough: this repo's .env historically carried the
+   * literal string "true" as a placeholder. Treating that as configured would
+   * send a real network request with an invalid key and surface a provider
+   * error (502) where the honest answer is "online payments are not configured"
+   * (503). Stripe secrets start with sk_ (or a restricted rk_ key).
+   */
+  isConfigured(): boolean {
+    const key = process.env.STRIPE_SECRET_KEY;
+    return Boolean(key && (key.startsWith('sk_') || key.startsWith('rk_')));
+  },
+
+  /**
+   * Create a hosted Stripe Checkout session for one rent charge.
+   *
+   * Card only in v1. The caller owns the pricing decision (the outstanding rent
+   * balance in cents) and the redirect URLs; this method only translates that
+   * into Stripe's request shape and stamps the identifiers the webhook needs to
+   * reconcile the payment back onto our ledger.
+   */
+  async createCheckoutSession(params: {
+    amountCents: number;
+    description: string;
+    rentChargeId: string;
+    rentPaymentId: string;
+    successUrl: string;
+    cancelUrl: string;
+    expiresAt: number;
+  }) {
+    return stripe.checkout.sessions.create({
+      mode: 'payment',
+      payment_method_types: ['card'],
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: 'usd',
+            unit_amount: params.amountCents,
+            product_data: { name: params.description },
+          },
+        },
+      ],
+      client_reference_id: params.rentChargeId,
+      metadata: {
+        rentChargeId: params.rentChargeId,
+        rentPaymentId: params.rentPaymentId,
+      },
+      success_url: params.successUrl,
+      cancel_url: params.cancelUrl,
+      expires_at: params.expiresAt,
+    });
+  },
+
   async createSubscription(customerId: string, items: Stripe.SubscriptionCreateParams.Item[]) {
     return stripe.subscriptions.create({
       customer: customerId,

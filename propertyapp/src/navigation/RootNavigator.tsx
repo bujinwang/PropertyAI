@@ -23,6 +23,7 @@ import ChatDetailScreen from '@/screens/ChatDetailScreen';
 import SettingsScreen from '@/screens/SettingsScreen';
 import MaintenanceRequestsScreen from '@/screens/MaintenanceRequestsScreen';
 import { FinancialDashboardScreen } from '@/screens/FinancialDashboardScreen';
+import { RentPaymentScreen } from '@/screens/RentPaymentScreen';
 // Full-screen flows that live outside the bottom-tab tree.
 import ApplicationScreen from '@/screens/ApplicationScreen';
 import AdminDashboardScreen from '@/screens/AdminDashboardScreen';
@@ -119,7 +120,7 @@ export function RootNavigator() {
             />
             <Stack.Screen
               name="Payments"
-              component={FinancialDashboardScreen}
+              component={RentPaymentScreen}
               options={{ headerShown: true, title: 'Payments' }}
             />
 

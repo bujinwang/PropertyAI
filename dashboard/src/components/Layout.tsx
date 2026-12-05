@@ -21,6 +21,7 @@ import {
   Security as SecurityIcon,
   Gavel as GavelIcon,
   Sms as SmsIcon,
+  ReceiptLong as ReceiptLongIcon,
 } from '@mui/icons-material';
 import Header from './Header';
 import { 
@@ -71,6 +72,13 @@ const navigationItems: NavigationItem[] = [
     icon: AccountBalanceIcon,
     href: '/payments',
     description: 'Payment records and processing',
+  }),
+  createNavigationItem({
+    id: 'rent-collection',
+    label: 'Rent Collection',
+    icon: ReceiptLongIcon,
+    href: '/rent-collection',
+    description: 'Generate rent charges, record payments, and export the ledger',
   }),
   createNavigationItem({
     id: 'documents',

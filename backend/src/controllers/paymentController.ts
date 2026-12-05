@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { paymentService } from '../services/payment.service';
+import { rentLedgerService } from '../services/rentLedger.service';
 import logger from '../utils/logger';
 
 class PaymentController {
@@ -55,16 +56,34 @@ class PaymentController {
       return res.status(400).json({ error: 'Missing Stripe signature or raw request body.' });
     }
 
+    let event: Awaited<ReturnType<typeof paymentService.processPaymentWebhook>>;
     try {
       // NOTE: pass the raw buffer, not the parsed body — `constructEvent` verifies
       // the exact bytes Stripe signed. Passing `req.body` (an object) always throws.
-      await paymentService.processPaymentWebhook(req.rawBody, signature);
-      return res.status(200).send();
+      event = await paymentService.processPaymentWebhook(req.rawBody, signature);
     } catch (error: any) {
-      // `processPaymentWebhook` performs signature verification only, so a throw
-      // here means the signature was invalid -> 400 (fail closed), not 500.
+      // Signature verification is the only thing that throws here, so a throw
+      // means the request was not from Stripe -> 400 (fail closed), not 500.
       logger.warn(`Rejected Stripe webhook with invalid signature: ${error?.message}`);
       return res.status(400).json({ error: 'Invalid Stripe signature.' });
+    }
+
+    try {
+      // Reconcile only the events this ledger owns. A webhook that verifies but
+      // cannot be applied must return 500 so Stripe retries; swallowing the
+      // error would strand a tenant's payment without a receipt.
+      if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+        await rentLedgerService.reconcileCheckoutCompleted(event.data.object as any);
+      } else if (
+        event.type === 'checkout.session.expired' ||
+        event.type === 'checkout.session.async_payment_failed'
+      ) {
+        await rentLedgerService.reconcileCheckoutExpired(event.data.object as any);
+      }
+      return res.status(200).send();
+    } catch (error: any) {
+      logger.error(`Stripe webhook reconciliation failed: ${error?.message}`);
+      return res.status(500).json({ error: 'Webhook reconciliation failed.' });
     }
   }
 
