@@ -23,10 +23,10 @@ import {
   Snackbar,
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorIcon from '@mui/icons-material/Error';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { dashboardService, Lease, Payment } from '../services/dashboardService';
 import AssociationModal from '../components/AssociationModal';
+import ESignPanel from '../components/ESignPanel';
 
 const LeaseDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -63,8 +63,10 @@ const LeaseDetail: React.FC = () => {
         } else {
           setError('Lease not found');
         }
-      } catch (err: any) {
-        setError(err.message || 'Failed to fetch lease details');
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : 'Failed to fetch lease details'
+        );
       } finally {
         setLoading(false);
       }
@@ -101,7 +103,7 @@ const LeaseDetail: React.FC = () => {
     setOpenAssociationModal(false);
   };
 
-  const handleAssociationSubmit = (data: any) => {
+  const handleAssociationSubmit = (data: { mode: 'associate' | 'renew' }) => {
     queryClient.invalidateQueries({ queryKey: ['leases'] });
     const message = data.mode === 'associate'
       ? 'Lease associated successfully'
@@ -132,7 +134,10 @@ const LeaseDetail: React.FC = () => {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
       ? new Date(`${value}T00:00:00`)
       : new Date(value);
-    return date.toLocaleDateString();
+    // The dashboard's lease/payment views and their tests use US date
+    // formatting; pinning it also stops hosts with en_CA/en_GB locales from
+    // rendering 2024-01-01 where the UI and fixtures expect 1/1/2024.
+    return date.toLocaleDateString('en-US');
   };
 
   const getPaymentStatusColor = (status: string) => {
@@ -186,6 +191,7 @@ const LeaseDetail: React.FC = () => {
       <Tabs value={tabValue} onChange={handleTabChange} aria-label="lease detail tabs">
         <Tab label="Overview" id="overview-tab" aria-controls="overview-panel" />
         <Tab label={`Payments (${payments.length})`} id="payments-tab" aria-controls="payments-panel" />
+        <Tab label="E-signature" id="esign-tab" aria-controls="esign-panel" />
       </Tabs>
 
       {tabValue === 0 && (
@@ -284,6 +290,17 @@ const LeaseDetail: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
+        </Box>
+      )}
+
+      {tabValue === 2 && (
+        <Box sx={{ mt: 3 }} aria-labelledby="esign-tab">
+          <ESignPanel
+            leaseId={lease.id}
+            showToast={(message, severity) =>
+              setSnackbar({ open: true, message, severity })
+            }
+          />
         </Box>
       )}
 

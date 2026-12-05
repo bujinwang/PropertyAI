@@ -653,6 +653,7 @@ model Lease {
   User            User           @relation(fields: [tenantId], references: [id])
   TenantRating    TenantRating[]
   Transaction     Transaction[]
+  SigningEnvelopes LeaseSigningEnvelope[]
 }
 
 model MaintenanceRequest {
@@ -1353,6 +1354,8 @@ model User {
   ListingPublications ListingPublication[] @relation("ListingPublicationCreatedBy")
   SmsMessagesSent  SmsMessage[]      @relation("SmsMessageSentBy")
   SmsConsentEvents SmsConsentEvent[] @relation("SmsConsentEventActor")
+  LeaseSigningEnvelopesCreated LeaseSigningEnvelope[] @relation("LeaseSigningEnvelopeCreatedBy")
+  LeaseSignatures LeaseSignature[] @relation("LeaseSignatureSigner")
 
   @@index([email])
   @@index([isActive])
@@ -3114,4 +3117,81 @@ model VirtualStagedImage {
   @@index([rentalId, createdAt])
   @@index([status])
   @@index([sourceImageId])
+}
+
+enum LeaseSigningStatus {
+  DRAFT
+  SENT
+  COMPLETED
+  DECLINED
+  VOIDED
+  EXPIRED
+}
+
+enum LeaseSignatureRole {
+  TENANT
+  LANDLORD
+}
+
+enum LeaseSignatureStatus {
+  INVITED
+  VIEWED
+  SIGNED
+  DECLINED
+}
+
+model LeaseSigningEnvelope {
+  id               String              @id @default(cuid())
+  leaseId          String
+  status           LeaseSigningStatus  @default(SENT)
+  content          String
+  contentHash      String
+  contentVersion   String              @default("1.0.0")
+  createdById      String
+  sentAt           DateTime            @default(now())
+  expiresAt        DateTime
+  completedAt      DateTime?
+  declinedAt       DateTime?
+  voidedAt         DateTime?
+  voidReason       String?
+  certificate      Json?
+  certificateHash  String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  Lease            Lease               @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  CreatedBy        User                @relation("LeaseSigningEnvelopeCreatedBy", fields: [createdById], references: [id])
+  Signatures       LeaseSignature[]
+
+  @@index([leaseId])
+  @@index([status])
+}
+
+model LeaseSignature {
+  id                   String               @id @default(cuid())
+  envelopeId           String
+  role                 LeaseSignatureRole
+  status               LeaseSignatureStatus @default(INVITED)
+  signerId             String?
+  signerName           String
+  signerEmail          String?
+  tokenHash            String?              @unique
+  tokenExpiresAt       DateTime?
+  viewedAt             DateTime?
+  signedAt             DateTime?
+  declinedAt           DateTime?
+  declineReason        String?
+  typedName            String?
+  consentAcceptedAt    DateTime?
+  consentVersion       String?
+  ipAddress            String?
+  userAgent            String?
+  contentHashAtSigning String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  Envelope             LeaseSigningEnvelope @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  Signer               User?                @relation("LeaseSignatureSigner", fields: [signerId], references: [id])
+
+  @@index([envelopeId])
+  @@index([status])
+  @@index([signerId])
 }

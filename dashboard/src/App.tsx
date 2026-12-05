@@ -26,6 +26,7 @@ const queryClient = new QueryClient();
 import Dashboard from './pages/Dashboard';
 import LoginScreen from './pages/LoginScreen';
 import RegisterScreen from './pages/RegisterScreen';
+const PublicSignPage = lazy(() => import('./pages/PublicSignPage'));
 const TenantScreening = lazy(() => import('./pages/TenantScreening'));
 const ApplicationDetail = lazy(() => import('./pages/ApplicationDetail'));
 const ApplicationForm = lazy(() => import('./pages/ApplicationForm'));
@@ -138,6 +139,15 @@ function App() {
                       {/* Public routes */}
                       <Route path="/login" element={<LoginScreen />} />
                       <Route path="/register" element={<RegisterScreen />} />
+                      {/* Capability-token signing: the token is the credential. */}
+                      <Route
+                        path="/sign/:token"
+                        element={
+                          <Suspense fallback={<div>Loading…</div>}>
+                            <PublicSignPage />
+                          </Suspense>
+                        }
+                      />
                       
                       {/* Protected routes */}
                       <Route path="/" element={

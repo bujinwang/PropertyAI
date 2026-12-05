@@ -143,6 +143,14 @@ export const PUBLIC_API_PATHS: readonly string[] = [
   // returns the same 401 for an unknown channel, a missing secret, and a bad
   // signature (no channel-id probing).
   '/syndication/webhooks/*',
+
+  // --- Lease e-signature capability links (the token is the credential) ---
+  // The tenant signs without an account, so no user JWT can exist. The token in
+  // the path is the capability and is hashed at rest (only sha256(token) is
+  // stored), so a database dump does not yield working links. The router in
+  // src/routes/publicSigning.routes.ts deliberately has no envelopeId route:
+  // the token is the only way to address an envelope.
+  '/signing/*',
 ];
 
 /** True when `path` matches an allowlist entry (exact, or `prefix/*`). */

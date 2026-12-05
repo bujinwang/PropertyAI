@@ -26,7 +26,7 @@ import roiRoutes from './routes/roi.routes';
 import taxDocumentRoutes from './routes/taxDocument.routes';
 import documentRoutes from './routes/document.routes';
 import legalNoticeRoutes from './routes/legalNotice.routes';
-import signatureRoutes from './routes/signature.routes';
+import publicSigningRoutes from './routes/publicSigning.routes';
 import applianceRoutes from './routes/appliance.routes';
 import businessHoursRoutes from './routes/businessHours.routes';
 import emergencyProtocolRoutes from './routes/emergencyProtocol.routes';
@@ -166,7 +166,11 @@ app.use('/api/roi', roiRoutes);
 app.use('/api/tax-document', taxDocumentRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/legal-notices', legalNoticeRoutes);
-app.use('/api/signatures', signatureRoutes);
+// Lease e-signature capability links. No JWT: the token in the path is the
+// credential. The global app.use('/api', requireAuth) guard above still runs,
+// so '/signing/*' is allowlisted in src/middleware/requireAuth.ts. Mounted here
+// so the router is reachable before the routes barrel's terminal 404.
+app.use('/api/signing', publicSigningRoutes);
 app.use('/api/appliances', applianceRoutes);
 app.use('/api/business-hours', businessHoursRoutes);
 app.use('/api/emergency-protocols', emergencyProtocolRoutes);

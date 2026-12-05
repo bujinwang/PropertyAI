@@ -15,6 +15,7 @@ import usersRoutes from './usersRoutes';
 import tenantRoutes from './tenantRoutes';
 import tenantAnalyticsRoutes from './tenantAnalyticsRoutes';
 import leaseRoutes from './leaseRoutes';
+import leaseSigningRoutes from './leaseSigning.routes';
 import maintenanceRoutes from './maintenanceRoutes';
 import folderRoutes from './folder.routes';
 import transactionRoutes from './transactionRoutes';
@@ -106,6 +107,14 @@ router.use(`${API_PREFIX}/mfa`, mfaRoutes); // Multi-factor authentication route
 router.use(`${API_PREFIX}/users`, usersRoutes); // User management routes with inter-service endpoints
 router.use(`${API_PREFIX}/tenants`, tenantRoutes);
 router.use(`${API_PREFIX}/tenant`, tenantAnalyticsRoutes); // NEW: Tenant sentiment analytics routes
+// Lease e-signature envelopes are mounted on their own before the /leases
+// router so the /:leaseId/signing-envelopes subtree never falls through to
+// /leases/:id handlers. Mounted above the terminal 404 below; the terminal
+// handler responds and never calls next(), so order here is load-bearing.
+router.use(
+  `${API_PREFIX}/leases/:leaseId/signing-envelopes`,
+  leaseSigningRoutes
+);
 router.use(`${API_PREFIX}/leases`, leaseRoutes);
 router.use(`${API_PREFIX}/maintenance`, maintenanceRoutes);
 // Dashboard alias: the UI calls /api/maintenance-requests, while the canonical
