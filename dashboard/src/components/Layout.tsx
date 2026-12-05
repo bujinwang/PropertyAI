@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Outlet } from 'react-router-dom';
-import { Box, Toolbar } from '@mui/material';
+import { Box } from '@mui/material';
 import {
   Dashboard as DashboardIcon,
   Analytics as AnalyticsIcon,
@@ -97,10 +97,10 @@ const navigationItems: NavigationItem[] = [
   }),
   createNavigationItem({
     id: 'maintenance',
-    label: 'Maintenance',
+    label: 'Maintenance Triage',
     icon: BuildIcon,
     href: '/maintenance',
-    description: 'Maintenance requests and tracking',
+    description: 'Classify requests and dispatch a vendor',
   }),
   createNavigationItem({
     id: 'maintenance-requests',

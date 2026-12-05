@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import MaintenanceController from '../controllers/maintenanceController';
+import { maintenanceTriageController } from '../controllers/maintenanceTriage.controller';
 import { authMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -28,5 +29,12 @@ router.post(
   authMiddleware.checkRole(['ADMIN', 'PROPERTY_MANAGER']),
   MaintenanceController.assignVendorToWorkOrder
 );
+
+// Triage endpoints. Role and rental tenancy are enforced in the controller
+// because ownership lives on the rental row, not in the JWT. A resident may read
+// their own request through the main routes but not the operator's vendor bench.
+router.get('/:id/triage', authMiddleware.protect, maintenanceTriageController.getTriage);
+router.post('/:id/triage', authMiddleware.protect, maintenanceTriageController.triage);
+router.post('/:id/dispatch', authMiddleware.protect, maintenanceTriageController.dispatch);
 
 export default router;

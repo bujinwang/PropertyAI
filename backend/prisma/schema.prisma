@@ -680,6 +680,7 @@ model MaintenanceRequest {
   Message                    Message[]
   PhotoAnalysis              PhotoAnalysis?
   WorkOrder                  WorkOrder?
+  Triage                     MaintenanceTriage?
   EmergencyAlerts            EmergencyAlert[]
 
   @@index([priority])
@@ -1387,6 +1388,7 @@ model Vendor {
   VendorPerformanceRating VendorPerformanceRating[]
   WorkOrderAssignment     WorkOrderAssignment[]
   WorkOrderQuote          WorkOrderQuote[]
+  TriageRecommendations   MaintenanceTriage[] @relation("TriageRecommendedVendor")
 }
 
 model VendorPayment {
@@ -1524,6 +1526,13 @@ enum MaintenanceStatus {
   ON_HOLD
   COMPLETED
   CANCELLED
+}
+
+enum TriageSeverity {
+  EMERGENCY
+  URGENT
+  ROUTINE
+  LOW
 }
 
 enum PaymentStatus {
@@ -3164,6 +3173,30 @@ model LeaseSigningEnvelope {
 
   @@index([leaseId])
   @@index([status])
+}
+
+model MaintenanceTriage {
+  id                   String             @id @default(cuid())
+  maintenanceRequestId String             @unique
+  version              String
+  severity             TriageSeverity
+  recommendedPriority  Priority
+  category             String
+  responseTargetHours  Int
+  summary              String
+  signals              Json
+  safetyFlags          Json
+  vendorCandidates     Json
+  recommendedVendorId  String?
+  requestUpdatedAt     DateTime
+  aiAssisted           Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  MaintenanceRequest   MaintenanceRequest @relation(fields: [maintenanceRequestId], references: [id], onDelete: Cascade)
+  RecommendedVendor    Vendor?            @relation("TriageRecommendedVendor", fields: [recommendedVendorId], references: [id], onDelete: SetNull)
+
+  @@index([severity])
+  @@index([recommendedVendorId])
 }
 
 model LeaseSignature {
