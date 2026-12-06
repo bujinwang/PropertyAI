@@ -26,6 +26,7 @@ import {
   writeMarketAnalysisAudit,
 } from '../services/marketAnalysis.service';
 import { virtualStagingController } from '../controllers/virtualStaging.controller';
+import { photoFactService, PhotoFactError } from '../services/photoFact.service';
 
 
 const router = Router();
@@ -1149,6 +1150,146 @@ router.post(
   authenticateToken,
   requireRentalAccess(rentalIdFromParams),
   virtualStagingController.create.bind(virtualStagingController)
+);
+
+// ---------------------------------------------------------------------------
+// Photo-to-listing fact extraction (roadmap T2.11)
+//
+// A vision model proposes amenities and appliances from ONE stored rental
+// photo; a human explicitly applies the subset they accept. Material facts
+// (bedrooms, bathrooms, size, rent, schools, safety, neighborhood, protected
+// class suitability) are never read from a photo and are never returned here.
+// The PhotoListingAnalysis row is the provenance: no completed row, no facts.
+// ---------------------------------------------------------------------------
+const parsePhotoImageId = (raw: string): number | null => {
+  if (!/^\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+const sendPhotoFactError = (res: Response, error: unknown): void => {
+  if (error instanceof PhotoFactError) {
+    res.status(error.statusCode).json({
+      success: false,
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.violations ? { violations: error.violations } : {}),
+      },
+    });
+    return;
+  }
+
+  // Provider and database details can carry upstream payloads or keys; only the
+  // generic failure leaves this process.
+  console.error('Unexpected photo fact extraction error:', error);
+  res.status(500).json({
+    success: false,
+    error: {
+      code: 'PHOTO_ANALYSIS_FAILED',
+      message: 'Photo fact extraction is unavailable right now.',
+    },
+  });
+};
+
+router.get(
+  '/listings/:rentalId/photos/analyses',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const items = await photoFactService.listAnalyses(req.params.rentalId);
+      res.json({ success: true, data: { items } });
+    } catch (error) {
+      sendPhotoFactError(res, error);
+    }
+  }
+);
+
+router.post(
+  '/listings/:rentalId/photos/:imageId/analyze',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  async (req: Request, res: Response): Promise<void> => {
+    const rentalId = req.params.rentalId;
+    const imageId = parsePhotoImageId(req.params.imageId);
+    if (imageId === null) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'A positive numeric photo id is required.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const { analysis, image } = await photoFactService.analyzePhoto({
+        rentalId,
+        imageId,
+        actorId: req.user!.id,
+      });
+
+      stampAIDisclosure(req, res, {
+        outputType: AIOutputType.IMAGE_ANALYSIS,
+        provider: AIProvider.GOOGLE,
+        modelName: analysis.model,
+        outputEntityType: 'RentalImage',
+        outputId: String(imageId),
+        toolName: 'photo-fact-extraction',
+      });
+
+      try {
+        await prisma.aIUsageLog.create({
+          data: {
+            userId: req.user?.id ?? null,
+            toolName: 'photo_fact_extraction',
+            input: JSON.stringify({ rentalId, imageId }),
+            output: JSON.stringify({
+              analysisId: analysis.id,
+              roomType: analysis.roomType,
+              observationCount: Array.isArray(analysis.observations)
+                ? analysis.observations.length
+                : 0,
+              proposedAmenities: analysis.proposedAmenities,
+              proposedAppliances: analysis.proposedAppliances,
+            }),
+          },
+        });
+      } catch (usageError) {
+        // Usage telemetry is best-effort; it must not fail a completed analysis.
+        console.error('Failed to persist photo fact AI usage:', usageError);
+      }
+
+      res.json({ success: true, data: { analysis, image } });
+    } catch (error) {
+      sendPhotoFactError(res, error);
+    }
+  }
+);
+
+router.post(
+  '/listings/:rentalId/photos/analyses/:analysisId/apply',
+  authenticateToken,
+  requireRentalAccess(rentalIdFromParams),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      // Only amenities/appliances are read. A human applying facts is not model
+      // output, so this route deliberately stamps no AI disclosure.
+      const requested = (req.body ?? {}) as { amenities?: unknown; appliances?: unknown };
+      const result = await photoFactService.applyFacts({
+        rentalId: req.params.rentalId,
+        analysisId: req.params.analysisId,
+        actorId: req.user!.id,
+        amenities: requested.amenities,
+        appliances: requested.appliances,
+      });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      sendPhotoFactError(res, error);
+    }
+  }
 );
 
 export default router;

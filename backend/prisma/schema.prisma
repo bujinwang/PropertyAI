@@ -936,6 +936,7 @@ model Rental {
   PredictiveMaintenances   PredictiveMaintenance[]
   RentalImages             RentalImage[]
   VirtualStagedImages      VirtualStagedImage[]
+  PhotoListingAnalyses     PhotoListingAnalysis[]
   Visitors                 Visitor[]
   SmsContacts              SmsContact[]
   SmsCampaigns             SmsCampaign[]
@@ -987,8 +988,9 @@ model RentalImage {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  Rental              Rental              @relation(fields: [rentalId], references: [id])
-  VirtualStagedImages VirtualStagedImage[]
+  Rental               Rental                @relation(fields: [rentalId], references: [id])
+  VirtualStagedImages  VirtualStagedImage[]
+  PhotoListingAnalyses PhotoListingAnalysis[]
 
   @@index([rentalId])
   @@index([isFeatured])
@@ -1439,7 +1441,9 @@ model User {
   // Bulk SMS
   SmsContacts      SmsContact[]      @relation("SmsContactUser")
   SmsCampaigns     SmsCampaign[]     @relation("SmsCampaignCreator")
-  VirtualStagedImages VirtualStagedImage[] @relation("VirtualStagingRequester")
+  VirtualStagedImages     VirtualStagedImage[]   @relation("VirtualStagingRequester")
+  PhotoListingAnalyses    PhotoListingAnalysis[] @relation("PhotoListingAnalysisRequester")
+  AppliedPhotoFactAnalyses PhotoListingAnalysis[] @relation("PhotoListingAnalysisAppliedBy")
   ListingPublications ListingPublication[] @relation("ListingPublicationCreatedBy")
   SmsMessagesSent  SmsMessage[]      @relation("SmsMessageSentBy")
   SmsConsentEvents SmsConsentEvent[] @relation("SmsConsentEventActor")
@@ -3245,6 +3249,68 @@ model VirtualStagedImage {
   @@index([rentalId, createdAt])
   @@index([status])
   @@index([sourceImageId])
+}
+
+enum PhotoFactStatus {
+  PENDING
+  COMPLETED
+  BLOCKED
+  FAILED
+}
+
+enum PhotoRoomType {
+  LIVING_ROOM
+  BEDROOM
+  KITCHEN
+  DINING_ROOM
+  BATHROOM
+  HOME_OFFICE
+  OUTDOOR
+  OTHER
+}
+
+/// One vision-model read of a rental photo. The row is the provenance for every
+/// extracted feature: what was observed, what was proposed, and what a human
+/// actually applied to the listing. A photo without a completed row is not an
+/// accepted source of listing facts.
+model PhotoListingAnalysis {
+  id                 String          @id @default(cuid())
+  rentalId           String
+  imageId            Int
+  imageUrl           String
+  provider           String
+  model              String
+  status             PhotoFactStatus @default(PENDING)
+  promptHash         String
+  roomType           PhotoRoomType?
+  condition          String?
+  lighting           String?
+  observations       Json?
+  proposedAmenities  String[]        @default([])
+  proposedAppliances String[]        @default([])
+  warnings           Json?
+  /// Set when status is BLOCKED: FAIR_HOUSING_VIOLATION, PROVIDER_NOT_CONFIGURED.
+  blockReason        String?
+  violations         Json?
+  disclosureLabel    String          @default("AI-extracted from photo")
+  disclosureRequired Boolean         @default(true)
+  errorMessage       String?
+  requestedById      String
+  createdAt          DateTime        @default(now())
+  completedAt        DateTime?
+  appliedAt          DateTime?
+  appliedById        String?
+  appliedAmenities   String[]        @default([])
+  appliedAppliances  String[]        @default([])
+  Rental             Rental          @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  Image              RentalImage     @relation(fields: [imageId], references: [id], onDelete: Cascade)
+  RequestedBy        User            @relation("PhotoListingAnalysisRequester", fields: [requestedById], references: [id])
+  AppliedBy          User?           @relation("PhotoListingAnalysisAppliedBy", fields: [appliedById], references: [id], onDelete: SetNull)
+
+  @@index([rentalId, createdAt])
+  @@index([imageId])
+  @@index([status])
+  @@index([appliedById])
 }
 
 enum LeaseSigningStatus {
