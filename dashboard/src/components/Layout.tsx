@@ -188,7 +188,7 @@ const navigationItems: NavigationItem[] = [
     label: 'Tenant Management',
     icon: PeopleIcon,
     href: '/tenant-screening',
-    description: 'Tenant screening and management',
+    description: 'Screening decisions and tenant applications',
     role: 'manager',
   }),
   createNavigationItem({

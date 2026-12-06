@@ -14,6 +14,7 @@ import {
 } from '@mui/material';
 import type { SnackbarCloseReason } from '@mui/material/Snackbar';
 import { getRentals, type Rental } from '../../services/rentalService';
+import ScreeningCasePanel from './ScreeningCasePanel';
 import ScreeningCriteriaPanel from './ScreeningCriteriaPanel';
 import ScansAndFlagsPanel from './ScansAndFlagsPanel';
 import AIDisclosuresPanel from './AIDisclosuresPanel';
@@ -93,9 +94,9 @@ const CompliancePage: React.FC = () => {
         Compliance
       </Typography>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-        Fair-housing screening criteria, listing-copy scans, AI disclosure acknowledgments, grounded listing
-        copy, the market analysis computed from your own listings and signed leases, and virtual staging that
-        keeps its disclosure label attached to every rendered image.
+        Screening decisions and fair-housing reports, screening criteria, listing-copy scans, AI disclosure
+        acknowledgments, grounded listing copy, the market analysis computed from your own listings and signed
+        leases, and virtual staging that keeps its disclosure label attached to every rendered image.
       </Typography>
 
       {rentalsError && (
@@ -133,6 +134,7 @@ const CompliancePage: React.FC = () => {
 
           <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
             <Tabs value={tab} onChange={(_event, value: number) => setTab(value)}>
+              <Tab label="Screening decisions" />
               <Tab label="Screening criteria" />
               <Tab label="Scans & flags" />
               <Tab label="AI disclosures" />
@@ -143,13 +145,16 @@ const CompliancePage: React.FC = () => {
           </Box>
 
           {tab === 0 && (
-            <ScreeningCriteriaPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
+            <ScreeningCasePanel key={rentalId} rentalId={rentalId} showToast={showToast} />
           )}
           {tab === 1 && (
+            <ScreeningCriteriaPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
+          )}
+          {tab === 2 && (
             <ScansAndFlagsPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
           )}
-          {tab === 2 && <AIDisclosuresPanel showToast={showToast} />}
-          {tab === 3 && (
+          {tab === 3 && <AIDisclosuresPanel showToast={showToast} />}
+          {tab === 4 && (
             <GroundedListingPanel
               key={rentalId}
               rentalId={rentalId}
@@ -157,10 +162,10 @@ const CompliancePage: React.FC = () => {
               showToast={showToast}
             />
           )}
-          {tab === 4 && (
+          {tab === 5 && (
             <MarketAnalysisPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
           )}
-          {tab === 5 && (
+          {tab === 6 && (
             <StagingPanel key={rentalId} rentalId={rentalId} showToast={showToast} />
           )}
         </>

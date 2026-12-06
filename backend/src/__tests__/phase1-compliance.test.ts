@@ -301,6 +301,21 @@ describe('Phase 1 compliance guardrails', () => {
       expect(audit?.correlationId).toBe(report.id);
     });
 
+    it('preserves 409 when a second decision is attempted through the legacy route', async () => {
+      const res = await request(app)
+        .post('/api/compliance/screening-decisions')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({
+          screeningReportId: report.id,
+          decision: 'RECOMMENDED',
+          decidedById: adminUser.id,
+          rationale: 'Second pass.',
+        });
+
+      expect(res.status).toBe(409);
+      expect(res.body.message).toMatch(/immutable/i);
+    });
+
     it('returns the decision for a screening report and 404s for an unknown one', async () => {
       const found = await request(app)
         .get('/api/compliance/screening-decisions/' + report.id)
@@ -346,6 +361,19 @@ describe('Phase 1 compliance guardrails', () => {
           provider: 'TEST_CRA',
           permissiblePurpose: 'TENANT_SCREENING',
           score: 540,
+        },
+      });
+
+      // A pre-adverse notice requires a recorded denial. The enforcement suite
+      // covers the decision API; this fixture only needs the upstream record.
+      await prisma.screeningDecisionRecord.create({
+        data: {
+          screeningReportId: report.id,
+          criteriaId: criteria.id,
+          decision: 'REJECTED',
+          decidedById: adminUser.id,
+          rationale: 'Credit score below the published minimum',
+          reasonCodes: ['CREDIT_SCORE_BELOW_MINIMUM'],
         },
       });
     });

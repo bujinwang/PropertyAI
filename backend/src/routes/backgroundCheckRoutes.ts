@@ -3,6 +3,7 @@ import { UserRole } from '@prisma/client';
 import * as backgroundCheckController from '../controllers/backgroundCheckController';
 import { authMiddleware } from '../middleware/authMiddleware';
 import { rbacMiddleware } from '../middleware/rbacMiddleware';
+import { requireRentalAccess, rentalIdFromApplication } from '../middleware/complianceAccess';
 
 const router = express.Router();
 
@@ -15,6 +16,9 @@ router.post(
   '/',
   authMiddleware.protect,
   rbacMiddleware([UserRole.ADMIN, UserRole.PROPERTY_MANAGER]),
+  // A property manager may screen applicants for their own rentals only. The
+  // resolver looks the application up and uses its rental, never a body rentalId.
+  requireRentalAccess(rentalIdFromApplication),
   backgroundCheckController.performCheck
 );
 

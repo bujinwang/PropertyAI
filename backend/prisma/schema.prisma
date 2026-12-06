@@ -2856,12 +2856,26 @@ model ScreeningDecisionRecord {
   modelVersion String?
   decidedById String?
   decidedAt   DateTime              @default(now())
+  /// The deterministic evaluation the human saw before deciding. Stored as a
+  /// snapshot so a later rule change cannot rewrite what the decision was based
+  /// on. See screeningEvaluation.service.ts for the versioned shape.
+  evaluationVersion String?
+  evaluation        Json?
+  /// Machine-readable adverse reasons drawn from the evaluation. Empty for an
+  /// approval. The fair-housing report aggregates these; the rationale remains
+  /// the human's individualized explanation.
+  reasonCodes   String[] @default([])
+  /// Present when the applicant's criminal history required an individualized
+  /// assessment under HUD guidance.
+  individualizedAssessment String?
   ScreeningReport ScreeningReport     @relation("ScreeningDecisionReport", fields: [screeningReportId], references: [id])
   Criteria     ScreeningCriteria?   @relation("ScreeningDecisionCriteria", fields: [criteriaId], references: [id])
   DecidedBy   User?                @relation("ScreeningDecisionDecidedBy", fields: [decidedById], references: [id])
   AuditRecords FairHousingAudit[] @relation("FairHousingAuditDecision")
 
   @@index([criteriaId])
+  @@index([decision])
+  @@index([decidedAt])
 }
 
 model AdverseActionNotice {
@@ -2880,6 +2894,10 @@ model AdverseActionNotice {
   disputeRightsUrl   String?
   reportCopyUrl      String?
   summaryOfRightsUrl String?
+  /// Machine-readable reasons copied from the denial decision. FCRA notices
+  /// must state specific reasons, and storing codes (not only prose) lets the
+  /// fair-housing report count which written rules actually drove denials.
+  reasonCodes        String[]             @default([])
   occurredAt         DateTime             @default(now())
   Application        Application? @relation("AdverseActionNoticeApplication", fields: [applicationId], references: [id])
   ScreeningReport    ScreeningReport? @relation("AdverseActionNoticeReport", fields: [screeningReportId], references: [id])

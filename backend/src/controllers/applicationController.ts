@@ -150,9 +150,17 @@ class ApplicationController {
         }
       }
 
+      // A new application always starts PENDING. Status is not a creation
+      // field: accepting it here would let an applicant (or an operator filing
+      // on their behalf) file an already-rejected or already-approved
+      // application and bypass the screening-decision guard on update.
+      const writable = pickWritable(body);
+      delete writable.status;
+
       const application = await prisma.application.create({
         data: {
-          ...pickWritable(body),
+          ...writable,
+          status: ApplicationStatus.PENDING,
           rentalId,
           applicantId,
           screeningCriteriaId: activeCriteria?.id ?? null,
@@ -235,6 +243,23 @@ class ApplicationController {
         const valid = Object.values(ApplicationStatus) as string[];
         if (!valid.includes(String(data.status))) {
           res.status(400).json({ error: 'Invalid status' });
+          return;
+        }
+      }
+
+      // A screened applicant is never rejected by flipping a status field. The
+      // denial must exist as an immutable ScreeningDecisionRecord first, so the
+      // reason, the criteria version, and the deciding human are on file.
+      if (data.status === ApplicationStatus.REJECTED) {
+        const report = await prisma.screeningReport.findUnique({
+          where: { applicationId: existing.id },
+          select: { id: true, DecisionRecord: { select: { decision: true } } },
+        });
+        if (report && report.DecisionRecord?.decision !== 'REJECTED') {
+          res.status(409).json({
+            error:
+              'Record a REJECTED screening decision for this application before changing its status.',
+          });
           return;
         }
       }

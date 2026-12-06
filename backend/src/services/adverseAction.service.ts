@@ -40,13 +40,52 @@ export class AdverseActionService {
     summaryOfRightsUrl: string;
     disputeWindowDays?: number;
   }) {
+    const report = await prisma.screeningReport.findUnique({
+      where: { id: data.screeningReportId },
+      select: {
+        id: true,
+        applicationId: true,
+        DecisionRecord: { select: { decision: true, reasonCodes: true } },
+        Application: { select: { id: true, rentalId: true } },
+      },
+    });
+    if (!report) {
+      throw new AdverseActionError(404, 'Screening report not found');
+    }
+    if (report.Application.id !== data.applicationId) {
+      throw new AdverseActionError(409, 'The screening report does not belong to this application');
+    }
+    if (data.rentalId !== report.Application.rentalId) {
+      throw new AdverseActionError(409, 'The rental does not match the application');
+    }
+    // FCRA sequencing is not a UI convention: a pre-adverse notice is the first
+    // step of an adverse action, so a recorded REJECTED decision must exist. The
+    // old route let an operator send the notice with no decision at all.
+    if (!report.DecisionRecord || report.DecisionRecord.decision !== 'REJECTED') {
+      throw new AdverseActionError(
+        409,
+        'A pre-adverse notice requires a recorded REJECTED screening decision for this report.'
+      );
+    }
+
     const disputeWindowDays = data.disputeWindowDays ?? 5;
+    // A zero or negative window would create a notice whose dispute period is
+    // already closed when it is issued, defeating the §615(a) opportunity to
+    // dispute. Keep the range short and explicit; default remains five days.
+    if (
+      typeof disputeWindowDays !== 'number' ||
+      !Number.isInteger(disputeWindowDays) ||
+      disputeWindowDays < 1 ||
+      disputeWindowDays > 30
+    ) {
+      throw new AdverseActionError(400, 'disputeWindowDays must be an integer between 1 and 30');
+    }
     const disputeDeadlineAt = new Date(Date.now() + disputeWindowDays * 24 * 60 * 60 * 1000);
 
     const notice = await prisma.adverseActionNotice.create({
       data: {
         applicationId: data.applicationId,
-        rentalId: data.rentalId,
+        rentalId: report.Application.rentalId,
         screeningReportId: data.screeningReportId,
         stage: AdverseActionStage.PRE_ADVERSE,
         disputeDeadlineAt,
@@ -57,6 +96,7 @@ export class AdverseActionService {
         disputeRightsUrl: data.disputeRightsUrl,
         reportCopyUrl: data.reportCopyUrl,
         summaryOfRightsUrl: data.summaryOfRightsUrl,
+        reasonCodes: report.DecisionRecord.reasonCodes,
         occurredAt: new Date(),
       },
       include: {
@@ -66,18 +106,30 @@ export class AdverseActionService {
       },
     });
 
-    await prisma.auditEntry.create({
-      data: {
-        action: 'PRE_ADVERSE_NOTICE_CREATED',
-        entityType: 'AdverseActionNotice',
-        entityId: notice.id,
-        complianceType: 'FCRA',
-        severity: 'INFO',
-        ipAddress: '',
-        userAgent: '',
-        details: { applicationId: data.applicationId },
-      },
-    });
+    // The notice is the deliverable. A failed audit write must not produce a
+    // 500 that makes the operator send the same notice twice.
+    try {
+      await prisma.auditEntry.create({
+        data: {
+          action: 'PRE_ADVERSE_NOTICE_CREATED',
+          actionType: 'ADVERSE_ACTION',
+          entityType: 'AdverseActionNotice',
+          entityId: notice.id,
+          correlationId: data.screeningReportId,
+          complianceType: 'FCRA',
+          severity: 'INFO',
+          ipAddress: '',
+          userAgent: '',
+          details: {
+            applicationId: data.applicationId,
+            reasonCodes: notice.reasonCodes,
+            disputeDeadlineAt: notice.disputeDeadlineAt?.toISOString() ?? null,
+          },
+        },
+      });
+    } catch (error) {
+      console.error('Failed to record PRE_ADVERSE_NOTICE_CREATED audit for notice ' + notice.id, error);
+    }
 
     return notice;
   }

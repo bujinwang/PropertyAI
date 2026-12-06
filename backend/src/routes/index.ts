@@ -26,6 +26,7 @@ import aiRoutes from './ai.routes'; // ✅ Changed from './aiRoutes'
 // resolve instead of falling through to the older router.
 import aiDisclosureRoutes from './aiDisclosure.routes';
 import complianceRoutes from './compliance.routes';
+import screeningRoutes from './screening.routes';
 import knowledgeBaseRoutes from './knowledgeBaseRoutes';
 import suggestionRoutes from './suggestionRoutes';
 import transcriptionRoutes from './transcriptionRoutes';
@@ -128,6 +129,9 @@ router.use(`${API_PREFIX}/password-reset`, passwordResetRoutes);
 router.use(`${API_PREFIX}/ai`, aiDisclosureRoutes);
 router.use(`${API_PREFIX}/ai`, aiRoutes);
 router.use(`${API_PREFIX}/compliance`, complianceRoutes);
+// T1.7 screening workflow: case file, worksheet, and the human decision. Kept
+// as its own mount because the paths are application-scoped, not criteria-scoped.
+router.use(`${API_PREFIX}/screening`, screeningRoutes);
 router.use(`${API_PREFIX}/knowledge-base`, knowledgeBaseRoutes);
 router.use(`${API_PREFIX}/suggestions`, suggestionRoutes);
 router.use(`${API_PREFIX}/transcriptions`, transcriptionRoutes);

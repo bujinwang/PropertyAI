@@ -34,6 +34,7 @@ describe('Adverse-action enforcement', () => {
   let rental: any;
   let application: any;
   let report: any;
+  let criteria: any;
   let adminToken: string;
 
   const craFields = () => ({
@@ -98,13 +99,29 @@ describe('Adverse-action enforcement', () => {
       },
     });
 
+    criteria = await prisma.screeningCriteria.create({
+      data: {
+        rentalId: rental.id,
+        version: 1,
+        isActive: true,
+        minCreditScore: 620,
+        maxRentToIncome: 0.4,
+        writtenById: adminUser.id,
+      },
+    });
+
     application = await prisma.application.create({
-      data: { rentalId: rental.id, applicantId: tenantUser.id },
+      data: {
+        rentalId: rental.id,
+        applicantId: tenantUser.id,
+        screeningCriteriaId: criteria.id,
+      },
     });
 
     report = await prisma.screeningReport.create({
       data: {
         applicationId: application.id,
+        criteriaId: criteria.id,
         provider: 'TEST_CRA',
         permissiblePurpose: 'TENANT_SCREENING',
         score: 540,
@@ -327,7 +344,7 @@ describe('Adverse-action enforcement', () => {
     expect(fairHousing!.applicationId).toBe(application.id);
     expect(fairHousing!.actorId).toBe(adminUser.id);
     expect(fairHousing!.decisionId).toBe(decisionRecord.id);
-    expect(fairHousing!.criteriaId).toBeNull();
+    expect(fairHousing!.criteriaId).toBe(criteria.id);
     expect(fairHousing!.metadata).toMatchObject({
       decision: 'REJECTED',
       aiAssisted: true,

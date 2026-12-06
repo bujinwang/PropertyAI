@@ -45,8 +45,10 @@ describe('Screening enforcement', () => {
   let unconsentedTenant: any;
   let adminToken: string;
   let tenantToken: string;
+  let outsiderToken: string;
 
   let rentalNoCriteria: any;
+  let rentalStatusInjection: any;
   let rentalInactiveCriteria: any;
   let rentalActiveCriteria: any;
   let rentalForChecks: any;
@@ -57,6 +59,9 @@ describe('Screening enforcement', () => {
   let consent: any;
   let applicationWithConsent: any;
   let applicationWithoutConsent: any;
+  let rentalPinned: any;
+  let pinnedCriteria: any;
+  let applicationPinned: any;
 
   beforeAll(async () => {
     server = await new Promise<http.Server>((resolve) => {
@@ -96,6 +101,16 @@ describe('Screening enforcement', () => {
       },
     });
 
+    const outsider = await prisma.user.create({
+      data: {
+        email: 'screening-outsider@example.com',
+        password: hashedPassword,
+        role: 'PROPERTY_MANAGER',
+        firstName: 'Other',
+        lastName: 'Manager',
+      },
+    });
+
     // Signed directly so the tests do not depend on the login throttle.
     adminToken = jwt.sign(
       { id: adminUser.id, role: adminUser.role },
@@ -104,6 +119,11 @@ describe('Screening enforcement', () => {
     );
     tenantToken = jwt.sign(
       { id: tenantUser.id, role: tenantUser.role },
+      process.env.JWT_SECRET as string,
+      { expiresIn: '1h' }
+    );
+    outsiderToken = jwt.sign(
+      { id: outsider.id, role: outsider.role },
       process.env.JWT_SECRET as string,
       { expiresIn: '1h' }
     );
@@ -124,6 +144,9 @@ describe('Screening enforcement', () => {
 
     rentalNoCriteria = await prisma.rental.create({
       data: rentalData('No Criteria Unit', 'screening-no-criteria'),
+    });
+    rentalStatusInjection = await prisma.rental.create({
+      data: rentalData('Status Injection Unit', 'screening-status-injection'),
     });
     rentalInactiveCriteria = await prisma.rental.create({
       data: rentalData('Inactive Criteria Unit', 'screening-inactive-criteria'),
@@ -169,6 +192,29 @@ describe('Screening enforcement', () => {
     applicationWithoutConsent = await prisma.application.create({
       data: { rentalId: rentalForChecks.id, applicantId: unconsentedTenant.id },
     });
+
+    // A rental with criteria, and an application filed against v2 explicitly.
+    // The check must use this pinned version rather than whatever is active
+    // later, and a recorded decision must lock the report.
+    rentalPinned = await prisma.rental.create({
+      data: rentalData('Pinned Criteria Unit', 'screening-pinned-criteria'),
+    });
+    pinnedCriteria = await prisma.screeningCriteria.create({
+      data: {
+        rentalId: rentalPinned.id,
+        version: 2,
+        isActive: true,
+        minCreditScore: 640,
+        writtenById: adminUser.id,
+      },
+    });
+    applicationPinned = await prisma.application.create({
+      data: {
+        rentalId: rentalPinned.id,
+        applicantId: tenantUser.id,
+        screeningCriteriaId: pinnedCriteria.id,
+      },
+    });
   });
 
   afterAll(async () => {
@@ -208,6 +254,20 @@ describe('Screening enforcement', () => {
       expect(inactiveCriteria.id).toBeTruthy();
     });
 
+    it('ignores a status supplied at creation so a new application is always PENDING', async () => {
+      const res = await request(app)
+        .post('/api/applications')
+        .set('Authorization', 'Bearer ' + tenantToken)
+        .send({ rentalId: rentalStatusInjection.id, status: 'REJECTED', notes: 'Test filing' });
+
+      expect(res.status).toBe(201);
+      expect(res.body.status).toBe('PENDING');
+      expect(res.body.notes).toBe('Test filing');
+
+      const stored = await prisma.application.findUnique({ where: { id: res.body.id } });
+      expect(stored?.status).toBe('PENDING');
+    });
+
     it('pins the active criteria id on the created application', async () => {
       const res = await request(app)
         .post('/api/applications')
@@ -243,6 +303,17 @@ describe('Screening enforcement', () => {
         .set('Authorization', 'Bearer ' + tenantToken)
         .send({ applicationId: applicationWithConsent.id });
       expect(res.status).toBe(403);
+    });
+
+    it('refuses a manager who does not operate the rental', async () => {
+      const res = await request(app)
+        .post('/api/background-checks')
+        .set('Authorization', 'Bearer ' + outsiderToken)
+        .send({ applicationId: applicationWithConsent.id });
+
+      expect(res.status).toBe(403);
+      expect(runTransunionCheck).not.toHaveBeenCalled();
+      expect(runExperianCheck).not.toHaveBeenCalled();
     });
 
     it('404s for an unknown application', async () => {
@@ -293,6 +364,86 @@ describe('Screening enforcement', () => {
 
       expect(runTransunionCheck).toHaveBeenCalledWith(tenantUser.id);
       expect(runExperianCheck).toHaveBeenCalledWith(tenantUser.id);
+    });
+
+    it('uses the criteria pinned on the application and locks the report after a decision', async () => {
+      runTransunionCheck.mockResolvedValue(RAW_PROVIDER_RESULT);
+      runExperianCheck.mockResolvedValue(RAW_PROVIDER_RESULT);
+
+      const res = await postCheck(applicationPinned.id);
+      expect(res.status).toBe(201);
+
+      const report = await prisma.screeningReport.findUnique({
+        where: { applicationId: applicationPinned.id },
+      });
+      expect(report).not.toBeNull();
+      expect(report?.criteriaId).toBe(pinnedCriteria.id);
+
+      await prisma.screeningDecisionRecord.create({
+        data: {
+          screeningReportId: report!.id,
+          decision: 'REJECTED',
+          criteriaId: pinnedCriteria.id,
+          rationale: 'Credit score is below the published minimum.',
+          decidedById: adminUser.id,
+        },
+      });
+
+      const callsBefore = runTransunionCheck.mock.calls.length;
+      const again = await postCheck(applicationPinned.id);
+      expect(again.status).toBe(409);
+      expect(again.body.message).toMatch(/already recorded/i);
+      expect(runTransunionCheck.mock.calls.length).toBe(callsBefore);
+    });
+
+    it('attaches the pinned criteria to a legacy report that predates pinning', async () => {
+      runTransunionCheck.mockResolvedValue(RAW_PROVIDER_RESULT);
+      runExperianCheck.mockResolvedValue(RAW_PROVIDER_RESULT);
+
+      const legacyRental = await prisma.rental.create({
+        data: {
+          title: 'Legacy Report Unit',
+          address: '2 Screening Way',
+          city: 'Springfield',
+          state: 'IL',
+          zipCode: '62701',
+          propertyType: 'APARTMENT',
+          rent: 1400,
+          slug: 'screening-legacy-report',
+          managerId: adminUser.id,
+          ownerId: adminUser.id,
+          createdById: adminUser.id,
+        },
+      });
+      const legacyCriteria = await prisma.screeningCriteria.create({
+        data: {
+          rentalId: legacyRental.id,
+          version: 1,
+          isActive: true,
+          minCreditScore: 600,
+          writtenById: adminUser.id,
+        },
+      });
+      const legacyApplication = await prisma.application.create({
+        data: { rentalId: legacyRental.id, applicantId: tenantUser.id },
+      });
+      await prisma.screeningReport.create({
+        data: {
+          applicationId: legacyApplication.id,
+          criteriaId: null,
+          consentId: consent.id,
+          provider: 'LEGACY_CRA',
+          permissiblePurpose: 'TENANT_SCREENING',
+        },
+      });
+
+      const res = await postCheck(legacyApplication.id);
+      expect(res.status).toBe(201);
+
+      const refreshed = await prisma.screeningReport.findUnique({
+        where: { applicationId: legacyApplication.id },
+      });
+      expect(refreshed?.criteriaId).toBe(legacyCriteria.id);
     });
 
     it('returns 502 without echoing the provider error', async () => {

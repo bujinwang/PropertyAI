@@ -5,6 +5,7 @@ import { screeningDecisionController } from '../controllers/screeningDecision.co
 import { adverseActionController } from '../controllers/adverseAction.controller';
 import { fairHousingAuditController } from '../controllers/fairHousingAudit.controller';
 import { complianceScanController } from '../controllers/complianceScan.controller';
+import { screeningCaseController } from '../controllers/screeningCase.controller';
 import { authMiddleware } from '../middleware/authMiddleware';
 import {
   requireRentalAccess,
@@ -97,6 +98,14 @@ router.get(
   '/adverse-action/application/:applicationId',
   requireNoticeAccess,
   adverseActionController.listForApplication.bind(adverseActionController)
+);
+
+// Rule-application report over recorded screening decisions. This is an
+// aggregate of what decision-makers did, not a protected-class impact analysis.
+router.get(
+  '/fair-housing-report',
+  requireRentalAccess(rentalIdFromBodyParamsOrQuery),
+  screeningCaseController.fairHousingReport.bind(screeningCaseController)
 );
 
 // Fair housing audit trail (append-only). The application-scoped route is

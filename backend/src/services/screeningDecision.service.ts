@@ -1,77 +1,206 @@
+import { Prisma, ScreeningDecision } from '@prisma/client';
 import { prisma } from '../config/database';
-import { ScreeningDecision } from '@prisma/client';
 import { fairHousingAuditService } from './fairHousingAudit.service';
+import {
+  evaluateScreeningReport,
+  type ScreeningEvaluation,
+} from './screeningEvaluation.service';
+
+/**
+ * Error carrying the HTTP status the controller should surface. A missing
+ * report is 404; a decision that contradicts the written criteria or the
+ * worksheet is a 409, not a malformed request.
+ */
+export class ScreeningDecisionError extends Error {
+  statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = 'ScreeningDecisionError';
+    this.statusCode = statusCode;
+  }
+}
+
+const nonEmpty = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 
 export class ScreeningDecisionService {
+  /**
+   * Record the human decision for a screening report.
+   *
+   * The evaluation snapshot is produced here, from the report and the criteria
+   * version the report was pulled under — not accepted from the client. That
+   * keeps the evidence trail independent of whatever the caller claims to have
+   * seen, and means a later rule change cannot rewrite the basis of an old
+   * decision.
+   */
   async createDecision(data: {
     screeningReportId: string;
     decision: ScreeningDecision;
     decidedById: string;
     rationale?: string;
+    individualizedAssessment?: string;
     aiAssisted?: boolean;
     modelVersion?: string;
   }) {
-    if (data.decision === ScreeningDecision.REJECTED && (!data.rationale || data.rationale.trim() === '')) {
-      throw new Error('REJECTED decisions must have a non-empty rationale (fair-housing compliance)');
-    }
-
     const report = await prisma.screeningReport.findUnique({
       where: { id: data.screeningReportId },
-      select: {
-        id: true,
-        criteriaId: true,
-        applicationId: true,
-        Application: { select: { rentalId: true } },
-      },
-    });
-    if (!report) {
-      throw new Error('Screening report not found');
-    }
-
-    const decisionRecord = await prisma.screeningDecisionRecord.create({
-      data: {
-        screeningReportId: data.screeningReportId,
-        // The decision inherits the criteria version the report was pulled under.
-        // Storing it here means the standard applied can be read from the decision
-        // alone, even if the report were ever unlinked.
-        criteriaId: report.criteriaId,
-        decision: data.decision,
-        rationale: data.rationale,
-        aiAssisted: data.aiAssisted ?? false,
-        modelVersion: data.modelVersion,
-        decidedById: data.decidedById,
-        decidedAt: new Date(),
-      },
       include: {
-        DecidedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
-        Criteria: { select: { id: true, version: true, minCreditScore: true, maxRentToIncome: true } },
-        AuditRecords: { select: { id: true, action: true, occurredAt: true } },
-      },
-    });
-
-    await prisma.auditEntry.create({
-      data: {
-        action: 'SCREENING_DECISION_' + data.decision,
-        actionType: 'SCREENING_DECISION',
-        // The report id is the correlation key for the whole chain: report ->
-        // decision -> adverse-action notice. `GET /api/audit/correlation/:id`
-        // returns it in order.
-        correlationId: data.screeningReportId,
-        entityType: 'ScreeningReport',
-        entityId: data.screeningReportId,
-        entitySubType: 'ScreeningDecisionRecord',
-        complianceType: 'FAIR_HOUSING',
-        severity: 'INFO',
-        ipAddress: '',
-        userAgent: '',
-        details: {
-          decisionId: decisionRecord.id,
-          decision: data.decision,
-          rationale: data.rationale,
-          criteriaId: report.criteriaId,
+        Criteria: true,
+        Application: {
+          select: {
+            id: true,
+            rentalId: true,
+            screeningCriteriaId: true,
+            Rental: { select: { id: true, title: true, rent: true } },
+          },
         },
       },
     });
+    if (!report) {
+      throw new ScreeningDecisionError(404, 'Screening report not found');
+    }
+    if (!report.Criteria) {
+      throw new ScreeningDecisionError(
+        409,
+        'This screening report is not attached to a written criteria version, so it cannot support a decision.'
+      );
+    }
+    if (
+      report.Application.screeningCriteriaId &&
+      report.Application.screeningCriteriaId !== report.Criteria.id
+    ) {
+      throw new ScreeningDecisionError(
+        409,
+        'The application was filed under a different criteria version than the screening report. Resolve the mismatch before deciding.'
+      );
+    }
+
+    const evaluation = evaluateScreeningReport({
+      score: report.score,
+      creditSummary: report.creditSummary,
+      criminalRecords: report.criminalRecords,
+      evictionRecords: report.evictionRecords,
+      criteria: report.Criteria,
+      rent: report.Application.Rental?.rent ?? null,
+    });
+
+    if (evaluation.recommendation === 'NO_WRITTEN_CRITERIA') {
+      throw new ScreeningDecisionError(
+        409,
+        'The criteria version attached to this report contains no written standard. Publish thresholds before deciding.'
+      );
+    }
+
+    const rationale = nonEmpty(data.rationale);
+    const individualizedAssessment = nonEmpty(data.individualizedAssessment);
+
+    if (data.decision === ScreeningDecision.REJECTED) {
+      if (!rationale) {
+        throw new ScreeningDecisionError(
+          400,
+          'REJECTED decisions must have a non-empty rationale (fair-housing compliance)'
+        );
+      }
+      if (evaluation.adverseReasons.length === 0) {
+        throw new ScreeningDecisionError(
+          409,
+          'A denial must cite at least one published criterion that was not met or flagged for individual review.'
+        );
+      }
+      if (evaluation.criminalHistoryPresent && !individualizedAssessment) {
+        throw new ScreeningDecisionError(
+          409,
+          'The report contains criminal history. HUD guidance requires a recorded individualized assessment before an adverse decision.'
+        );
+      }
+    }
+
+    if (
+      data.decision === ScreeningDecision.RECOMMENDED &&
+      evaluation.recommendation === 'MANUAL_REVIEW' &&
+      !rationale
+    ) {
+      throw new ScreeningDecisionError(
+        400,
+        'Approving an application that the worksheet flagged for manual review requires a rationale.'
+      );
+    }
+
+    let decisionRecord;
+    try {
+      decisionRecord = await prisma.screeningDecisionRecord.create({
+        data: {
+          screeningReportId: data.screeningReportId,
+          // The decision inherits the criteria version the report was pulled
+          // under. Storing it here means the standard applied can be read from
+          // the decision alone, even if the report were ever unlinked.
+          criteriaId: report.Criteria.id,
+          decision: data.decision,
+          rationale,
+          individualizedAssessment,
+          aiAssisted: data.aiAssisted ?? false,
+          modelVersion: data.modelVersion,
+          decidedById: data.decidedById,
+          decidedAt: new Date(),
+          evaluationVersion: evaluation.version,
+          evaluation: evaluation as unknown as Prisma.InputJsonValue,
+          reasonCodes: evaluation.adverseReasons.map((reason) => reason.code),
+        },
+        include: {
+          DecidedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+          Criteria: { select: { id: true, version: true, minCreditScore: true, maxRentToIncome: true } },
+          AuditRecords: { select: { id: true, action: true, occurredAt: true } },
+        },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new ScreeningDecisionError(
+          409,
+          'A decision is already recorded for this screening report. Decision records are immutable.'
+        );
+      }
+      throw error;
+    }
+
+    // The decision record is the legal artifact. An evidence-trail write that
+    // fails must be logged, never turned into a 500 that invites a retry the
+    // immutable record would then reject as a duplicate.
+    try {
+      await prisma.auditEntry.create({
+        data: {
+          action: 'SCREENING_DECISION_' + data.decision,
+          actionType: 'SCREENING_DECISION',
+          // The report id is the correlation key for the whole chain: report ->
+          // decision -> adverse-action notice. `GET /api/audit/correlation/:id`
+          // returns it in order.
+          correlationId: data.screeningReportId,
+          entityType: 'ScreeningReport',
+          entityId: data.screeningReportId,
+          entitySubType: 'ScreeningDecisionRecord',
+          complianceType: 'FAIR_HOUSING',
+          severity: 'INFO',
+          ipAddress: '',
+          userAgent: '',
+          details: {
+            decisionId: decisionRecord.id,
+            decision: data.decision,
+            rationale,
+            criteriaId: report.Criteria.id,
+            criteriaVersion: report.Criteria.version,
+            evaluationVersion: evaluation.version,
+            recommendation: evaluation.recommendation,
+            reasonCodes: decisionRecord.reasonCodes,
+            individualizedAssessmentRequired: evaluation.criminalHistoryPresent,
+          },
+        },
+      });
+    } catch (error) {
+      console.error(
+        'Failed to record SCREENING_DECISION audit entry for report ' + data.screeningReportId,
+        error
+      );
+    }
 
     // The fair-housing evidence trail must cover the decision itself, not only
     // its AuditEntry. A failure to append it must not lose the decision.
@@ -81,16 +210,24 @@ export class ScreeningDecisionService {
         rentalId: report.Application.rentalId,
         actorId: data.decidedById,
         action: 'SCREENING_DECISION_RECORDED',
-        criteriaId: report.criteriaId ?? undefined,
+        criteriaId: report.Criteria.id,
         decisionId: decisionRecord.id,
         metadata: {
           decision: data.decision,
           aiAssisted: data.aiAssisted ?? false,
           modelVersion: data.modelVersion ?? null,
+          criteriaVersion: report.Criteria.version,
+          evaluationVersion: evaluation.version,
+          recommendation: evaluation.recommendation,
+          reasonCodes: decisionRecord.reasonCodes,
         },
       });
     } catch (error) {
-      console.error('Failed to record SCREENING_DECISION_RECORDED fair-housing audit for report ' + data.screeningReportId, error);
+      console.error(
+        'Failed to record SCREENING_DECISION_RECORDED fair-housing audit for report ' +
+          data.screeningReportId,
+        error
+      );
     }
 
     return decisionRecord;
@@ -108,55 +245,44 @@ export class ScreeningDecisionService {
     });
   }
 
-  async assessApplicant(screeningReportId: string) {
+  /**
+   * Build the worksheet for an application without recording anything. Returns
+   * null when the application has no screening report yet.
+   */
+  async evaluateApplication(applicationId: string): Promise<{
+    reportId: string;
+    evaluation: ScreeningEvaluation;
+    decision: any;
+  } | null> {
     const report = await prisma.screeningReport.findUnique({
-      where: { id: screeningReportId },
-      include: { Criteria: true },
+      where: { applicationId },
+      include: {
+        Criteria: true,
+        DecisionRecord: true,
+        Application: {
+          select: { id: true, rentalId: true, Rental: { select: { rent: true } } },
+        },
+      },
+    });
+    if (!report) return null;
+
+    if (!report.Criteria) {
+      throw new ScreeningDecisionError(
+        409,
+        'This screening report is not attached to a written criteria version, so it cannot be evaluated.'
+      );
+    }
+
+    const evaluation = evaluateScreeningReport({
+      score: report.score,
+      creditSummary: report.creditSummary,
+      criminalRecords: report.criminalRecords,
+      evictionRecords: report.evictionRecords,
+      criteria: report.Criteria,
+      rent: report.Application.Rental?.rent ?? null,
     });
 
-    if (!report || !report.Criteria) {
-      return { status: 'UNDECIDED', recommendation: null, score: null, factors: [] };
-    }
-
-    const { minCreditScore, maxRentToIncome, maxEvictions, criminalPolicy } = report.Criteria;
-    const { score, creditSummary } = report;
-
-    const factors: string[] = [];
-    let overallScore = 0;
-
-    if (minCreditScore != null && score != null) {
-      if (score >= minCreditScore) {
-        overallScore += 1;
-        factors.push('credit score ' + score + ' meets min ' + minCreditScore);
-      } else {
-        factors.push('credit score ' + score + ' below min ' + minCreditScore);
-      }
-    }
-
-    if (maxRentToIncome != null && creditSummary) {
-      const income = (creditSummary as any)?.monthlyIncome;
-      if (income != null) {
-        if (income >= 1000 * maxRentToIncome) {
-          overallScore += 1;
-          factors.push('income meets rent ratio rule');
-        } else {
-          factors.push('income below rent ratio rule');
-        }
-      }
-    }
-
-    if (maxEvictions !== undefined) {
-      factors.push('eviction history reviewed against max ' + maxEvictions);
-    }
-
-    if (criminalPolicy) {
-      factors.push('criminal policy applied: ' + criminalPolicy);
-    }
-
-    const recommended = overallScore >= 2 ? ScreeningDecision.RECOMMENDED : ScreeningDecision.REJECTED;
-    const status = overallScore >= 2 ? 'APPROVED' : 'DENIED';
-
-    return { status, recommendation: recommended, score: overallScore, factors };
+    return { reportId: report.id, evaluation, decision: report.DecisionRecord };
   }
 }
 

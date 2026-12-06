@@ -17,7 +17,7 @@ export class AdverseActionController {
       const notice = await adverseActionService.createPreAdverseNotice(data);
       return res.status(201).json({ success: true, data: notice });
     } catch (error: any) {
-      return res.status(400).json({ success: false, message: error.message });
+      return res.status(errorStatus(error)).json({ success: false, message: error.message });
     }
   }
 
