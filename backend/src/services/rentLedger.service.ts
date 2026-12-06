@@ -25,6 +25,10 @@ import { paymentService } from './payment.service';
 
 export const RENT_LEDGER_VERSION = '1.0.0';
 const MONEY_EPSILON = 0.005;
+// A local PENDING payment whose provider call has not yet stored a URL is an
+// in-flight attempt. The Stripe SDK gives up well before five minutes, so a row
+// still incomplete after that window is a crashed attempt, not a live request.
+const CHECKOUT_RESERVATION_MS = 5 * 60 * 1000;
 
 export class RentLedgerError extends Error {
   statusCode: number;
@@ -54,7 +58,7 @@ const chargeInclude = {
   Payments: {
     orderBy: { createdAt: 'desc' },
     take: 1,
-    select: { paidAt: true, status: true, method: true },
+    select: { paidAt: true, status: true, method: true, amount: true, appliedAmount: true },
   },
 } satisfies Prisma.RentChargeInclude;
 
@@ -62,6 +66,34 @@ type ChargeWithRelations = Prisma.RentChargeGetPayload<{ include: typeof chargeI
 
 function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function overpaymentNote(existing: string | null, unappliedAmount: number): string {
+  const note = `Overpayment of $${unappliedAmount.toFixed(2)} was received but not applied to this charge.`;
+  return existing ? `${existing}\n${note}` : note;
+}
+
+/**
+ * Best-effort expiry of checkout sessions the ledger has superseded.
+ *
+ * The ledger decision (manual payment / waiver) has already committed; a
+ * provider failure here must not fail it. A session that still completes
+ * despite the expiry attempt is handled by the applied-amount cap in
+ * applySuccessfulPayment, so money is never silently double-applied.
+ */
+async function expireSupersededCheckouts(sessionIds: string[]): Promise<void> {
+  if (sessionIds.length === 0 || !paymentService.isConfigured()) return;
+  const results = await Promise.allSettled(
+    sessionIds.map((sessionId) => paymentService.expireCheckoutSession(sessionId))
+  );
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      console.error(
+        'Stripe Checkout expiry failed:',
+        result.reason instanceof Error ? result.reason.name : 'unknown'
+      );
+    }
+  }
 }
 
 export function outstandingFor(charge: {
@@ -110,6 +142,11 @@ export function serializeCharge(charge: ChargeWithRelations) {
     waivedReason: charge.waivedReason,
     lastPaymentAt: lastPayment?.paidAt ? lastPayment.paidAt.toISOString() : null,
     lastPaymentMethod: lastPayment?.method ?? null,
+    lastPaymentAmount: lastPayment ? roundMoney(lastPayment.amount) : null,
+    lastPaymentAppliedAmount: lastPayment ? roundMoney(lastPayment.appliedAmount) : null,
+    lastPaymentUnappliedAmount: lastPayment
+      ? roundMoney(Math.max(0, lastPayment.amount - lastPayment.appliedAmount))
+      : null,
   };
 }
 
@@ -357,6 +394,7 @@ export const rentLedgerService = {
       throw new RentLedgerError(400, 'INVALID_METHOD', 'method is not a supported payment method.');
     }
 
+    const supersededSessionIds: string[] = [];
     const result = await prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<
         Array<{ id: string; amountDue: number; amountPaid: number; status: RentChargeStatus; leaseId: string; periodStart: Date; description: string | null }>
@@ -387,6 +425,7 @@ export const rentLedgerService = {
         data: {
           chargeId: charge.id,
           amount,
+          appliedAmount: amount,
           method: input.method,
           status: RentPaymentStatus.SUCCEEDED,
           note: input.note,
@@ -421,6 +460,17 @@ export const rentLedgerService = {
       });
 
       // A manual payment supersedes any checkout the tenant still has open.
+      // Capture the sessions first so they can be expired at the provider after
+      // this transaction commits; leaving one live invites a second payment.
+      const pending = await tx.rentPayment.findMany({
+        where: { chargeId: charge.id, status: RentPaymentStatus.PENDING },
+        select: { stripeCheckoutSessionId: true },
+      });
+      supersededSessionIds.push(
+        ...pending
+          .map((row) => row.stripeCheckoutSessionId)
+          .filter((sessionId): sessionId is string => Boolean(sessionId))
+      );
       await tx.rentPayment.updateMany({
         where: { chargeId: charge.id, status: RentPaymentStatus.PENDING },
         data: { status: RentPaymentStatus.FAILED },
@@ -431,6 +481,7 @@ export const rentLedgerService = {
         payment: {
           id: updatedPayment.id,
           amount: roundMoney(updatedPayment.amount),
+          appliedAmount: roundMoney(updatedPayment.appliedAmount),
           method: updatedPayment.method,
           status: updatedPayment.status,
           paidAt: updatedPayment.paidAt?.toISOString() ?? null,
@@ -439,6 +490,8 @@ export const rentLedgerService = {
         transactionId: transaction.id,
       };
     });
+
+    await expireSupersededCheckouts(supersededSessionIds);
 
     await writeAudit({
       action: 'RENT_PAYMENT_SUCCEEDED',
@@ -459,6 +512,7 @@ export const rentLedgerService = {
   },
 
   async waiveCharge(input: { chargeId: string; reason: string; actorId: string }) {
+    const supersededSessionIds: string[] = [];
     const result = await prisma.$transaction(async (tx) => {
       // Lock the charge before deciding it is waivable so a concurrent manual
       // payment cannot land between the check and the waiver.
@@ -469,6 +523,15 @@ export const rentLedgerService = {
       if (charge.status !== RentChargeStatus.OPEN && charge.status !== RentChargeStatus.PARTIAL) {
         throw new RentLedgerError(409, 'CHARGE_NOT_WAIVABLE', 'Only an open or partially paid charge can be waived.');
       }
+      const pending = await tx.rentPayment.findMany({
+        where: { chargeId: charge.id, status: RentPaymentStatus.PENDING },
+        select: { stripeCheckoutSessionId: true },
+      });
+      supersededSessionIds.push(
+        ...pending
+          .map((row) => row.stripeCheckoutSessionId)
+          .filter((sessionId): sessionId is string => Boolean(sessionId))
+      );
       const updated = await tx.rentCharge.update({
         where: { id: charge.id },
         data: { status: RentChargeStatus.WAIVED, waivedReason: input.reason },
@@ -480,6 +543,8 @@ export const rentLedgerService = {
       });
       return updated;
     });
+
+    await expireSupersededCheckouts(supersededSessionIds);
 
     await writeAudit({
       action: 'RENT_CHARGE_WAIVED',
@@ -511,15 +576,25 @@ export const rentLedgerService = {
     }
 
     const now = new Date();
-    const reusable = await prisma.rentPayment.findFirst({
-      where: {
-        chargeId: charge.id,
-        status: RentPaymentStatus.PENDING,
-        checkoutUrl: { not: null },
-        checkoutExpiresAt: { gt: now },
+    const pending = await prisma.rentPayment.findMany({
+      where: { chargeId: charge.id, status: RentPaymentStatus.PENDING },
+      select: {
+        id: true,
+        amount: true,
+        checkoutUrl: true,
+        checkoutExpiresAt: true,
+        stripeCheckoutSessionId: true,
+        createdAt: true,
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    // Reuse the newest session that is still payable. Sessions created before
+    // checkoutExpiresAt was written have no expiry; Stripe still owns the
+    // authoritative expiry, so returning the URL is safe and avoids a duplicate.
+    const reusable = pending.find(
+      (row) => row.checkoutUrl && (!row.checkoutExpiresAt || row.checkoutExpiresAt > now)
+    );
     if (reusable?.checkoutUrl) {
       return {
         url: reusable.checkoutUrl,
@@ -530,11 +605,35 @@ export const rentLedgerService = {
       };
     }
 
+    // A PENDING row without a URL is a request currently between "reserve the
+    // row" and "create the Stripe session". It must NOT be stolen: doing so was
+    // how two live sessions could be created for one charge. Only a row that has
+    // been in that state for over five minutes is treated as a crashed attempt.
+    const inFlightCutoff = new Date(now.getTime() - CHECKOUT_RESERVATION_MS);
+    const inFlight = pending.find(
+      (row) => !row.checkoutUrl && row.createdAt > inFlightCutoff
+    );
+    if (inFlight) {
+      throw new RentLedgerError(
+        409,
+        'CHECKOUT_IN_PROGRESS',
+        'A payment session is already being created for this charge.'
+      );
+    }
+
     // Expire stale attempts so the partial unique index can admit a new one.
-    await prisma.rentPayment.updateMany({
-      where: { chargeId: charge.id, status: RentPaymentStatus.PENDING },
-      data: { status: RentPaymentStatus.FAILED },
-    });
+    const stale = pending.filter((row) => !row.checkoutUrl || (row.checkoutExpiresAt && row.checkoutExpiresAt <= now));
+    if (stale.length > 0) {
+      await prisma.rentPayment.updateMany({
+        where: { id: { in: stale.map((row) => row.id) }, status: RentPaymentStatus.PENDING },
+        data: { status: RentPaymentStatus.FAILED },
+      });
+      await expireSupersededCheckouts(
+        stale
+          .map((row) => row.stripeCheckoutSessionId)
+          .filter((sessionId): sessionId is string => Boolean(sessionId))
+      );
+    }
 
     let payment;
     try {
@@ -560,8 +659,9 @@ export const rentLedgerService = {
     const successUrl = `${dashboardUrl}/rent-collection?rent=success&session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = `${dashboardUrl}/rent-collection?rent=cancelled`;
 
+    let session: Awaited<ReturnType<typeof paymentService.createCheckoutSession>> | null = null;
     try {
-      const session = await paymentService.createCheckoutSession({
+      session = await paymentService.createCheckoutSession({
         amountCents,
         description: `Rent for ${charge.periodStart.toISOString().slice(0, 7)} — ${charge.Rental.title}`,
         rentChargeId: charge.id,
@@ -569,6 +669,7 @@ export const rentLedgerService = {
         successUrl,
         cancelUrl,
         expiresAt: Math.floor(now.getTime() / 1000) + 31 * 60,
+        idempotencyKey: `rent-checkout-${payment.id}`,
       });
       if (!session.url) {
         throw new Error('Stripe returned a checkout session without a URL');
@@ -590,6 +691,11 @@ export const rentLedgerService = {
         expiresAt: updated.checkoutExpiresAt?.toISOString() ?? null,
       };
     } catch (error) {
+      // If Stripe created the session but persisting its URL failed, expire it so
+      // the tenant cannot pay through a session the ledger cannot reconcile.
+      if (session?.id) {
+        await expireSupersededCheckouts([session.id]);
+      }
       await prisma.rentPayment.updateMany({
         where: { id: payment.id, status: RentPaymentStatus.PENDING },
         data: { status: RentPaymentStatus.FAILED },
@@ -649,34 +755,63 @@ export const rentLedgerService = {
       const current = await tx.rentPayment.findUnique({ where: { id: payment.id } });
       if (!current) return null;
       if (current.status === RentPaymentStatus.SUCCEEDED) {
-        return { paymentId: current.id, chargeId: current.chargeId, transactionId: current.transactionId, alreadyApplied: true };
+        return {
+          paymentId: current.id,
+          chargeId: current.chargeId,
+          transactionId: current.transactionId,
+          alreadyApplied: true,
+          appliedAmount: current.appliedAmount,
+          unappliedAmount: roundMoney(Math.max(0, current.amount - current.appliedAmount)),
+        };
       }
+
+      // A webhook can arrive for a checkout that a manual payment or waiver
+      // already superseded. The cash is real, but only the still-outstanding
+      // balance may be applied; applying the full session amount would mark a
+      // settled charge paid twice and overstate the ledger.
+      const appliedAmount = roundMoney(
+        Math.min(current.amount, outstandingFor(lockedCharge))
+      );
+      const unappliedAmount = roundMoney(Math.max(0, current.amount - appliedAmount));
 
       const claimed = await tx.rentPayment.updateMany({
         where: { id: current.id, status: { not: RentPaymentStatus.SUCCEEDED } },
         data: {
           status: RentPaymentStatus.SUCCEEDED,
+          appliedAmount,
           paidAt,
+          ...(unappliedAmount > 0
+            ? { note: overpaymentNote(current.note, unappliedAmount) }
+            : {}),
           ...(paymentIntentId ? { stripePaymentIntentId: paymentIntentId } : {}),
         },
       });
       if (claimed.count === 0) {
-        return { paymentId: current.id, chargeId: current.chargeId, transactionId: current.transactionId, alreadyApplied: true };
+        return {
+          paymentId: current.id,
+          chargeId: current.chargeId,
+          transactionId: current.transactionId,
+          alreadyApplied: true,
+          appliedAmount: current.appliedAmount,
+          unappliedAmount: roundMoney(Math.max(0, current.amount - current.appliedAmount)),
+        };
       }
 
-      const amountPaid = roundMoney(lockedCharge.amountPaid + current.amount);
+      const amountPaid = roundMoney(lockedCharge.amountPaid + appliedAmount);
       const status = nextChargeStatus(lockedCharge.amountDue, amountPaid, lockedCharge.status);
-      const charge = await tx.rentCharge.update({
-        where: { id: current.chargeId },
-        data: { amountPaid, status },
-      });
+      const charge = appliedAmount > 0
+        ? await tx.rentCharge.update({
+            where: { id: current.chargeId },
+            data: { amountPaid, status },
+          })
+        : { id: lockedCharge.id, periodStart: lockedCharge.periodStart };
       const transaction = await tx.transaction.create({
         data: {
           amount: payment.amount,
           type: TransactionType.RENT_PAYMENT,
           status: TransactionStatus.COMPLETED,
           description: `Rent payment for ${charge.periodStart.toISOString().slice(0, 7)}`,
-          leaseId: charge.leaseId,
+          leaseId: lockedCharge.leaseId,
           transactionDate: paidAt,
         },
       });
@@ -684,7 +819,14 @@ export const rentLedgerService = {
         where: { id: current.id },
         data: { transactionId: transaction.id, paidAt },
       });
-      return { paymentId: current.id, chargeId: charge.id, transactionId: transaction.id, alreadyApplied: false };
+      return {
+        paymentId: current.id,
+        chargeId: charge.id,
+        transactionId: transaction.id,
+        alreadyApplied: false,
+        appliedAmount,
+        unappliedAmount,
+      };
     });
 
     if (result && !result.alreadyApplied) {
@@ -693,7 +835,13 @@ export const rentLedgerService = {
         entityType: 'RentPayment',
         entityId: result.paymentId,
         correlationId: result.chargeId,
-        details: { chargeId: result.chargeId, transactionId: result.transactionId, provider: 'stripe' },
+        details: {
+          chargeId: result.chargeId,
+          transactionId: result.transactionId,
+          appliedAmount: result.appliedAmount,
+          unappliedAmount: result.unappliedAmount,
+          provider: 'stripe',
+        },
       });
     }
     return result;

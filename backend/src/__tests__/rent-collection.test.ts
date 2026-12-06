@@ -10,6 +10,7 @@ jest.mock('../services/payment.service', () => ({
   paymentService: {
     isConfigured: jest.fn(() => true),
     createCheckoutSession: jest.fn(),
+    expireCheckoutSession: jest.fn(),
     processPaymentWebhook: jest.fn(),
   },
 }));
@@ -17,6 +18,7 @@ jest.mock('../services/payment.service', () => ({
 const stripe = paymentService as unknown as {
   isConfigured: jest.Mock;
   createCheckoutSession: jest.Mock;
+  expireCheckoutSession: jest.Mock;
   processPaymentWebhook: jest.Mock;
 };
 
@@ -440,5 +442,112 @@ describe('Rent collection API', () => {
       .get('/api/rent/ledger.csv')
       .set('Authorization', `Bearer ${tenantToken}`);
     expect(tenant.status).toBe(403);
+  });
+
+  it('expires a superseded checkout and applies only the outstanding balance', async () => {
+    stripe.createCheckoutSession.mockClear();
+    stripe.expireCheckoutSession.mockClear();
+    stripe.processPaymentWebhook.mockClear();
+    stripe.createCheckoutSession.mockResolvedValue({
+      id: 'cs_test_hard_1',
+      url: 'https://checkout.stripe.test/cs_test_hard_1',
+      expires_at: Math.floor(Date.now() / 1000) + 1800,
+    });
+
+    const ledger = await request(server)
+      .get(`/api/rent/ledger?rentalId=${proratedRentalId}`)
+      .set('Authorization', `Bearer ${operatorToken}`);
+    const charge = ledger.body.data.charges.find(
+      (row: { periodStart: string }) => row.periodStart.startsWith('2027-01')
+    );
+    expect(charge.amountDue).toBe(1600);
+
+    const checkout = await request(server)
+      .post(`/api/rent/charges/${charge.id}/checkout`)
+      .set('Authorization', `Bearer ${tenantToken}`);
+    expect(checkout.status).toBe(201);
+    expect(stripe.createCheckoutSession).toHaveBeenCalledTimes(1);
+    expect(stripe.createCheckoutSession.mock.calls[0][0].idempotencyKey).toMatch(/^rent-checkout-/);
+
+    const manual = await request(server)
+      .post(`/api/rent/charges/${charge.id}/payments`)
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ amount: 600, method: 'CHECK' });
+    expect(manual.status).toBe(201);
+    expect(stripe.expireCheckoutSession).toHaveBeenCalledWith('cs_test_hard_1');
+
+    const superseded = await prisma.rentPayment.findUnique({
+      where: { stripeCheckoutSessionId: 'cs_test_hard_1' },
+    });
+    expect(superseded?.status).toBe('FAILED');
+    expect(superseded?.appliedAmount).toBe(0);
+    expect((await prisma.rentPayment.findUnique({ where: { id: manual.body.data.payment.id } }))?.appliedAmount).toBe(600);
+
+    stripe.processPaymentWebhook.mockResolvedValue({
+      id: 'evt_rent_hard_1',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_test_hard_1',
+          payment_status: 'paid',
+          payment_intent: 'pi_test_rent_hard_1',
+        },
+      },
+    });
+
+    const webhook = await request(server)
+      .post('/api/payments/webhooks')
+      .set('stripe-signature', 'test-signature')
+      .send({ id: 'evt_rent_hard_1', type: 'checkout.session.completed' });
+    expect(webhook.status).toBe(200);
+
+    const recovered = await prisma.rentPayment.findUnique({
+      where: { stripeCheckoutSessionId: 'cs_test_hard_1' },
+    });
+    expect(recovered?.status).toBe('SUCCEEDED');
+    expect(recovered?.amount).toBe(1600);
+    expect(recovered?.appliedAmount).toBe(1000);
+    expect(recovered?.note).toContain('Overpayment of $600.00');
+
+    const settled = await prisma.rentCharge.findUnique({ where: { id: charge.id } });
+    expect(settled?.status).toBe('PAID');
+    expect(settled?.amountPaid).toBe(1600);
+
+    const lease = await prisma.lease.findFirstOrThrow({ where: { rentalId: proratedRentalId } });
+    expect(await prisma.transaction.count({ where: { leaseId: lease.id } })).toBe(2);
+
+    const replay = await request(server)
+      .post('/api/payments/webhooks')
+      .set('stripe-signature', 'test-signature')
+      .send({ id: 'evt_rent_hard_1', type: 'checkout.session.completed' });
+    expect(replay.status).toBe(200);
+    expect(await prisma.transaction.count({ where: { leaseId: lease.id } })).toBe(2);
+  });
+
+  it('refuses to steal an in-flight checkout whose session is not stored yet', async () => {
+    const charge = await prisma.rentCharge.create({
+      data: {
+        leaseId,
+        rentalId,
+        tenantId,
+        periodStart: new Date('2027-03-01T00:00:00.000Z'),
+        periodEnd: new Date('2027-03-31T00:00:00.000Z'),
+        dueDate: new Date('2027-03-01T00:00:00.000Z'),
+        amountDue: 900,
+      },
+    });
+    await prisma.rentPayment.create({
+      data: { chargeId: charge.id, amount: 900, method: 'CARD' },
+    });
+
+    stripe.createCheckoutSession.mockClear();
+    const response = await request(server)
+      .post(`/api/rent/charges/${charge.id}/checkout`)
+      .set('Authorization', `Bearer ${tenantToken}`);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('CHECKOUT_IN_PROGRESS');
+    expect(stripe.createCheckoutSession).not.toHaveBeenCalled();
+    expect(await prisma.rentPayment.count({ where: { chargeId: charge.id, status: 'PENDING' } })).toBe(1);
   });
 });

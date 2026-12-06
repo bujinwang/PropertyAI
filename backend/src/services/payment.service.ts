@@ -222,6 +222,7 @@ export const paymentService = {
     successUrl: string;
     cancelUrl: string;
     expiresAt: number;
+    idempotencyKey: string;
   }) {
     return stripe.checkout.sessions.create({
       mode: 'payment',
@@ -244,6 +245,10 @@ export const paymentService = {
       success_url: params.successUrl,
       cancel_url: params.cancelUrl,
       expires_at: params.expiresAt,
+    }, {
+      // The local payment id is stable across retries of the same attempt, so a
+      // network retry cannot mint a second live Checkout Session.
+      idempotencyKey: params.idempotencyKey,
     });
   },
 
@@ -252,6 +257,18 @@ export const paymentService = {
       customer: customerId,
       items
     });
+  },
+
+  /**
+   * Expire a Checkout Session we created but no longer want payable.
+   *
+   * A manual payment or waiver supersedes any open session; expiring it stops
+   * the tenant from paying a second time on a page that is already stale.
+   * Stripe throws when a session is already completed or expired, so callers
+   * treat this as best effort and never let it fail the ledger write.
+   */
+  async expireCheckoutSession(sessionId: string) {
+    return stripe.checkout.sessions.expire(sessionId);
   },
 
   async processPaymentWebhook(requestBody: Buffer, sigHeader: string) {
