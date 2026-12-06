@@ -79,6 +79,10 @@ export interface ScreeningQueueDecision {
   decidedAt: string;
   reasonCodes: string[];
   evaluationVersion: string | null;
+  decidedById?: string | null;
+  reviewedById?: string | null;
+  reviewedAt?: string | null;
+  reviewed?: boolean;
 }
 
 export interface ScreeningCaseSummary {
@@ -97,6 +101,7 @@ export interface ScreeningCaseSummary {
   decision: ScreeningQueueDecision | null;
   notices: ScreeningNoticeSummary[];
   canDecide: boolean;
+  canReview: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,12 +191,16 @@ export interface ScreeningDecisionRecord {
   modelVersion: string | null;
   decidedById: string | null;
   decidedAt: string;
+  reviewedById?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
   evaluationVersion: string | null;
   reasonCodes: string[];
   /** Snapshot of the worksheet the human saw. */
   evaluation?: JsonValue | null;
   createdAt?: string;
   DecidedBy: ComplianceUserSummary | null;
+  ReviewedBy?: ComplianceUserSummary | null;
   Criteria?: { id: string; version: number } | null;
   AuditRecords?: Array<{ id: string; action: string; occurredAt: string }>;
 }
@@ -321,4 +330,9 @@ export interface ScreeningDecisionPayload {
   individualizedAssessment?: string;
   aiAssisted?: boolean;
   modelVersion?: string;
+}
+
+/** Body for POST /api/screening/:applicationId/decision/review. */
+export interface ScreeningReviewPayload {
+  reviewNote?: string;
 }

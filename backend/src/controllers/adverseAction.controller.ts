@@ -14,7 +14,12 @@ export class AdverseActionController {
       for (const field of required) {
         if (!data[field]) return res.status(400).json({ success: false, message: field + ' is required' });
       }
-      const notice = await adverseActionService.createPreAdverseNotice(data);
+      // The issuer is the session user, never a body field; the notice trail
+      // must record who actually sent it.
+      const notice = await adverseActionService.createPreAdverseNotice({
+        ...data,
+        actorId: req.user?.id,
+      });
       return res.status(201).json({ success: true, data: notice });
     } catch (error: any) {
       return res.status(errorStatus(error)).json({ success: false, message: error.message });

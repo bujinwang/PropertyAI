@@ -53,6 +53,13 @@ router.get(
   requireRentalAccess(rentalIdFromBodyParamsOrQuery),
   screeningCriteriaController.getActive.bind(screeningCriteriaController)
 );
+// Approval is attributed to the session and must come from someone other than
+// the author; activation then requires that approval to be on the row.
+router.post(
+  '/screening-criteria/:id/approve',
+  requireRentalAccess(rentalIdFromScreeningCriteria),
+  screeningCriteriaController.approve.bind(screeningCriteriaController)
+);
 // The criteria row is the authority for the rental, not the body: activating
 // criteria id X for a different rentalId must fail the controller's own match.
 router.post(

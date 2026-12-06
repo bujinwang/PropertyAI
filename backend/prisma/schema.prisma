@@ -1417,6 +1417,7 @@ model User {
   CriteriaWrittenBy      ScreeningCriteria[]   @relation("ScreeningCriteriaWrittenBy")
   CriteriaApprovedBy      ScreeningCriteria[]   @relation("ScreeningCriteriaApprovedBy")
   ScreeningDecisions      ScreeningDecisionRecord[] @relation("ScreeningDecisionDecidedBy")
+  ScreeningDecisionReviews ScreeningDecisionRecord[] @relation("ScreeningDecisionReviewedBy")
   FairHousingAuditActors  FairHousingAudit[]    @relation("FairHousingAuditActor")
   ComplianceScans         ComplianceScan[]    @relation("ComplianceScanScannedBy")
   FairHousingFlagResolutions FairHousingFlag[] @relation("FairHousingFlagResolvedBy")
@@ -2807,6 +2808,10 @@ model ScreeningCriteria {
   occupancyStandard  String?
   writtenById        String
   approvedById       String?
+  /// Set at the moment a second operator approves the version. Activation is
+  /// refused until this and approvedById are present, so the timestamp can
+  /// never be backfilled by a later edit to the row.
+  approvedAt         DateTime?
   effectiveFrom      DateTime?
   Rental             Rental   @relation("ScreeningCriteriaRental", fields: [rentalId], references: [id])
   WrittenBy          User     @relation("ScreeningCriteriaWrittenBy", fields: [writtenById], references: [id])
@@ -2868,9 +2873,16 @@ model ScreeningDecisionRecord {
   /// Present when the applicant's criminal history required an individualized
   /// assessment under HUD guidance.
   individualizedAssessment String?
+  /// A denial is reviewed by a second operator before any adverse-action
+  /// notice may be issued. The reviewer is recorded separately from the
+  /// decision-maker; both are required for a denial to leave the building.
+  reviewedById String?
+  reviewedAt   DateTime?
+  reviewNote   String?
   ScreeningReport ScreeningReport     @relation("ScreeningDecisionReport", fields: [screeningReportId], references: [id])
   Criteria     ScreeningCriteria?   @relation("ScreeningDecisionCriteria", fields: [criteriaId], references: [id])
   DecidedBy   User?                @relation("ScreeningDecisionDecidedBy", fields: [decidedById], references: [id])
+  ReviewedBy  User?                @relation("ScreeningDecisionReviewedBy", fields: [reviewedById], references: [id])
   AuditRecords FairHousingAudit[] @relation("FairHousingAuditDecision")
 
   @@index([criteriaId])

@@ -233,12 +233,129 @@ export class ScreeningDecisionService {
     return decisionRecord;
   }
 
+  /**
+   * Second-person review of a denial. A rejection may not be turned into an
+   * adverse-action notice until someone other than the decision-maker has
+   * reviewed and signed off on it. The decision record itself stays immutable
+   * in every other respect; only the review columns are appended.
+   */
+  async reviewDecision(applicationId: string, reviewerId: string, note?: string) {
+    const application = await prisma.application.findUnique({
+      where: { id: applicationId },
+      select: {
+        id: true,
+        rentalId: true,
+        ScreeningReport: {
+          select: {
+            id: true,
+            DecisionRecord: {
+              select: {
+                id: true,
+                decision: true,
+                decidedById: true,
+                reviewedById: true,
+                reviewedAt: true,
+                reasonCodes: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!application) {
+      throw new ScreeningDecisionError(404, 'Application not found');
+    }
+    const report = application.ScreeningReport;
+    if (!report) {
+      throw new ScreeningDecisionError(404, 'This application has no screening report to review.');
+    }
+    const decision = report.DecisionRecord;
+    if (!decision) {
+      throw new ScreeningDecisionError(404, 'This application has no recorded decision to review.');
+    }
+    if (decision.decision !== ScreeningDecision.REJECTED) {
+      throw new ScreeningDecisionError(409, 'Only a denial requires a second-person review.');
+    }
+    if (decision.reviewedById || decision.reviewedAt) {
+      throw new ScreeningDecisionError(409, 'This denial has already been reviewed.');
+    }
+    if (decision.decidedById === reviewerId) {
+      throw new ScreeningDecisionError(
+        403,
+        'A denial must be reviewed by a different operator than the one who made the decision.'
+      );
+    }
+
+    const reviewedAt = new Date();
+    const reviewNote = nonEmpty(note);
+    const updated = await prisma.screeningDecisionRecord.update({
+      where: { id: decision.id },
+      data: { reviewedById: reviewerId, reviewedAt, reviewNote },
+      include: {
+        DecidedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+        ReviewedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+        Criteria: { select: { id: true, version: true } },
+      },
+    });
+
+    try {
+      await prisma.auditEntry.create({
+        data: {
+          action: 'SCREENING_DECISION_REVIEWED',
+          actionType: 'SCREENING_DECISION_REVIEW',
+          correlationId: report.id,
+          entityType: 'ScreeningReport',
+          entityId: report.id,
+          entitySubType: 'ScreeningDecisionRecord',
+          complianceType: 'FAIR_HOUSING',
+          severity: 'INFO',
+          userId: reviewerId,
+          ipAddress: '',
+          userAgent: '',
+          details: {
+            decisionId: decision.id,
+            applicationId,
+            rentalId: application.rentalId,
+            decision: decision.decision,
+            decidedById: decision.decidedById,
+            reviewedById: reviewerId,
+            reviewNote: reviewNote ?? null,
+            reviewedAt: reviewedAt.toISOString(),
+            reasonCodes: decision.reasonCodes,
+          },
+        },
+      });
+    } catch (error) {
+      console.error('Failed to record SCREENING_DECISION_REVIEWED audit entry for report ' + report.id, error);
+    }
+    try {
+      await fairHousingAuditService.record({
+        applicationId,
+        rentalId: application.rentalId,
+        actorId: reviewerId,
+        action: 'SCREENING_DECISION_REVIEWED',
+        decisionId: decision.id,
+        metadata: {
+          decision: decision.decision,
+          decidedById: decision.decidedById,
+          reviewedById: reviewerId,
+          reviewNote: reviewNote ?? null,
+        },
+      });
+    } catch (error) {
+      console.error('Failed to record SCREENING_DECISION_REVIEWED fair-housing audit for report ' + report.id, error);
+    }
+
+    return updated;
+  }
+
   async getDecision(screeningReportId: string) {
     return prisma.screeningDecisionRecord.findFirst({
       where: { screeningReportId },
       orderBy: { decidedAt: 'desc' },
       include: {
         DecidedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+        ReviewedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
         Criteria: true,
         AuditRecords: { orderBy: { occurredAt: 'desc' } },
       },

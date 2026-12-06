@@ -4,6 +4,7 @@ import type {
   AIDisclosure,
   AIDisclosureWithRelations,
   AIInteractionLogWithRelations,
+  ApproveScreeningCriteriaPayload,
   AuditTrailRange,
   ComplianceScan,
   ComplianceScanWithRelations,
@@ -128,13 +129,28 @@ async function createCriteria(
 }
 
 /**
- * POST /api/compliance/screening-criteria/:id/activate
+ * POST /api/compliance/screening-criteria/:id/approve
  *
- * NOTE: screeningCriteria.service.activateCriteria exists in the backend, but
- * as of f248b7af compliance.routes.ts registers no activate route. This wrapper
- * follows the service's (id, rentalId) contract; the endpoint is expected to be
- * added with the scan/flag routes.
+ * The approver is the authenticated caller; the backend refuses a self-approval
+ * with 403. A version cannot be activated until it has been approved.
  */
+async function approveCriteria(
+  id: string,
+  rentalId: string
+): Promise<ScreeningCriteriaWithRelations> {
+  const payload: ApproveScreeningCriteriaPayload = { rentalId };
+  return request('approveCriteria', async () =>
+    unwrap(
+      await api.post<ApiEnvelope<ScreeningCriteriaWithRelations>>(
+        `/compliance/screening-criteria/${id}/approve`,
+        payload
+      ),
+      'Failed to approve screening criteria'
+    )
+  );
+}
+
+/** POST /api/compliance/screening-criteria/:id/activate */
 async function activateCriteria(
   id: string,
   rentalId: string
@@ -413,6 +429,7 @@ export const complianceService = {
   listCriteria,
   getActiveCriteria,
   createCriteria,
+  approveCriteria,
   activateCriteria,
   // decisions
   createDecision,

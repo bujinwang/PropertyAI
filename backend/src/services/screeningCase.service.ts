@@ -64,6 +64,9 @@ export class ScreeningCaseService {
                 decidedAt: true,
                 reasonCodes: true,
                 evaluationVersion: true,
+                decidedById: true,
+                reviewedById: true,
+                reviewedAt: true,
               },
             },
             AdverseActionNotices: {
@@ -116,10 +119,19 @@ export class ScreeningCaseService {
               decidedAt: report.DecisionRecord.decidedAt,
               reasonCodes: report.DecisionRecord.reasonCodes,
               evaluationVersion: report.DecisionRecord.evaluationVersion,
+              reviewedById: report.DecisionRecord.reviewedById,
+              reviewedAt: report.DecisionRecord.reviewedAt,
+              reviewed: Boolean(report.DecisionRecord.reviewedById && report.DecisionRecord.reviewedAt),
             }
           : null,
         notices: report?.AdverseActionNotices ?? [],
         canDecide: Boolean(report && !report.DecisionRecord),
+        canReview: Boolean(
+          report?.DecisionRecord &&
+            report.DecisionRecord.decision === 'REJECTED' &&
+            !report.DecisionRecord.reviewedById &&
+            !report.DecisionRecord.reviewedAt
+        ),
       };
     });
   }
@@ -141,6 +153,7 @@ export class ScreeningCaseService {
             DecisionRecord: {
               include: {
                 DecidedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+                ReviewedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
               },
             },
             AdverseActionNotices: { orderBy: { occurredAt: 'desc' } },
@@ -250,6 +263,14 @@ export class ScreeningCaseService {
     });
 
     return record;
+  }
+
+  /**
+   * Second-person review of a denial, keyed by application so the path cannot
+   * point at a report belonging to another applicant.
+   */
+  async reviewForApplication(applicationId: string, reviewerId: string, note?: string) {
+    return screeningDecisionService.reviewDecision(applicationId, reviewerId, note);
   }
 
   /**

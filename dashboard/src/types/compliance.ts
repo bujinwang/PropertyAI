@@ -46,6 +46,8 @@ export interface ScreeningCriteria {
   occupancyStandard: string | null;
   writtenById: string;
   approvedById: string | null;
+  /** Set by the approval endpoint; activation requires it. */
+  approvedAt?: string | null;
   effectiveFrom: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -86,6 +88,10 @@ export interface ScreeningDecisionRecord {
   modelVersion: string | null;
   decidedById: string | null;
   decidedAt: string;
+  /** Set when a second operator reviews a denial. */
+  reviewedById?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
   createdAt?: string;
 }
 
@@ -97,6 +103,7 @@ export interface ScreeningDecisionAuditRef {
 
 export interface ScreeningDecisionRecordWithRelations extends ScreeningDecisionRecord {
   DecidedBy: ComplianceUserSummary | null;
+  ReviewedBy?: ComplianceUserSummary | null;
   Criteria: ScreeningCriteriaRef | null;
   /** Selected fields on create; full rows on getDecision. */
   AuditRecords?: ScreeningDecisionAuditRef[];
@@ -292,7 +299,6 @@ export interface CreateScreeningCriteriaPayload {
   rentalId: string;
   version: number;
   writtenById: string;
-  isActive?: boolean;
   minCreditScore?: number;
   maxRentToIncome?: number;
   maxEvictions?: number;
@@ -300,8 +306,14 @@ export interface CreateScreeningCriteriaPayload {
   incomeVerifiedBy?: string;
   petPolicy?: string;
   occupancyStandard?: string;
-  // NOTE: screeningCriteria.service supports approvedById/effectiveFrom, but
-  // screeningCriteria.controller.create does not read them from the body.
+  /** ISO-8601 date; read from the body by the controller. */
+  effectiveFrom?: string;
+  // A new version is always created inactive. Approval is a separate endpoint
+  // and can never be attributed by the client.
+}
+
+export interface ApproveScreeningCriteriaPayload {
+  rentalId: string;
 }
 
 export interface ActivateScreeningCriteriaPayload {

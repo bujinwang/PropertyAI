@@ -12,8 +12,14 @@ jest.mock('../../services/screeningService', () => ({
     listCases: jest.fn(),
     getCase: jest.fn(),
     recordDecision: jest.fn(),
+    reviewDecision: jest.fn(),
     runFairHousingReport: jest.fn(),
   },
+}));
+
+jest.mock('../../contexts/AuthContext', () => ({
+  __esModule: true,
+  useAuth: () => ({ user: { id: 'reviewer-1', email: 'reviewer@example.com' } }),
 }));
 
 const mockedService = screeningService as jest.Mocked<typeof screeningService>;
@@ -31,7 +37,8 @@ const criteria: ScreeningCriteria = {
   petPolicy: null,
   occupancyStandard: null,
   writtenById: 'user-1',
-  approvedById: null,
+  approvedById: 'user-2',
+  approvedAt: '2026-01-02T00:00:00.000Z',
   effectiveFrom: '2026-01-01T00:00:00.000Z',
 };
 
@@ -51,6 +58,7 @@ const summary: ScreeningCaseSummary = {
   decision: null,
   notices: [],
   canDecide: true,
+  canReview: false,
 };
 
 const buildCase = (overrides: Partial<ScreeningCaseFile> = {}): ScreeningCaseFile => ({

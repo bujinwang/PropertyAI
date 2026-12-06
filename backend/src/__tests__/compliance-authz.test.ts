@@ -176,7 +176,7 @@ describe('Compliance API authorization (rental tenancy)', () => {
     const res = await request(app)
       .post('/api/compliance/screening-criteria')
       .set(auth(managerB))
-      .send({ rentalId: rentalA.id, version: 1, isActive: true });
+      .send({ rentalId: rentalA.id, version: 1 });
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({
@@ -190,20 +190,29 @@ describe('Compliance API authorization (rental tenancy)', () => {
     const res = await request(app)
       .post('/api/compliance/screening-criteria')
       .set(auth(managerA))
-      .send({ rentalId: rentalA.id, version: 1, isActive: true, minCreditScore: 650 });
+      .send({ rentalId: rentalA.id, version: 1, minCreditScore: 650 });
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     expect(res.body.data.rentalId).toBe(rentalA.id);
     expect(res.body.data.writtenById).toBe(managerA.id);
+    expect(res.body.data.isActive).toBe(false);
     criteriaA = res.body.data;
+
+    // A version becomes activatable only after a different operator approves it.
+    const approve = await request(app)
+      .post('/api/compliance/screening-criteria/' + criteriaA.id + '/approve')
+      .set(auth(admin))
+      .send({ rentalId: rentalA.id });
+    expect(approve.status).toBe(200);
+    expect(approve.body.data.approvedById).toBe(admin.id);
   });
 
   it("lets the owner of rental A create and activate criteria", async () => {
     const create = await request(app)
       .post('/api/compliance/screening-criteria')
       .set(auth(ownerA))
-      .send({ rentalId: rentalA.id, version: 2, isActive: false, minCreditScore: 680 });
+      .send({ rentalId: rentalA.id, version: 2, minCreditScore: 680 });
     expect(create.status).toBe(201);
 
     // The :id resolver loads the criteria row to find the rental, so the body
@@ -222,7 +231,7 @@ describe('Compliance API authorization (rental tenancy)', () => {
     const res = await request(app)
       .post('/api/compliance/screening-criteria')
       .set(auth(admin))
-      .send({ rentalId: rentalB.id, version: 1, isActive: true });
+      .send({ rentalId: rentalB.id, version: 1 });
 
     expect(res.status).toBe(201);
     expect(res.body.data.rentalId).toBe(rentalB.id);

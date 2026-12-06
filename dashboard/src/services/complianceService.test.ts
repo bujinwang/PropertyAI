@@ -54,7 +54,6 @@ describe('complianceService', () => {
       rentalId: 'rental-1',
       version: 3,
       writtenById: 'user-1',
-      isActive: true,
       minCreditScore: 620,
     };
     mockedPost.mockResolvedValue(envelope({ id: 'criteria-3', ...payload }));
@@ -63,6 +62,20 @@ describe('complianceService', () => {
 
     expect(created.id).toBe('criteria-3');
     expect(mockedPost).toHaveBeenCalledWith('/compliance/screening-criteria', payload);
+  });
+
+  it('approves criteria for the rental in the body', async () => {
+    mockedPost.mockResolvedValue(
+      envelope({ id: 'criteria-3', approvedById: 'user-2', approvedAt: '2026-02-01T12:00:00.000Z' })
+    );
+
+    const approved = await complianceService.approveCriteria('criteria-3', 'rental-1');
+
+    expect(approved.approvedById).toBe('user-2');
+    expect(mockedPost).toHaveBeenCalledWith(
+      '/compliance/screening-criteria/criteria-3/approve',
+      { rentalId: 'rental-1' }
+    );
   });
 
   it('activates criteria with the rental id in the body', async () => {

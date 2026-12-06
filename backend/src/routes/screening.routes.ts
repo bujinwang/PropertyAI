@@ -32,4 +32,11 @@ router.post(
   screeningCaseController.decide.bind(screeningCaseController)
 );
 
+// A denial must be reviewed by a second operator before a notice may issue.
+router.post(
+  '/:applicationId/decision/review',
+  requireRentalAccess(rentalIdFromApplication),
+  screeningCaseController.review.bind(screeningCaseController)
+);
+
 export default router;

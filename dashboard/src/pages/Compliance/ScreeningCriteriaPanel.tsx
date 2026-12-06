@@ -64,6 +64,7 @@ const ScreeningCriteriaPanel: React.FC<ScreeningCriteriaPanelProps> = ({ rentalI
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
     const rows = await complianceService.listCriteria(rentalId);
@@ -201,6 +202,19 @@ const ScreeningCriteriaPanel: React.FC<ScreeningCriteriaPanelProps> = ({ rentalI
     }
   };
 
+  const handleApprove = async (row: ScreeningCriteriaWithRelations) => {
+    setApprovingId(row.id);
+    try {
+      await complianceService.approveCriteria(row.id, rentalId);
+      showToast('Screening criteria version ' + row.version + ' approved.', 'success');
+      await reload();
+    } catch (error) {
+      showToast(getErrorMessage(error, 'Failed to approve screening criteria'), 'error');
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
   const handleActivate = async (row: ScreeningCriteriaWithRelations) => {
     setActivatingId(row.id);
     try {
@@ -220,7 +234,8 @@ const ScreeningCriteriaPanel: React.FC<ScreeningCriteriaPanelProps> = ({ rentalI
         <Box>
           <Typography variant="h6">Screening criteria</Typography>
           <Typography variant="body2" color="text.secondary">
-            Versions are immutable. Publishing adds an inactive version; activate it when ready.
+            Versions are immutable. Publishing adds an unapproved version; a different operator
+            must approve it before it can be activated.
           </Typography>
         </Box>
         <Button variant="contained" startIcon={<AddIcon />} onClick={openDialog}>
@@ -260,6 +275,7 @@ const ScreeningCriteriaPanel: React.FC<ScreeningCriteriaPanelProps> = ({ rentalI
               <TableRow>
                 <TableCell>Version</TableCell>
                 <TableCell>Status</TableCell>
+                <TableCell>Approval</TableCell>
                 <TableCell align="right">Min credit score</TableCell>
                 <TableCell align="right">Max rent-to-income</TableCell>
                 <TableCell align="right">Max evictions</TableCell>
@@ -278,12 +294,35 @@ const ScreeningCriteriaPanel: React.FC<ScreeningCriteriaPanelProps> = ({ rentalI
                       color={row.isActive ? 'success' : 'default'}
                     />
                   </TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={row.approvedAt ? 'Approved' : 'Unapproved'}
+                      color={row.approvedAt ? 'info' : 'warning'}
+                    />
+                  </TableCell>
                   <TableCell align="right">{row.minCreditScore ?? '—'}</TableCell>
                   <TableCell align="right">{row.maxRentToIncome ?? '—'}</TableCell>
                   <TableCell align="right">{row.maxEvictions ?? '—'}</TableCell>
                   <TableCell>{formatDateTime(row.effectiveFrom)}</TableCell>
                   <TableCell align="right">
-                    {!row.isActive && (
+                    {!row.isActive && !row.approvedAt && user?.id !== row.writtenById && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={approvingId === row.id}
+                        onClick={() => handleApprove(row)}
+                      >
+                        {approvingId === row.id ? 'Approving...' : 'Approve'}
+                      </Button>
+                    )}
+                    {!row.isActive && !row.approvedAt && user?.id === row.writtenById && (
+                      <Typography variant="caption" color="text.secondary">
+                        Awaiting another operator
+                      </Typography>
+                    )}
+                    {!row.isActive && row.approvedAt && (
                       <Button
                         size="small"
                         variant="outlined"

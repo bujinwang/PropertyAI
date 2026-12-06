@@ -6,6 +6,7 @@ import type {
   ScreeningCaseSummary,
   ScreeningDecisionPayload,
   ScreeningDecisionResult,
+  ScreeningReviewPayload,
 } from '../types/screening';
 
 /**
@@ -14,6 +15,7 @@ import type {
  *   GET  /api/screening?rentalId=
  *   GET  /api/screening/:applicationId
  *   POST /api/screening/:applicationId/decision
+ *   POST /api/screening/:applicationId/decision/review
  *   GET  /api/compliance/fair-housing-report?rentalId=&from=&to=
  *
  * Unlike complianceService, these methods do NOT throw on an HTTP failure.
@@ -183,6 +185,25 @@ async function recordDecision(
 }
 
 /**
+ * POST /api/screening/:applicationId/decision/review
+ *
+ * A denial must be reviewed by a different operator before any adverse-action
+ * notice can be issued. The reviewer comes from the JWT; the backend refuses a
+ * self-review with 403 and a second review with 409.
+ */
+async function reviewDecision(
+  applicationId: string,
+  payload: ScreeningReviewPayload
+): Promise<ScreeningResult<ScreeningDecisionResult>> {
+  return request('reviewDecision', 'Failed to review the screening decision', () =>
+    api.post<ApiEnvelope<ScreeningDecisionResult>>(
+      '/screening/' + encodeURIComponent(applicationId) + '/decision/review',
+      payload
+    )
+  );
+}
+
+/**
  * GET /api/compliance/fair-housing-report?rentalId=&from=&to=
  *
  * Only called from the explicit "Run report" action; never on mount.
@@ -204,6 +225,7 @@ export const screeningService = {
   listCases,
   getCase,
   recordDecision,
+  reviewDecision,
   runFairHousingReport,
 };
 

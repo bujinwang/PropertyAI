@@ -123,6 +123,50 @@ export class ScreeningCaseController {
     }
   }
 
+  /**
+   * POST /api/screening/:applicationId/decision/review
+   * A denial needs a second operator's sign-off before any adverse-action
+   * notice. The reviewer comes from the session; the decision-maker is refused
+   * by the service.
+   */
+  async review(req: Request, res: Response) {
+    try {
+      const applicationId = cleanString(req.params.applicationId);
+      const reviewerId = req.user?.id;
+      if (!applicationId) {
+        return res.status(400).json({ success: false, message: 'applicationId is required' });
+      }
+      if (!reviewerId) {
+        return res.status(401).json({ success: false, message: 'Authentication required' });
+      }
+      if (req.body?.reviewedById && req.body.reviewedById !== reviewerId) {
+        return res.status(400).json({
+          success: false,
+          message: 'reviewedById cannot be attributed to another user',
+        });
+      }
+      if (req.body?.reviewNote !== undefined && typeof req.body.reviewNote !== 'string') {
+        return res.status(400).json({ success: false, message: 'reviewNote must be a string' });
+      }
+
+      const decision = await screeningCaseService.reviewForApplication(
+        applicationId,
+        reviewerId,
+        req.body?.reviewNote
+      );
+
+      let caseFile: Awaited<ReturnType<typeof screeningCaseService.getCase>> | null = null;
+      try {
+        caseFile = await screeningCaseService.getCase(applicationId);
+      } catch (caseError) {
+        console.error('Review recorded but the case file could not be reloaded:', caseError);
+      }
+      return res.json({ success: true, data: { decision, case: caseFile } });
+    } catch (error: any) {
+      return handleError(res, error, 'Failed to record the screening review');
+    }
+  }
+
   /** GET /api/compliance/fair-housing-report?rentalId=&from=&to= */
   async fairHousingReport(req: Request, res: Response) {
     try {

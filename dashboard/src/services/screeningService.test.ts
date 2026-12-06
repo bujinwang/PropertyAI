@@ -105,6 +105,22 @@ describe('screeningService', () => {
     expect(mockedPost.mock.calls[0][1]).not.toHaveProperty('decidedById');
   });
 
+  it('reviews a denial with the caller note and never sends a reviewer id', async () => {
+    const response = { decision: { id: 'decision-1', decision: 'REJECTED' }, case: {} };
+    mockedPost.mockResolvedValue(envelope(response));
+
+    const result = await screeningService.reviewDecision('application-1', {
+      reviewNote: 'Independent review confirms the stated reason.',
+    });
+
+    expect(result).toEqual({ ok: true, data: response });
+    expect(mockedPost).toHaveBeenCalledWith(
+      '/screening/application-1/decision/review',
+      { reviewNote: 'Independent review confirms the stated reason.' }
+    );
+    expect(mockedPost.mock.calls[0][1]).not.toHaveProperty('reviewedById');
+  });
+
   it('returns a conflict result with the backend guardrail message on 409', async () => {
     const guardrail =
       'A decision is already recorded for this screening report. Decision records are immutable.';

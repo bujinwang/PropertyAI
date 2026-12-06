@@ -43,8 +43,10 @@ const sign = (user: any) =>
 
 describe('T1.7 screening workflow', () => {
   let admin: any;
+  let reviewer: any;
   let outsider: any;
   let adminToken: string;
+  let reviewerToken: string;
   let outsiderToken: string;
   let rental: any;
   let activeCriteria: any;
@@ -68,6 +70,15 @@ describe('T1.7 screening workflow', () => {
         lastName: 'Admin',
       },
     });
+    reviewer = await prisma.user.create({
+      data: {
+        email: 'screening-reviewer@example.com',
+        password: 'not-used',
+        role: 'ADMIN',
+        firstName: 'Independent',
+        lastName: 'Reviewer',
+      },
+    });
     outsider = await prisma.user.create({
       data: {
         email: 'screening-outsider@example.com',
@@ -79,6 +90,7 @@ describe('T1.7 screening workflow', () => {
     });
 
     adminToken = sign(admin);
+    reviewerToken = sign(reviewer);
     outsiderToken = sign(outsider);
 
     rental = await prisma.rental.create({
@@ -101,6 +113,15 @@ describe('T1.7 screening workflow', () => {
       data: criteria(rental.id, admin.id),
     });
   });
+
+  async function reviewDenial(applicationId: string) {
+    const res = await request(app)
+      .post('/api/screening/' + applicationId + '/decision/review')
+      .set('Authorization', 'Bearer ' + reviewerToken)
+      .send({ reviewNote: 'Independent review confirms the stated reason.' });
+    expect(res.status).toBe(200);
+    return res;
+  }
 
   afterAll(async () => {
     await resetDatabase(prisma);
@@ -431,6 +452,7 @@ describe('T1.7 screening workflow', () => {
         .set('Authorization', 'Bearer ' + adminToken)
         .send({ decision: 'REJECTED', rationale: 'Credit below minimum.' })
         .expect(201);
+      await reviewDenial(application.id);
 
       const res = await request(app)
         .post('/api/compliance/adverse-action/pre-adverse')
@@ -459,6 +481,7 @@ describe('T1.7 screening workflow', () => {
         .set('Authorization', 'Bearer ' + adminToken)
         .send({ decision: 'REJECTED', rationale: 'Credit below minimum.' })
         .expect(201);
+      await reviewDenial(application.id);
 
       const res = await request(app)
         .post('/api/compliance/adverse-action/pre-adverse')
@@ -480,6 +503,131 @@ describe('T1.7 screening workflow', () => {
       expect(res.status).toBe(400);
       expect(res.body.message).toContain('between 1 and 30');
       expect(await prisma.adverseActionNotice.count()).toBe(0);
+    });
+  });
+
+  describe('separation of duties', () => {
+    const noticePayload = (applicationId: string, reportId: string) => ({
+      applicationId,
+      rentalId: rental.id,
+      screeningReportId: reportId,
+      craName: 'Test CRA',
+      craAddress: '1 Bureau Way',
+      craPhone: '800-555-0100',
+      freeCopyRightsUrl: 'https://example.gov/free',
+      disputeRightsUrl: 'https://example.gov/dispute',
+      reportCopyUrl: 'https://example.test/report.pdf',
+      summaryOfRightsUrl: 'https://example.gov/rights',
+    });
+
+    it('refuses self-approval and requires approval before activation', async () => {
+      const created = await request(app)
+        .post('/api/compliance/screening-criteria')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id, version: 9, minCreditScore: 640 });
+      expect(created.status).toBe(201);
+
+      const selfApprove = await request(app)
+        .post('/api/compliance/screening-criteria/' + created.body.data.id + '/approve')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(selfApprove.status).toBe(403);
+      expect(selfApprove.body.message).toMatch(/different operator/i);
+
+      const unapprovedActivate = await request(app)
+        .post('/api/compliance/screening-criteria/' + created.body.data.id + '/activate')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(unapprovedActivate.status).toBe(409);
+      expect(unapprovedActivate.body.message).toMatch(/not been approved/i);
+
+      const approve = await request(app)
+        .post('/api/compliance/screening-criteria/' + created.body.data.id + '/approve')
+        .set('Authorization', 'Bearer ' + reviewerToken)
+        .send({ rentalId: rental.id });
+      expect(approve.status).toBe(200);
+      expect(approve.body.data.approvedById).toBe(reviewer.id);
+
+      const again = await request(app)
+        .post('/api/compliance/screening-criteria/' + created.body.data.id + '/approve')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toMatch(/already been approved/i);
+
+      const activate = await request(app)
+        .post('/api/compliance/screening-criteria/' + created.body.data.id + '/activate')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(activate.status).toBe(200);
+      expect(activate.body.data.isActive).toBe(true);
+    });
+
+    it('refuses a self-review and blocks the notice until an independent review', async () => {
+      const { application, report } = await makeCase({ score: 540 });
+
+      await request(app)
+        .post('/api/screening/' + application.id + '/decision')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ decision: 'REJECTED', rationale: 'Credit below minimum.' })
+        .expect(201);
+
+      const selfReview = await request(app)
+        .post('/api/screening/' + application.id + '/decision/review')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ reviewNote: 'Looks fine to me.' });
+      expect(selfReview.status).toBe(403);
+      expect(selfReview.body.message).toMatch(/different operator/i);
+
+      const blocked = await request(app)
+        .post('/api/compliance/adverse-action/pre-adverse')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send(noticePayload(application.id, report.id));
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.message).toMatch(/reviewed by a second operator/i);
+
+      const review = await request(app)
+        .post('/api/screening/' + application.id + '/decision/review')
+        .set('Authorization', 'Bearer ' + reviewerToken)
+        .send({ reviewNote: 'Independent review confirms the stated reason.' });
+      expect(review.status).toBe(200);
+      expect(review.body.data.decision.reviewedById).toBe(reviewer.id);
+
+      const duplicate = await request(app)
+        .post('/api/screening/' + application.id + '/decision/review')
+        .set('Authorization', 'Bearer ' + reviewerToken)
+        .send({});
+      expect(duplicate.status).toBe(409);
+      expect(duplicate.body.message).toMatch(/already been reviewed/i);
+
+      const notice = await request(app)
+        .post('/api/compliance/adverse-action/pre-adverse')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send(noticePayload(application.id, report.id));
+      expect(notice.status).toBe(201);
+
+      const audit = await prisma.auditEntry.findFirst({
+        where: { action: 'SCREENING_DECISION_REVIEWED', entityId: report.id },
+      });
+      expect(audit).not.toBeNull();
+      expect(audit?.userId).toBe(reviewer.id);
+      expect(audit?.correlationId).toBe(report.id);
+    });
+
+    it('only a denial requires review', async () => {
+      const { application } = await makeCase();
+      await request(app)
+        .post('/api/screening/' + application.id + '/decision')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ decision: 'RECOMMENDED', rationale: 'Meets every criterion.' })
+        .expect(201);
+
+      const res = await request(app)
+        .post('/api/screening/' + application.id + '/decision/review')
+        .set('Authorization', 'Bearer ' + reviewerToken)
+        .send({});
+      expect(res.status).toBe(409);
+      expect(res.body.message).toMatch(/Only a denial/i);
     });
   });
 

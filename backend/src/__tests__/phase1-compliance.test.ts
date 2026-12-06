@@ -36,8 +36,10 @@ let server: http.Server;
 
 describe('Phase 1 compliance guardrails', () => {
   let adminToken: string;
+  let reviewerToken: string;
   let tenantToken: string;
   let adminUser: any;
+  let reviewerUser: any;
   let tenantUser: any;
   let rental: any;
   let application: any;
@@ -61,6 +63,16 @@ describe('Phase 1 compliance guardrails', () => {
       },
     });
 
+    reviewerUser = await prisma.user.create({
+      data: {
+        email: 'compliance-reviewer@example.com',
+        password: hashedPassword,
+        role: 'ADMIN',
+        firstName: 'Independent',
+        lastName: 'Reviewer',
+      },
+    });
+
     tenantUser = await prisma.user.create({
       data: {
         email: 'compliance-tenant@example.com',
@@ -73,6 +85,9 @@ describe('Phase 1 compliance guardrails', () => {
 
     // JWT signed directly: independent of the login throttle and bcrypt cost.
     adminToken = jwt.sign({ id: adminUser.id, role: adminUser.role }, process.env.JWT_SECRET as string, {
+      expiresIn: '1h',
+    });
+    reviewerToken = jwt.sign({ id: reviewerUser.id, role: reviewerUser.role }, process.env.JWT_SECRET as string, {
       expiresIn: '1h',
     });
     tenantToken = jwt.sign({ id: tenantUser.id, role: tenantUser.role }, process.env.JWT_SECRET as string, {
@@ -174,14 +189,20 @@ describe('Phase 1 compliance guardrails', () => {
       expect(await prisma.screeningCriteria.count({ where: { rentalId: rental.id, version: 98 } })).toBe(0);
     });
 
-    it('creates version 1 as active', async () => {
+    it('creates version 1 as inactive and refuses a client-supplied isActive', async () => {
+      const forced = await request(app)
+        .post('/api/compliance/screening-criteria')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id, version: 1, isActive: true });
+      expect(forced.status).toBe(400);
+      expect(forced.body.message).toMatch(/inactive/i);
+
       const res = await request(app)
         .post('/api/compliance/screening-criteria')
         .set('Authorization', 'Bearer ' + adminToken)
         .send({
           rentalId: rental.id,
           version: 1,
-          isActive: true,
           minCreditScore: 650,
           maxRentToIncome: 3,
           criminalPolicy: 'Individualized assessment; no automatic denial.',
@@ -189,24 +210,75 @@ describe('Phase 1 compliance guardrails', () => {
         });
 
       expect(res.status).toBe(201);
-      expect(res.body.data.isActive).toBe(true);
+      expect(res.body.data.isActive).toBe(false);
+      expect(res.body.data.approvedAt).toBeNull();
       expect(res.body.data.version).toBe(1);
       criteria = res.body.data;
+
+      const selfApprove = await request(app)
+        .post('/api/compliance/screening-criteria/' + criteria.id + '/approve')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(selfApprove.status).toBe(403);
+      expect(selfApprove.body.message).toMatch(/different operator/i);
+
+      const approve = await request(app)
+        .post('/api/compliance/screening-criteria/' + criteria.id + '/approve')
+        .set('Authorization', 'Bearer ' + reviewerToken)
+        .send({ rentalId: rental.id });
+      expect(approve.status).toBe(200);
+      expect(approve.body.data.approvedById).toBe(reviewerUser.id);
+      expect(approve.body.data.approvedAt).toBeTruthy();
+
+      const activate = await request(app)
+        .post('/api/compliance/screening-criteria/' + criteria.id + '/activate')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(activate.status).toBe(200);
+      expect(activate.body.data.isActive).toBe(true);
     });
 
-    it('deactivates the previous version when a new active version is published', async () => {
+    it('refuses to activate an unapproved version', async () => {
+      const created = await request(app)
+        .post('/api/compliance/screening-criteria')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id, version: 3, minCreditScore: 640 });
+      expect(created.status).toBe(201);
+
+      const activate = await request(app)
+        .post('/api/compliance/screening-criteria/' + created.body.data.id + '/activate')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(activate.status).toBe(409);
+      expect(activate.body.message).toMatch(/not been approved/i);
+
+      await prisma.screeningCriteria.delete({ where: { id: created.body.data.id } });
+    });
+
+    it('deactivates the previous version when a new approved version is activated', async () => {
       const res = await request(app)
         .post('/api/compliance/screening-criteria')
         .set('Authorization', 'Bearer ' + adminToken)
         .send({
           rentalId: rental.id,
           version: 2,
-          isActive: true,
           minCreditScore: 680,
           writtenById: adminUser.id,
         });
 
       expect(res.status).toBe(201);
+
+      const approve = await request(app)
+        .post('/api/compliance/screening-criteria/' + res.body.data.id + '/approve')
+        .set('Authorization', 'Bearer ' + reviewerToken)
+        .send({ rentalId: rental.id });
+      expect(approve.status).toBe(200);
+
+      const activate = await request(app)
+        .post('/api/compliance/screening-criteria/' + res.body.data.id + '/activate')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(activate.status).toBe(200);
 
       const rows = await prisma.screeningCriteria.findMany({ where: { rentalId: rental.id } });
       expect(rows).toHaveLength(2);
@@ -220,9 +292,12 @@ describe('Phase 1 compliance guardrails', () => {
       expect(active.status).toBe(200);
       expect(active.body.data.version).toBe(2);
 
-      // restore v1 as the active criteria for the decision tests
-      await prisma.screeningCriteria.updateMany({ where: { rentalId: rental.id }, data: { isActive: false } });
-      await prisma.screeningCriteria.update({ where: { id: criteria.id }, data: { isActive: true } });
+      // Restore approved v1 through the API for the decision tests.
+      const reactivate = await request(app)
+        .post('/api/compliance/screening-criteria/' + criteria.id + '/activate')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ rentalId: rental.id });
+      expect(reactivate.status).toBe(200);
     });
 
     it('lists all versions newest first', async () => {
@@ -372,6 +447,8 @@ describe('Phase 1 compliance guardrails', () => {
           criteriaId: criteria.id,
           decision: 'REJECTED',
           decidedById: adminUser.id,
+          reviewedById: reviewerUser.id,
+          reviewedAt: new Date(),
           rationale: 'Credit score below the published minimum',
           reasonCodes: ['CREDIT_SCORE_BELOW_MINIMUM'],
         },

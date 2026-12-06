@@ -36,34 +36,43 @@ Two documentation problems followed from this history. Before this change, an ea
 ## 2. The current workflow
 
 ```text
-publish criteria ──▶ application pins the active criteria id
-                         │
-                         ▼
-              applicant consent (FCRA_SCREENING)
-                         │
-                         ▼
-              screening report (one per application)
-                         │
-                         ▼
-       server-built worksheet (advisory, reproducible)
-                         │
-                         ▼
-       human decision record (RECOMMENDED / REJECTED)
-                         │
-             ┌───────────┴───────────┐
-             ▼                       ▼
-   application status       pre-adverse notice (only on denial)
-   changed separately       ──▶ adverse notice / rescission
+publish criteria (inactive) ──▶ a different operator approves it
+                                         │
+                                         ▼
+                              activate ──▶ application pins the active id
+                                         │
+                                         ▼
+                              applicant consent (FCRA_SCREENING)
+                                         │
+                                         ▼
+                              screening report (one per application)
+                                         │
+                                         ▼
+                       server-built worksheet (advisory, reproducible)
+                                         │
+                                         ▼
+                       human decision record (RECOMMENDED / REJECTED)
+                                         │
+                        ┌────────────────┴────────────────┐
+                        ▼                                 ▼
+              application status              a different operator reviews
+              changed separately              the denial
+                                                          │
+                                                          ▼
+                                              pre-adverse notice
+                                              ──▶ adverse notice / rescission
 ```
 
 The important separations:
 
-1. **Criteria are versioned and pinned at application filing.** `POST /api/applications` copies the rental's active `ScreeningCriteria.id` into `Application.screeningCriteriaId` (`applicationController.ts:141-168`). A later policy version does not retroactively change the standard for that application.
+1. **Criteria are versioned, approved, and pinned at application filing.** `POST /api/applications` copies the rental's active `ScreeningCriteria.id` into `Application.screeningCriteriaId` (`applicationController.ts:141-168`). A later policy version does not retroactively change the standard for that application. A version cannot be activated until a second operator approves it, and the author cannot approve their own version.
 2. **A report is one row per application.** `ScreeningReport.applicationId` is unique (`schema.prisma:2828`), and the report stores the criteria id used when it was created: the application's pin, or the rental's active version for an application that predates pinning.
 3. **The worksheet is recomputed server-side.** The decision endpoint does not trust a client-supplied evaluation. It loads the report and the report's criteria, calls `evaluateScreeningReport`, and only then validates the decision (`screeningDecision.service.ts:46-86`).
 4. **The human decides.** No code path turns a worksheet `FAIL` or a low credit score into a `REJECTED` record.
 5. **Status is a separate operator action.** A recorded decision does not mutate `Application.status`. The status guard only refuses an invalid status change; it never makes the change for the operator.
 6. **Notices are separate records.** A denial is a prerequisite for a pre-adverse notice, not a substitute for one.
+7. **A denial needs an independent reviewer before notice.** The operator who records `REJECTED` cannot review it, and the pre-adverse route refuses until a different operator has reviewed the denial.
+8. **The second-person rules are workflow guards, not a role model.** They compare user ids. They do not prevent one ADMIN from holding every capability on different records, and they do not stop direct database writes.
 
 ### What the worksheet is not
 
@@ -191,6 +200,31 @@ What the guards **do not** do:
 - They do not change `Application.status`.
 - They do not send a notice.
 
+### 4.1 Criteria approval before activation
+
+A criteria version now moves through three states: written, approved, active.
+
+1. `POST /api/compliance/screening-criteria` always creates an inactive, unapproved row. The controller refuses a body `isActive: true` with 400 and refuses any body `approvedById` with 400; `writtenById` is the session user.
+2. `POST /api/compliance/screening-criteria/:id/approve` takes `{ rentalId }` and records the approver from the JWT. The service refuses self-approval with 403 (“A screening criteria version must be approved by a different operator than its author.”), refuses a second approval with 409, and stamps `approvedById` and `approvedAt` (`screeningCriteria.service.ts:89-160`).
+3. `POST /api/compliance/screening-criteria/:id/activate` refuses an unapproved version with 409 and a self-approved row with 409, then deactivates the rental's other active rows and activates this one in a transaction (`:163-240`). The activation actor is recorded from the JWT.
+
+Both approval and activation best-effort append an `AuditEntry` (`CRITERIA_APPROVED`, `CRITERIA_ACTIVATED`, `actionType: CRITERIA_GOVERNANCE`, `correlationId` = criteria id) and a `FairHousingAudit` row with the same action. As elsewhere, a failed audit write does not roll back the lifecycle change.
+
+The gate is enforced in the service, not only in the dashboard. A caller who reaches the API directly gets the same 403/409. It is still not a role model: any operator with rental tenancy can be the second person, and a direct database update can bypass the service.
+
+### 4.2 Second-person review of a denial
+
+`POST /api/screening/:applicationId/decision/review` records an independent review of a `REJECTED` decision. The body is `{ reviewNote?: string }`; the reviewer comes from the JWT, and a body `reviewedById` naming another user is 400.
+
+- **200:** `{ success: true, data: { decision, case } }`, with `reviewedById`, `reviewedAt`, `reviewNote`, and `ReviewedBy` on the decision.
+- **400:** missing `applicationId`; a body `reviewedById` mismatch; a non-string `reviewNote`.
+- **401:** no authenticated user.
+- **403:** the application is outside the caller's rental scope, or the reviewer is the operator who recorded the denial (“A denial must be reviewed by a different operator than the one who made the decision.”).
+- **404:** application, screening report, or recorded decision not found.
+- **409:** the decision is not a denial (“Only a denial requires a second-person review.”) or it has already been reviewed.
+
+Review does not edit the decision, its rationale, or `Application.status`. It stamps review fields on the immutable decision row and appends `SCREENING_DECISION_REVIEWED` to both audit stores (`actionType: SCREENING_DECISION_REVIEW`, `correlationId` = report id). The pre-adverse route refuses a denial that has not been reviewed, or was self-reviewed, with 409.
+
 ### Why a denial is constrained to adverse reasons
 
 The “at least one adverse reason” rule ties a denial to a **published** criterion. It prevents an operator from denying an applicant who met every written standard, and it makes the reason codes on the notice reproducible from the worksheet. It does not prevent a policy that is itself unlawful or discriminatory; that is a counsel and policy-design question, not something this guard can settle.
@@ -208,10 +242,11 @@ Success responses use `{ success: true, data: ... }`. Errors use `{ success: fal
 | `GET` | `/api/screening?rentalId=` | 200, `{ items }` | 400 missing `rentalId`; 403; 404 | `rentalId` must resolve to a rental the caller operates |
 | `GET` | `/api/screening/:applicationId` | 200, `ScreeningCaseFile` | 403; 404 | `applicationId` → `Application.rentalId` |
 | `POST` | `/api/screening/:applicationId/decision` | 201, `{ decision, case }` | 400/401/403/404/409 | `applicationId` → `Application.rentalId`; actor from JWT |
+| `POST` | `/api/screening/:applicationId/decision/review` | 200, `{ decision, case }` | 400/401/403/404/409 | `applicationId` → `Application.rentalId`; reviewer from JWT |
 | `GET` | `/api/compliance/fair-housing-report?rentalId=&from=&to=` | 200, `FairHousingReport` | 400; 403; 404 | `rentalId` must resolve to a rental the caller operates |
 | `POST` | `/api/background-checks` | 201, `{ screeningReportId, providers }` | 400; 401; 403; 404; 409; 502 | body `applicationId` → `Application.rentalId`; ADMIN or PROPERTY_MANAGER; FCRA consent required |
 
-All five routes return 401 when the JWT is missing or invalid.
+All six routes return 401 when the JWT is missing or invalid.
 
 ### 5.1 `GET /api/screening?rentalId=`
 
@@ -223,7 +258,7 @@ Returns the operator queue for one rental.
 - **403:** the caller does not operate the rental.
 - **404:** the rental does not exist.
 
-`ScreeningCaseSummary` contains the application id and status, applied date, applicant name/email, criteria id/version/active flag, report id/provider/score/createdAt/criteriaVersion, decision id/decision/label/decidedAt/reasonCodes/evaluationVersion, notices (stage, occurredAt, disputeDeadlineAt, reasonCodes), and `canDecide`. `canDecide` is true only when a report exists and no decision exists (`screeningCase.service.ts:122`). It is a UI hint; the server re-checks everything.
+`ScreeningCaseSummary` contains the application id and status, applied date, applicant name/email, criteria id/version/active flag, report id/provider/score/createdAt/criteriaVersion, decision id/decision/label/decidedAt/reasonCodes/evaluationVersion, notices (stage, occurredAt, disputeDeadlineAt, reasonCodes), `canDecide`, and `canReview`. `canDecide` is true only when a report exists and no decision exists (`screeningCase.service.ts:122`); `canReview` is true only for a `REJECTED` decision that has no `reviewedById` and no `reviewedAt`. Both are UI hints; the server re-checks everything.
 
 ### 5.2 `GET /api/screening/:applicationId`
 
@@ -239,7 +274,7 @@ The case file includes:
 - `application`: id, status, appliedDate, notes, applicant id/name/email, rental id/title/address/city/state/rent.
 - `pinnedCriteria`: the application's pinned `ScreeningCriteria`, or null.
 - `report`: provider, permissible purpose, score, score factors, credit summary, criminal records, eviction records, raw report URL, createdAt, criteria, consent. It is returned only to an operator who passes the application tenancy check; the provider response envelope is never returned.
-- `decision`: the immutable decision record plus a display `label`, or null.
+- `decision`: the immutable decision record plus a display `label` and, when present, `reviewedById`, `reviewedAt`, `reviewNote`, and `ReviewedBy`, or null.
 - `notices`: adverse-action notices, newest first.
 - `evaluation`: the server-recomputed worksheet, or null.
 - `evaluationIssue`: a string when the worksheet cannot be built.
@@ -280,6 +315,10 @@ Responses:
 - **409:** no report, no criteria, criteria mismatch, no written standard, no adverse reason, missing individualized assessment, or duplicate decision.
 
 The legacy `POST /api/compliance/screening-decisions` and `GET /api/compliance/screening-decisions/:screeningReportId` still exist (`backend/src/routes/compliance.routes.ts:64-77`). They are report-id-scoped and the legacy controller catches every error and returns 400 (`backend/src/controllers/screeningDecision.controller.ts:5-25`), flattening 409s. New clients should use the application-scoped route. The old route is a compatibility surface, not a second decision path.
+
+### 5.3.1 `POST /api/screening/:applicationId/decision/review`
+
+Records the independent review that a denial needs before any pre-adverse notice. The rules and responses are in section 4.2. The review is stored on the same immutable decision row; the decision value, rationale, and `Application.status` are not changed. The service is `reviewDecision` (`screeningDecision.service.ts:242-352`) and the route is `screening.routes.ts:37`.
 
 ### 5.4 `GET /api/compliance/fair-housing-report?rentalId=&from=&to=`
 
@@ -331,6 +370,8 @@ The criteria used are the application's pinned `screeningCriteriaId`; if the app
 | `evaluationVersion` | Version of the worksheet code that produced the snapshot. |
 | `evaluation` | JSON snapshot of the worksheet computed when the decision was recorded. |
 | `reasonCodes` | `evaluation.adverseReasons.map(r => r.code)`. |
+| `reviewedById`, `reviewedAt` | The second operator who reviewed a denial and the server time. Null until reviewed; a recommended decision never carries them. |
+| `reviewNote` | Optional reviewer note (trimmed). |
 
 The service writes the snapshot, version, and reason codes in the same create as the decision (`screeningDecision.service.ts:132-155`). The unique constraint is the immutability guard: a second insert raises Prisma `P2002` and is mapped to 409. There is no update, delete, or upsert service or route for a decision; `grep` for `screeningDecisionRecord.update/delete/upsert` returns nothing.
 
@@ -343,9 +384,16 @@ The write attempts two audit records after the decision:
 | `AuditEntry` | `SCREENING_DECISION_RECOMMENDED` or `SCREENING_DECISION_REJECTED` | `actionType: SCREENING_DECISION`, `entityType: ScreeningReport`, `entityId` = report id, `entitySubType: ScreeningDecisionRecord`, `correlationId` = report id, `complianceType: FAIR_HOUSING`; details include decision id, decision, rationale, criteria id/version, evaluation version, recommendation, reason codes, and whether an individualized assessment was required (`:166-203`). |
 | `FairHousingAudit` | `SCREENING_DECISION_RECORDED` | application id, rental id, actor id, criteria id, decision id, metadata (decision, AI flag, model version, criteria version, evaluation version, recommendation, reason codes) (`:205-231`). |
 
+A later denial review appends:
+
+| Store | Action | Key fields |
+|---|---|---|
+| `AuditEntry` | `SCREENING_DECISION_REVIEWED` | `actionType: SCREENING_DECISION_REVIEW`, `entityType: ScreeningReport`, `entityId` and `correlationId` = report id, `entitySubType: ScreeningDecisionRecord`, `complianceType: FAIR_HOUSING`, `userId` = reviewer; details include decision id, application/rental ids, decider, reviewer, note, timestamp, and reason codes (`:300-330`). |
+| `FairHousingAudit` | `SCREENING_DECISION_REVIEWED` | application id, rental id, actor id (reviewer), decision id, metadata with the same review facts (`:332-348`). |
+
 Both audit writes are best-effort `try`/`catch` blocks. A failed audit does **not** roll back or fail the decision. That is a deliberate availability trade-off and a real evidence gap: the compliance log can be incomplete.
 
-The `correlationId` means the report, decision, and later adverse notices can be read as one trail through the existing `GET /api/audit/correlation/:correlationId` surface. The decision's own audit row is not the same as the notice-stage audit rows; criteria publication and application filing are not audited by `FairHousingAudit` (see the Phase 1 guide's coverage table).
+The `correlationId` means the report, decision, review, and later adverse notices can be read as one trail through the existing `GET /api/audit/correlation/:correlationId` surface. The decision's own audit row is not the same as the notice-stage audit rows. Criteria approval and activation now write both stores; criteria creation and application filing are still not covered by `FairHousingAudit` (see the Phase 1 guide's coverage table).
 
 ### Corrections
 
@@ -382,7 +430,8 @@ The guard is one-way. It does not require `APPROVED` to have a `RECOMMENDED` dec
 - The report's `Application.id` must match the requested application: 409.
 - The requested `rentalId` must match the report's application's rental: 409.
 - The report must have a `REJECTED` decision: otherwise 409, “A pre-adverse notice requires a recorded REJECTED screening decision for this report.”
-- The notice's `reasonCodes` are copied from the decision's `reasonCodes` (`:99`), not accepted from the request.
+- The denial must have been reviewed by a different operator: an unreviewed denial returns 409, “A denial must be reviewed by a second operator before an adverse-action notice can be issued.” A row whose `reviewedById` equals `decidedById` returns 409, “The denial was self-reviewed and cannot be used to issue an adverse-action notice.”
+- The notice's `reasonCodes` are copied from the decision's `reasonCodes` (`:99`), not accepted from the request. The issuing user is taken from the JWT and recorded as the `PRE_ADVERSE_NOTICE_CREATED` audit actor; it cannot be supplied in the body.
 - `disputeWindowDays` defaults to 5 and must be an integer from 1 to 30 (`:71-82`).
 - The notice is created at stage `PRE_ADVERSE`; the audit row is best-effort.
 
@@ -490,11 +539,11 @@ The screening operator surfaces are in the dashboard.
 
 ### 10.1 Compliance page
 
-`/compliance` now has a **Screening decisions** tab as its first tab, before **Screening criteria** (`dashboard/src/pages/Compliance/CompliancePage.tsx:136-151`). It is rental-scoped: the page's rental selector supplies the `rentalId`, and the panel remounts when the rental changes.
+`/compliance` now has a **Screening decisions** tab as its first tab, before **Screening criteria** (`dashboard/src/pages/Compliance/CompliancePage.tsx:136-151`). It is rental-scoped: the page's rental selector supplies the `rentalId`, and the panel remounts when the rental changes. The **Screening criteria** tab creates every new version inactive and unapproved, shows an Approval column, offers **Approve** only to an operator other than the author, and offers **Activate** only after approval (`ScreeningCriteriaPanel.tsx`).
 
 `ScreeningCasePanel` (`dashboard/src/pages/Compliance/ScreeningCasePanel.tsx`) has two internal tabs:
 
-1. **Case review** — a queue table (applicant, application status, applied date, criteria version, report score/provider, decision label or “Awaiting decision”, notice count) and, when a row is opened, the case header, pinned criteria, report summary (including consent and record counts), the worksheet factor table, recommendation chip, missing-facts alert, adverse reasons, and the decision form. An existing decision is shown read-only with rationale, assessment, reason codes, and actor. The form's approval option is labelled “Approve (recommended)”; the denial option is “Deny (adverse action)”. A note states that recording a recommendation does not change the application status.
+1. **Case review** — a queue table (applicant, application status, applied date, criteria version, report score/provider, decision label or “Awaiting decision”, notice count) and, when a row is opened, the case header, pinned criteria, report summary (including consent and record counts), the worksheet factor table, recommendation chip, missing-facts alert, adverse reasons, and the decision form. An existing decision is shown read-only with rationale, assessment, reason codes, and actor. The form's approval option is labelled “Approve (recommended)”; the denial option is “Deny (adverse action)”. A note states that recording a recommendation does not change the application status. A `REJECTED` decision then shows a **Second-person review** block: if unreviewed, the decider sees that another operator must act, while a different operator gets a note field and **Review denial**; if reviewed, the block shows the reviewer, timestamp, and note.
 2. **Fair-housing report** — an explicit **Run report** action, optional UTC from/to date fields, totals cards, notice-integrity counts, by-factor/by-criteria/by-reason tables, methodology and warning alerts. When no period is entered, the UI says “All time.” The selected end date is converted to end-of-day UTC so the day is included.
 
 The panel disables submission for the conditions it can determine from the loaded case (no report, no criteria attached to the report, pinned/report criteria mismatch, a denial with no worksheet adverse reason, missing rationale, or missing individualized assessment). The server remains the authority for `NO_WRITTEN_CRITERIA` and any other guardrail; a 403/404/409 is rendered inline rather than thrown.
@@ -508,24 +557,26 @@ The old `/tenant-screening` page was a hardcoded mock. In the shipped UI it is r
 - No applicant-facing screening page. Applicants see adverse-action notices only through the compliance applicant route, if the surrounding UI surfaces it.
 - No report upload, provider console, or raw-payload viewer beyond the fields returned by the case file.
 - No correction, supersede, or void action for a decision.
+- No role editor for who may approve or review; the rule is “a different operator with rental access,” not a named compliance role.
 - No notice delivery or tracking screen beyond the notice rows.
 
 ---
 
 ## 11. Tests and what they cover
 
-The backend workflow suite is `backend/src/__tests__/screening-workflow.test.ts`. It contains 24 `it()` blocks in four groups:
+The backend workflow suite is `backend/src/__tests__/screening-workflow.test.ts`. It contains 27 `it()` blocks in five groups:
 
 - **Worksheet** (7): clean applicant and version snapshot; rent as a share of income rather than the inverse; criminal history always `REVIEW`, never `FAIL`; missing facts become `UNKNOWN`; zero income is `UNKNOWN` rather than a division by zero; the unrounded ratio is used so `0.3001` fails at a `0.30` maximum; `NO_WRITTEN_CRITERIA` when no standard is set.
 - **Decision guardrails** (6): no written criteria 409; criteria-version mismatch 409; rationale required 400; individualized assessment required 409; denial records criteria/reason codes/snapshot and leaves `Application.status` `PENDING`; duplicate 409.
 - **Status and notice enforcement** (5): status `REJECTED` refused before a denial and allowed after; pre-adverse refused without a denial; reason codes copied; dispute window already closed refused.
+- **Separation of duties** (3): self-approval refused, unapproved activation 409, approval by a second operator, duplicate approval 409, activation 200; self-review 403, pre-adverse blocked until review, reviewer review 200, duplicate review 409, notice 201 with the reviewer on the audit row; a recommended decision cannot be “reviewed.”
 - **Case file and aggregate** (6): queue and live worksheet; case file refused to a non-operator; authentication and cross-rental refusal; aggregate refused to an outsider; aggregate by factor/reason with `protectedClassData: 'NOT_COLLECTED'` and the “Below 5” warning; invalid period 400.
 
 `backend/src/__tests__/screening-enforcement.test.ts` is the ingestion and creation-contract suite (13 `it()` blocks). It covers the application-creation guard: no criteria at all leaves the application unscreened, criteria-with-none-active is 409, a body `status` is ignored so the row is `PENDING`, and the active criteria id is pinned. It also covers report-pull governance: anonymous 401, TENANT 403, a manager outside the rental 403 with no provider call, unknown application 404, missing FCRA consent 403 with no provider call and no report row, 201 with no raw provider payload, pinned criteria plus a 409 on re-pull after a decision, a legacy report gaining the pinned criteria on refresh before any decision, and 502 without provider details.
 
-The dashboard has `dashboard/src/services/screeningService.test.ts` (11 tests) for the API wrapper: queue/case URL building, decision payload construction with no `decidedById`, `{success,data}` unwrapping, and classification of 409/403/404/network/unsuccessful-envelope failures. `dashboard/src/pages/Compliance/ScreeningCasePanel.test.tsx` (3 tests) covers the queue rendering, opening a case to the pinned criteria/report/worksheet and approved-submit state, and denial-field enforcement plus a 409 guardrail message. This guide does not claim a test run; the lead's integration run is the source of pass/fail.
+The dashboard has `dashboard/src/services/screeningService.test.ts` (12 tests) for the API wrapper: queue/case URL building, decision payload construction with no `decidedById`, review payload construction with no `reviewedById`, `{success,data}` unwrapping, and classification of 409/403/404/network/unsuccessful-envelope failures. `dashboard/src/pages/Compliance/ScreeningCasePanel.test.tsx` (3 tests) covers the queue rendering, opening a case to the pinned criteria/report/worksheet and approved-submit state, and denial-field enforcement plus a 409 guardrail message. This guide does not claim a test run; the lead's integration run is the source of pass/fail.
 
-What the tests do not cover: a live consumer reporting agency, real report payloads, notice delivery, retention, statistical validity, or a second-person approval. No test asserts a provider integration because none exists.
+What the tests do not cover: a live consumer reporting agency, real report payloads, notice delivery, retention, statistical validity, or a role model for approvers and reviewers. The separation tests prove the id comparisons, not that an organization staffs two people. No test asserts a provider integration because none exists.
 
 ---
 
@@ -543,13 +594,14 @@ These are known and intentional unless marked otherwise.
 8. **The status guard is update-only and report-dependent.** Creation forces `PENDING` and ignores a body `status` (`applicationController.ts:153-168`), so the old creation bypass is closed. The guard still does not fire on updates to an application with no report, and it does not repair rows created before the change.
 9. **The aggregate is not a statistical test.** Minimum cohort 5 is a warning, not power. The FCRA follow-through counters have the narrow-definition and deadline caveats in section 9.3. The “open dispute window” counter requires a non-null `disputeDeadlineAt` still in the future; a past or null deadline falls into `deniedWithoutFinalNotice`.
 10. **Audit writes are best-effort.** A decision can exist without its `AuditEntry` or `FairHousingAudit` row if the audit write throws. The business write is not rolled back.
-11. **No second-person approval.** Whoever can edit a rental can author criteria, run a report, decide, and issue notices. Criteria approval is recorded only as an optional `approvedById` at creation; `approveCriteria()` still has no route. Separation of duties is not enforced.
-12. **No retention or deletion schedule for screening data.** Reports, decisions, notices, and audit rows persist. The Phase 1 retention layer does not schedule this workflow.
-13. **Two decision entry points remain.** `/api/compliance/screening-decisions` takes a screening-report id, while `/api/screening/:applicationId/decision` takes an application id. They share the same service and preserve 400/404/409, but two contracts can drift and clients must choose one deliberately.
-14. **Display rounding can make a failure look like a pass.** The decision uses the unrounded ratio, but `observed` is rounded to two decimals. A failing `0.3001` can show `observed: 0.3` with `status: "FAIL"`; read the detail (which keeps four decimals in that case) or the status.
-15. **`NOT_APPLICABLE` is dead.** The status is defined and filtered but never emitted. Criteria that set only `petPolicy` or `occupancyStandard` produce `INSUFFICIENT_DATA`, not a factor.
-16. **No applicant UI and no report-copy workflow.** The applicant cannot request or view the report through this surface; the CRA fields and report URL on a notice are caller-supplied.
-17. **No AI governance.** `aiAssisted` and `modelVersion` are self-declared; there is no model inventory, prompt log, or output review.
+11. **Second-person control is a workflow rule, not a role model.** A criteria version cannot be activated without approval by a different operator, and a denial cannot produce a pre-adverse notice without review by a different operator. But the check compares user ids only. Any operator with rental tenancy can be the second person (including another ADMIN), the same person can approve one record and decide another, and direct Prisma writes bypass the services. Criteria creation is not audited; approval and activation are. There is no named compliance role, no four-eyes rule on notice advancement, and no report of who approved whom.
+12. **Second-person review covers denials only.** A recommended decision is not reviewed, and neither is a rescission. The review is a timestamp and optional note; it does not capture what evidence the reviewer examined beyond that text.
+13. **No retention or deletion schedule for screening data.** Reports, decisions, notices, and audit rows persist. The Phase 1 retention layer does not schedule this workflow.
+14. **Two decision entry points remain.** `/api/compliance/screening-decisions` takes a screening-report id, while `/api/screening/:applicationId/decision` takes an application id. They share the same service and preserve 400/404/409, but two contracts can drift and clients must choose one deliberately.
+15. **Display rounding can make a failure look like a pass.** The decision uses the unrounded ratio, but `observed` is rounded to two decimals. A failing `0.3001` can show `observed: 0.3` with `status: "FAIL"`; read the detail (which keeps four decimals in that case) or the status.
+16. **`NOT_APPLICABLE` is dead.** The status is defined and filtered but never emitted. Criteria that set only `petPolicy` or `occupancyStandard` produce `INSUFFICIENT_DATA`, not a factor.
+17. **No applicant UI and no report-copy workflow.** The applicant cannot request or view the report through this surface; the CRA fields and report URL on a notice are caller-supplied.
+18. **No AI governance.** `aiAssisted` and `modelVersion` are self-declared; there is no model inventory, prompt log, or output review.
 
 ---
 
@@ -566,7 +618,7 @@ These are open questions, not conclusions. They should be answered before the wo
 7. **Protected-class analysis.** If the business wants a disparate-impact review, who supplies the protected-class data, under what legal basis, and with what statistician? Should that analysis live outside this platform entirely?
 8. **Immutable decisions and corrections.** What is the legally correct way to correct a decision recorded in error: a new decision record with a supersede link, a new application, or a migration? Does the current “no correction path” create a risk of leaving a known error in place?
 9. **AI assistance.** If an operator uses an external model, what disclosure, validation, and record-keeping is required? Is the current boolean flag enough?
-10. **Role separation.** Does a regulator or auditor expect the person who authored the criteria to be different from the person who decides? Should the platform enforce dual control?
+10. **Role separation.** The platform now refuses self-approval of criteria and self-review of a denial. Is that the separation a regulator or auditor expects, or must the approver/reviewer hold a named compliance role independent of property operations? Should the same person be allowed to decide one application and review another?
 
 ---
 

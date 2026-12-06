@@ -31,6 +31,7 @@ import {
   Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import screeningService from '../../services/screeningService';
+import { useAuth } from '../../contexts/AuthContext';
 import type {
   ApplicationStatus,
   FairHousingReport,
@@ -40,6 +41,7 @@ import type {
   ScreeningDecisionPayload,
   ScreeningDecisionValue,
   ScreeningFactorStatus,
+  ScreeningReviewPayload,
   ScreeningRecommendation,
 } from '../../types/screening';
 import type { JsonValue } from '../../types/compliance';
@@ -156,6 +158,7 @@ const decidedByLabel = (decision: ScreeningCaseFile['decision']): string => {
 };
 
 const ScreeningCasePanel: React.FC<ScreeningCasePanelProps> = ({ rentalId, showToast }) => {
+  const { user } = useAuth();
   const [queue, setQueue] = useState<ScreeningCaseSummary[]>([]);
   const [queueLoading, setQueueLoading] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -171,6 +174,9 @@ const ScreeningCasePanel: React.FC<ScreeningCasePanelProps> = ({ rentalId, showT
   const [aiAssisted, setAiAssisted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [reviewNote, setReviewNote] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const [report, setReport] = useState<FairHousingReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
@@ -194,6 +200,8 @@ const ScreeningCasePanel: React.FC<ScreeningCasePanelProps> = ({ rentalId, showT
     setAssessment('');
     setAiAssisted(false);
     setDecisionError(null);
+    setReviewNote('');
+    setReviewError(null);
   }, []);
 
   useEffect(() => {
@@ -338,6 +346,33 @@ const ScreeningCasePanel: React.FC<ScreeningCasePanelProps> = ({ rentalId, showT
       notify(result.message, 'error');
     }
     setSubmitting(false);
+  };
+
+  const handleReview = async () => {
+    if (!caseFile) return;
+    setReviewing(true);
+    setReviewError(null);
+
+    const payload: ScreeningReviewPayload = {};
+    if (reviewNote.trim()) payload.reviewNote = reviewNote.trim();
+
+    const result = await screeningService.reviewDecision(caseFile.application.id, payload);
+    if (result.ok) {
+      setCaseFile(result.data.case);
+      setReviewNote('');
+      notify('Denial reviewed. An adverse-action notice can now be issued.', 'success');
+      const queueResult = await screeningService.listCases(rentalId);
+      if (queueResult.ok) {
+        setQueue(queueResult.data);
+        setQueueError(null);
+      } else {
+        setQueueError(queueResult.message);
+      }
+    } else {
+      setReviewError(result.message);
+      notify(result.message, 'error');
+    }
+    setReviewing(false);
   };
 
   const handleRunReport = async () => {
@@ -832,6 +867,63 @@ const ScreeningCasePanel: React.FC<ScreeningCasePanelProps> = ({ rentalId, showT
           <Typography variant="caption" color="text.secondary">
             Evaluation version {recorded.evaluationVersion || '—'}
           </Typography>
+          {recorded.decision === 'REJECTED' && (
+            <Box>
+              <Divider sx={{ mb: 2 }} />
+              <Typography variant="subtitle2" gutterBottom>
+                Second-person review
+              </Typography>
+              {recorded.reviewedAt ? (
+                <Stack spacing={1}>
+                  <Alert severity="success">
+                    Reviewed{' '}
+                    {recorded.ReviewedBy
+                      ? 'by ' +
+                        ([recorded.ReviewedBy.firstName, recorded.ReviewedBy.lastName]
+                          .filter(Boolean)
+                          .join(' ') ||
+                          recorded.ReviewedBy.email)
+                      : ''}{' '}
+                    on {formatDateTime(recorded.reviewedAt)}.
+                  </Alert>
+                  {recorded.reviewNote && (
+                    <Typography variant="body2">
+                      <strong>Review note:</strong> {recorded.reviewNote}
+                    </Typography>
+                  )}
+                </Stack>
+              ) : (
+                <Stack spacing={1.5}>
+                  <Alert severity="warning">
+                    This denial must be reviewed by a different operator before an adverse-action
+                    notice can be issued.
+                  </Alert>
+                  {user?.id === recorded.decidedById ? (
+                    <Typography variant="body2" color="text.secondary">
+                      You recorded this decision, so another operator must review it.
+                    </Typography>
+                  ) : (
+                    <>
+                      <TextField
+                        label="Review note (optional)"
+                        value={reviewNote}
+                        onChange={(event) => setReviewNote(event.target.value)}
+                        multiline
+                        minRows={2}
+                        inputProps={{ maxLength: 2000 }}
+                      />
+                      {reviewError && <Alert severity="error">{reviewError}</Alert>}
+                      <Box>
+                        <Button variant="contained" onClick={handleReview} disabled={reviewing}>
+                          {reviewing ? 'Reviewing...' : 'Review denial'}
+                        </Button>
+                      </Box>
+                    </>
+                  )}
+                </Stack>
+              )}
+            </Box>
+          )}
           <Alert severity="info">
             Decision records are immutable. Recording a decision does not change the application
             status; update the application status separately as a distinct operator action.

@@ -39,13 +39,22 @@ export class AdverseActionService {
     reportCopyUrl: string;
     summaryOfRightsUrl: string;
     disputeWindowDays?: number;
+    actorId?: string;
   }) {
     const report = await prisma.screeningReport.findUnique({
       where: { id: data.screeningReportId },
       select: {
         id: true,
         applicationId: true,
-        DecisionRecord: { select: { decision: true, reasonCodes: true } },
+        DecisionRecord: {
+          select: {
+            decision: true,
+            reasonCodes: true,
+            decidedById: true,
+            reviewedById: true,
+            reviewedAt: true,
+          },
+        },
         Application: { select: { id: true, rentalId: true } },
       },
     });
@@ -65,6 +74,21 @@ export class AdverseActionService {
       throw new AdverseActionError(
         409,
         'A pre-adverse notice requires a recorded REJECTED screening decision for this report.'
+      );
+    }
+    // Separation of duties: the person who denied the applicant cannot be the
+    // only person who signs off on the denial. A notice is the moment the
+    // decision leaves the building, so it requires an independent reviewer.
+    if (!report.DecisionRecord.reviewedById || !report.DecisionRecord.reviewedAt) {
+      throw new AdverseActionError(
+        409,
+        'A denial must be reviewed by a second operator before an adverse-action notice can be issued.'
+      );
+    }
+    if (report.DecisionRecord.reviewedById === report.DecisionRecord.decidedById) {
+      throw new AdverseActionError(
+        409,
+        'The denial was self-reviewed and cannot be used to issue an adverse-action notice.'
       );
     }
 
@@ -118,10 +142,12 @@ export class AdverseActionService {
           correlationId: data.screeningReportId,
           complianceType: 'FCRA',
           severity: 'INFO',
+          userId: data.actorId,
           ipAddress: '',
           userAgent: '',
           details: {
             applicationId: data.applicationId,
+            reviewedById: report.DecisionRecord.reviewedById,
             reasonCodes: notice.reasonCodes,
             disputeDeadlineAt: notice.disputeDeadlineAt?.toISOString() ?? null,
           },
